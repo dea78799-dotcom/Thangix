@@ -238,43 +238,43 @@ class ThangixTests(unittest.TestCase):
             self.execute('contains("abc", 1)')
 
     def test_struct_fields_and_instance(self):
-        source = "struct Person { name age }\\nlet person = Person()\\nperson.name = \"Ada\"\\nperson.age = 37\\nprint(person.name, person.age)"
+        source = "struct Person { name age }\nlet person = Person()\nperson.name = \"Ada\"\nperson.age = 37\nprint(person.name, person.age)"
         self.assertEqual(self.execute(source), ["Ada 37"])
 
     def test_struct_default_fields_are_null(self):
-        self.assertEqual(self.execute("struct Item { value }\\nlet item = Item()\\nprint(item.value)"), ["null"])
+        self.assertEqual(self.execute("struct Item { value }\nlet item = Item()\nprint(item.value)"), ["null"])
 
     def test_struct_method_and_self(self):
-        source = "struct Person { name fn introduce() { print(self.name) } }\\nlet person = Person()\\nperson.name = \"Thangix\"\\nperson.introduce()"
+        source = "struct Person { name fn introduce() { print(self.name) } }\nlet person = Person()\nperson.name = \"Thangix\"\nperson.introduce()"
         self.assertEqual(self.execute(source), ["Thangix"])
 
     def test_struct_method_parameters_and_return(self):
-        source = "struct Calculator { fn add(a, b) { return a + b } }\\nlet calc = Calculator()\\nprint(calc.add(4, 5))"
+        source = "struct Calculator { fn add(a, b) { return a + b } }\nlet calc = Calculator()\nprint(calc.add(4, 5))"
         self.assertEqual(self.execute(source), ["9"])
 
     def test_struct_instances_are_independent(self):
-        source = "struct Box { value }\\nlet a = Box()\\nlet b = Box()\\na.value = 1\\nb.value = 2\\nprint(a.value, b.value)"
+        source = "struct Box { value }\nlet a = Box()\nlet b = Box()\na.value = 1\nb.value = 2\nprint(a.value, b.value)"
         self.assertEqual(self.execute(source), ["1 2"])
 
     def test_struct_constructor_rejects_arguments(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "expects 0 constructor"):
-            self.execute("struct Item { value }\\nItem(1)")
+            self.execute("struct Item { value }\nItem(1)")
 
     def test_struct_undefined_property(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined property"):
-            self.execute("struct Item { value }\\nlet item = Item()\\nprint(item.missing)")
+            self.execute("struct Item { value }\nlet item = Item()\nprint(item.missing)")
 
     def test_struct_undefined_method(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined method"):
-            self.execute("struct Item { value }\\nlet item = Item()\\nitem.missing()")
+            self.execute("struct Item { value }\nlet item = Item()\nitem.missing()")
 
     def test_struct_property_assignment_requires_instance(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Only struct instances"):
-            self.execute("let value = 1\\nvalue.name = 2")
+            self.execute("let value = 1\nvalue.name = 2")
 
     def test_struct_method_arity(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "expects 2 argument"):
-            self.execute("struct Calc { fn add(a, b) { return a + b } }\\nlet c = Calc()\\nc.add(1)")
+            self.execute("struct Calc { fn add(a, b) { return a + b } }\nlet c = Calc()\nc.add(1)")
 
     def test_for_loop_rejects_non_iterable(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
