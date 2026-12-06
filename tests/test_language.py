@@ -91,5 +91,47 @@ class ThangixTests(unittest.TestCase):
     def test_array_stringification(self):
         self.assertEqual(self.execute('print([true, false, null, [1, 2]])'), ["[true, false, null, [1, 2]]"])
 
+    def test_len_array(self):
+        self.assertEqual(self.execute('print(len([1, 2, 3]))'), ["3"])
+
+    def test_len_empty_array(self):
+        self.assertEqual(self.execute('print(len([]))'), ["0"])
+
+    def test_len_string(self):
+        self.assertEqual(self.execute('print(len("thangix"))'), ["7"])
+
+    def test_push_array(self):
+        self.assertEqual(
+            self.execute('let values = [1]\nprint(push(values, 2))\nprint(values)'),
+            ["2", "[1, 2]"]
+        )
+
+    def test_pop_array(self):
+        self.assertEqual(
+            self.execute('let values = [1, 2]\nprint(pop(values))\nprint(values)'),
+            ["2", "[1]"]
+        )
+
+    def test_pop_empty_array(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "empty array"):
+            self.execute('let values = []\npop(values)')
+
+    def test_array_builtins_reject_non_arrays(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "requires an array"):
+            self.execute('push("text", 1)')
+        with self.assertRaisesRegex(RuntimeErrorThangix, "requires an array"):
+            self.execute('pop(4)')
+
+    def test_len_rejects_unsupported_type(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
+            self.execute('len(4)')
+
+    def test_builtin_argument_count(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "expects 1 argument"):
+            self.execute('len([1], [2])')
+        with self.assertRaisesRegex(RuntimeErrorThangix, "expects 2 argument"):
+            self.execute('push([1])')
+
+
 if __name__ == "__main__":
     unittest.main()
