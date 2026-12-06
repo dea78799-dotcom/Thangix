@@ -1,0 +1,19 @@
+// Thangix v0.1.0 example
+let language = "Thangix"
+print("Hello from " + language)
+
+let a = 10
+let b = 20
+print("Sum:", a + b)
+
+if a < b {
+    print("The condition is true")
+} else {
+    print("The condition is false")
+}
+
+let counter = 1
+while counter <= 3 {
+    print(counter)
+    counter = counter + 1
+}
