@@ -133,5 +133,81 @@ class ThangixTests(unittest.TestCase):
             self.execute('push([1])')
 
 
+    def test_for_loop_over_array(self):
+        self.assertEqual(self.execute('for item in [2, 4, 6] { print(item) }'), ["2", "4", "6"])
+
+    def test_for_loop_over_string(self):
+        self.assertEqual(self.execute('for letter in "ab" { print(letter) }'), ["a", "b"])
+
+    def test_range_one_argument(self):
+        self.assertEqual(self.execute('for i in range(3) { print(i) }'), ["0", "1", "2"])
+
+    def test_range_two_arguments(self):
+        self.assertEqual(self.execute('for i in range(2, 5) { print(i) }'), ["2", "3", "4"])
+
+    def test_range_three_arguments(self):
+        self.assertEqual(self.execute('for i in range(1, 6, 2) { print(i) }'), ["1", "3", "5"])
+
+    def test_range_negative_step(self):
+        self.assertEqual(self.execute('for i in range(3, 0, -1) { print(i) }'), ["3", "2", "1"])
+
+    def test_range_rejects_zero_step(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "step cannot be zero"):
+            self.execute('range(1, 5, 0)')
+
+    def test_range_rejects_non_integer(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "must be integers"):
+            self.execute('range(2.5)')
+
+    def test_range_argument_count(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "1 to 3 argument"):
+            self.execute('range()')
+
+    def test_range_result_limit(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "exceeds execution limit"):
+            self.execute('range(100001)')
+
+    def test_break_in_while(self):
+        source = 'let i = 0\nwhile i < 5 { if i == 3 { break } print(i)\ni = i + 1 }'
+        self.assertEqual(self.execute(source), ["0", "1", "2"])
+
+    def test_continue_in_while(self):
+        source = 'let i = 0\nwhile i < 5 { i = i + 1\nif i == 3 { continue } print(i) }'
+        self.assertEqual(self.execute(source), ["1", "2", "4", "5"])
+
+    def test_break_in_for(self):
+        self.assertEqual(self.execute('for i in range(5) { if i == 2 { break } print(i) }'), ["0", "1"])
+
+    def test_continue_in_for(self):
+        self.assertEqual(self.execute('for i in range(5) { if i == 2 { continue } print(i) }'), ["0", "1", "3", "4"])
+
+    def test_break_outside_loop(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "inside a loop"):
+            self.execute('break')
+
+    def test_continue_outside_loop(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "inside a loop"):
+            self.execute('continue')
+
+    def test_break_inside_function_called_from_loop(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "inside a loop"):
+            self.execute('fn stop() { break }\nfor i in range(2) { stop() }')
+
+    def test_logical_and_short_circuit(self):
+        self.assertEqual(self.execute('print(false and missing)\nprint(true and true)'), ["false", "true"])
+
+    def test_logical_or_short_circuit(self):
+        self.assertEqual(self.execute('print(true or missing)\nprint(false or false)'), ["true", "false"])
+
+    def test_logical_operator_precedence(self):
+        self.assertEqual(self.execute('print(true or false and false)'), ["true"])
+
+    def test_logical_operators_return_booleans(self):
+        self.assertEqual(self.execute('print(1 and 2)\nprint(0 or 3)'), ["true", "true"])
+
+    def test_for_loop_rejects_non_iterable(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
+            self.execute('for x in 5 { print(x) }')
+
 if __name__ == "__main__":
     unittest.main()
