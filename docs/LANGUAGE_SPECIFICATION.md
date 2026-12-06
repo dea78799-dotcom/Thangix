@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.3.0
+# Thangix Language Specification — v0.4.0
 
-This document describes the implemented language surface in Thangix v0.2.0.
+This document describes the implemented language surface in Thangix v0.4.0.
 
 ## Source format
 
@@ -99,6 +99,11 @@ print(add(2, 3))
 ## Built-in function
 
 - `print(value, ...)`: writes values separated by spaces.
+- `len(value)`: returns the number of elements in an array or characters in a string.
+- `push(array, value)`: appends a value and returns the new array length.
+- `pop(array)`: removes and returns the last element; empty arrays raise a runtime error.
+
+Built-ins validate argument counts and types.
 
 ## Execution safety
 
@@ -106,4 +111,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.3.0.
+Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.4.0.
