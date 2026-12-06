@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v0.2.0** is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v0.3.0** is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -21,9 +21,10 @@ Thangix source files use the `.thx` extension.
 ## Language features
 
 - Variables: `let`
-- Values: integers, floats, strings, booleans, and `null`
+- Values: integers, floats, strings, booleans, `null`, and arrays
 - Arithmetic and comparison operators
-- Assignment to existing variables
+- Assignment to existing variables and array elements
+- Array literals, indexing, nested arrays, and element updates
 - Conditions: `if` / `else`
 - Loops: `while`
 - Output: `print(...)`
@@ -68,4 +69,4 @@ GitHub Actions runs the unit tests and example programs on pushes to `main` and 
 
 ## Runtime model and limitations
 
-Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Arrays, imports/modules, classes, static type checking, a debugger, and a package manager are not implemented yet.
+Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports/modules, classes, static type checking, a debugger, and a package manager are not implemented yet.
