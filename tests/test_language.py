@@ -205,6 +205,38 @@ class ThangixTests(unittest.TestCase):
     def test_logical_operators_return_booleans(self):
         self.assertEqual(self.execute('print(1 and 2)\nprint(0 or 3)'), ["true", "true"])
 
+    def test_string_index(self):
+        self.assertEqual(self.execute('print("thangix"[0])\\nprint("thangix"[6])'), ["t", "x"])
+
+    def test_string_index_out_of_range(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "String index out of range"):
+            self.execute('print("a"[1])')
+
+    def test_string_builtins(self):
+        self.assertEqual(self.execute('print(upper("Thangix"))\\nprint(lower("HELLO"))\\nprint(trim("  hi  "))'), ["THANGIX", "hello", "hi"])
+
+    def test_string_search_builtins(self):
+        self.assertEqual(self.execute('print(contains("thangix", "ang"))\\nprint(starts_with("thangix", "tha"))\\nprint(ends_with("thangix", "ix"))'), ["true", "true", "true"])
+
+    def test_string_replace(self):
+        self.assertEqual(self.execute('print(replace("one two", "two", "three"))'), ["one three"])
+
+    def test_to_string(self):
+        self.assertEqual(self.execute('print(to_string(42))\\nprint(to_string(true))'), ["42", "true"])
+
+    def test_to_number(self):
+        self.assertEqual(self.execute('print(to_number("42"))\\nprint(to_number("3.5"))'), ["42", "3.5"])
+
+    def test_to_number_invalid(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "cannot convert"):
+            self.execute('to_number("abc")')
+
+    def test_string_builtin_type_errors(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):
+            self.execute("upper(4)")
+        with self.assertRaisesRegex(RuntimeErrorThangix, "requires two strings"):
+            self.execute('contains("abc", 1)')
+
     def test_for_loop_rejects_non_iterable(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
             self.execute('for x in 5 { print(x) }')
