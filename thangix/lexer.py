@@ -53,7 +53,7 @@ class Lexer:
                     self.advance()
                     self.advance()
                     result.append(Token(pair, pair, line, col))
-                elif ch in "+-*/%(){},<>=!":
+                elif ch in "+-*/%(){},[]<>=!":
                     self.advance()
                     result.append(Token(ch, ch, line, col))
                 else:
