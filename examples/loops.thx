@@ -1,0 +1,15 @@
+for value in [10, 20, 30] {
+    print("value:", value)
+}
+
+for i in range(1, 6) {
+    if i == 2 {
+        continue
+    }
+    if i == 5 {
+        break
+    }
+    print("i:", i)
+}
+
+print("logic:", true and (false or true))
