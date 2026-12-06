@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v0.1.0** is an experimental general-purpose language with its own lexer, parser, AST, and interpreter.
+**Thangix v0.2.0** is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -13,20 +13,25 @@ From the repository root:
 
 ```bash
 python -m thangix examples/hello.thx
+python -m thangix examples/functions.thx
 ```
 
 Thangix source files use the `.thx` extension.
 
-## Language features in v0.1.0
+## Language features
 
 - Variables: `let`
 - Values: integers, floats, strings, booleans, and `null`
-- Arithmetic: `+`, `-`, `*`, `/`, `%`
-- Comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`
+- Arithmetic and comparison operators
 - Assignment to existing variables
 - Conditions: `if` / `else`
 - Loops: `while`
 - Output: `print(...)`
+- User-defined functions: `fn`
+- Parameters and function calls
+- Return values: `return`
+- Recursion
+- Lexical block scopes and closures
 - Line comments: `//`
 - Parentheses and operator precedence
 - Runtime execution-step limit
@@ -34,14 +39,14 @@ Thangix source files use the `.thx` extension.
 ## Example
 
 ```thangix
-let name = "Thangix"
-print("Hello from " + name)
-
-let count = 1
-while count <= 3 {
-    print(count)
-    count = count + 1
+fn factorial(n) {
+    if n <= 1 {
+        return 1
+    }
+    return n * factorial(n - 1)
 }
+
+print(factorial(5))
 ```
 
 ## Project layout
@@ -59,8 +64,8 @@ tests/         Automated unit tests
 python -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the unit tests and example program on pushes to `main` and pull requests.
+GitHub Actions runs the unit tests and example programs on pushes to `main` and pull requests.
 
-## Current limitations
+## Runtime model and limitations
 
-v0.1.0 is an interpreter, not a native compiler. User-defined functions, collections, imports, lexical block scope, static type checking, a debugger, and a package manager are not implemented yet. These are candidates for later releases.
+Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Arrays, imports/modules, classes, static type checking, a debugger, and a package manager are not implemented yet.
