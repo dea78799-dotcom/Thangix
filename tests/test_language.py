@@ -53,5 +53,12 @@ class ThangixTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "only be used inside a function"):
             self.execute("return 5")
 
+    def test_function_closure(self):
+        source = "let offset = 8\nfn addOffset(value) { return value + offset }\nprint(addOffset(4))"
+        self.assertEqual(self.execute(source), ["12"])
+
+    def test_bare_return(self):
+        self.assertEqual(self.execute("fn stop() { return }\nprint(stop())"), ["null"])
+
 if __name__ == "__main__":
     unittest.main()
