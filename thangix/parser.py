@@ -49,6 +49,10 @@ class Continue: pass
 class Function: name: str; parameters: list; body: Block
 @dataclass
 class Return: value: object
+@dataclass
+class Import: names: list; path: str
+@dataclass
+class Export: declaration: object
 
 PRECEDENCE = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3, "+": 4, "-": 4, "*": 5, "/": 5, "%": 5}
 
@@ -85,6 +89,22 @@ class Parser:
         return Block(statements)
 
     def statement(self):
+        if self.match("import"):
+            self.consume("{", "Expected '{' after import")
+            names = [self.consume("IDENT", "Expected imported name").value]
+            while self.match(","):
+                names.append(self.consume("IDENT", "Expected imported name").value)
+            if len(names) != len(set(names)):
+                raise ParseError("Duplicate imported name")
+            self.consume("}", "Expected '}' after imported names")
+            self.consume("from", "Expected 'from' after imported names")
+            path = self.consume("STRING", "Expected module path string").value
+            return Import(names, path)
+        if self.match("export"):
+            declaration = self.statement()
+            if not isinstance(declaration, (Let, Function, Struct)):
+                raise ParseError("Only let, fn, and struct declarations can be exported")
+            return Export(declaration)
         if self.match("struct"):
             name = self.consume("IDENT", "Expected struct name").value
             self.skip_newlines()
