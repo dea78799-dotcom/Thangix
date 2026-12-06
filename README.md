@@ -1,0 +1,2 @@
+# Thangix
+Thangix Programming Language
