@@ -1,0 +1,12 @@
+// Thangix v0.6.0 string features
+let language = "Thangix"
+print(language[0])
+print(upper(language))
+print(lower("HELLO"))
+print(trim("  clean text  "))
+print(contains(language, "ang"))
+print(starts_with(language, "Tha"))
+print(ends_with(language, "ix"))
+print(replace("hello world", "world", "Thangix"))
+print(to_string(2026))
+print(to_number("42"))
