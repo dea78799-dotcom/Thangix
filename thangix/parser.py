@@ -32,11 +32,17 @@ class If: condition: object; then_branch: Block; else_branch: object
 @dataclass
 class While: condition: object; body: Block
 @dataclass
+class For: name: str; iterable: object; body: Block
+@dataclass
+class Break: pass
+@dataclass
+class Continue: pass
+@dataclass
 class Function: name: str; parameters: list; body: Block
 @dataclass
 class Return: value: object
 
-PRECEDENCE = {"==": 1, "!=": 1, "<": 1, "<=": 1, ">": 1, ">=": 1, "+": 2, "-": 2, "*": 3, "/": 3, "%": 3}
+PRECEDENCE = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3, "+": 4, "-": 4, "*": 5, "/": 5, "%": 5}
 
 class Parser:
     def __init__(self, tokens):
@@ -112,6 +118,16 @@ class Parser:
             condition = self.expression()
             self.skip_newlines()
             return While(condition, self.block())
+        if self.match("for"):
+            name = self.consume("IDENT", "Expected loop variable after 'for'").value
+            self.consume("in", "Expected 'in' after loop variable")
+            iterable = self.expression()
+            self.skip_newlines()
+            return For(name, iterable, self.block())
+        if self.match("break"):
+            return Break()
+        if self.match("continue"):
+            return Continue()
         if self.check("IDENT") and self.tokens[self.current + 1].kind == "=":
             name = self.advance().value
             self.advance()
