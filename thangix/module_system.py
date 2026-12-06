@@ -4,16 +4,22 @@ from .parser import Parser
 from .runtime import Interpreter, RuntimeErrorThangix
 
 class ModuleLoader:
-    def __init__(self, output=print, max_steps=100000):
+    def __init__(self, output=print, max_steps=100000, root_dir=None):
         self.output = output
         self.max_steps = max_steps
+        self.root_dir = Path(root_dir).resolve() if root_dir else None
         self.cache = {}
         self.loading = set()
 
     def resolve(self, import_path, importer):
-        candidate = (Path(importer).parent / import_path).resolve()
+        requested = Path(import_path)
+        if requested.is_absolute() or '..' in requested.parts:
+            raise RuntimeErrorThangix('Module path must stay inside the project directory')
+        candidate = (Path(importer).parent / requested).resolve()
         if not candidate.suffix:
             candidate = candidate.with_suffix(".thx")
+        if self.root_dir is not None and not candidate.is_relative_to(self.root_dir):
+            raise RuntimeErrorThangix('Module path escapes the project directory')
         if candidate.suffix != ".thx":
             raise RuntimeErrorThangix("Modules must use the .thx extension")
         if not candidate.is_file():
