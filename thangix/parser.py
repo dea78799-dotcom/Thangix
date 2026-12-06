@@ -1,0 +1,135 @@
+from dataclasses import dataclass
+
+class ParseError(Exception):
+    pass
+
+@dataclass
+class Literal: value: object
+@dataclass
+class Variable: name: str
+@dataclass
+class Unary: operator: str; right: object
+@dataclass
+class Binary: left: object; operator: str; right: object
+@dataclass
+class Call: name: str; arguments: list
+@dataclass
+class Let: name: str; initializer: object
+@dataclass
+class Assign: name: str; value: object
+@dataclass
+class ExpressionStatement: expression: object
+@dataclass
+class Block: statements: list
+@dataclass
+class If: condition: object; then_branch: Block; else_branch: object
+@dataclass
+class While: condition: object; body: Block
+
+PRECEDENCE = {"==": 1, "!=": 1, "<": 1, "<=": 1, ">": 1, ">=": 1, "+": 2, "-": 2, "*": 3, "/": 3, "%": 3}
+
+class Parser:
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.current = 0
+
+    def peek(self): return self.tokens[self.current]
+    def advance(self):
+        token = self.peek()
+        if token.kind != "EOF": self.current += 1
+        return token
+    def check(self, kind): return self.peek().kind == kind
+    def match(self, *kinds):
+        if self.check_any(*kinds):
+            self.advance(); return True
+        return False
+    def check_any(self, *kinds): return self.peek().kind in kinds
+    def consume(self, kind, message):
+        if self.check(kind): return self.advance()
+        t = self.peek()
+        raise ParseError(f"{message} at {t.line}:{t.column}")
+    def skip_newlines(self):
+        while self.match("NEWLINE"): pass
+
+    def parse(self):
+        statements = []
+        self.skip_newlines()
+        while not self.check("EOF"):
+            statements.append(self.statement())
+            self.skip_newlines()
+        return Block(statements)
+
+    def statement(self):
+        if self.match("let"):
+            name = self.consume("IDENT", "Expected variable name").value
+            self.consume("=", "Expected '=' after variable name")
+            return Let(name, self.expression())
+        if self.match("print"):
+            self.consume("(", "Expected '(' after print")
+            args = []
+            if not self.check(")"):
+                args.append(self.expression())
+                while self.match(","): args.append(self.expression())
+            self.consume(")", "Expected ')' after print arguments")
+            return ExpressionStatement(Call("print", args))
+        if self.match("if"):
+            condition = self.expression()
+            self.skip_newlines()
+            then_branch = self.block()
+            self.skip_newlines()
+            else_branch = self.block() if self.match("else") else None
+            return If(condition, then_branch, else_branch)
+        if self.match("while"):
+            condition = self.expression()
+            self.skip_newlines()
+            return While(condition, self.block())
+        if self.check("IDENT") and self.tokens[self.current + 1].kind == "=":
+            name = self.advance().value
+            self.advance()
+            return Assign(name, self.expression())
+        return ExpressionStatement(self.expression())
+
+    def block(self):
+        self.consume("{", "Expected '{' to begin block")
+        statements = []
+        self.skip_newlines()
+        while not self.check("}") and not self.check("EOF"):
+            statements.append(self.statement())
+            self.skip_newlines()
+        self.consume("}", "Expected '}' after block")
+        return Block(statements)
+
+    def expression(self, min_precedence=0):
+        expr = self.unary()
+        while self.peek().kind in PRECEDENCE and PRECEDENCE[self.peek().kind] >= min_precedence:
+            op = self.advance().kind
+            expr = Binary(expr, op, self.expression(PRECEDENCE[op] + 1))
+        return expr
+
+    def unary(self):
+        if self.match("-", "!"):
+            return Unary(self.tokens[self.current - 1].kind, self.unary())
+        return self.primary()
+
+    def primary(self):
+        if self.match("NUMBER", "STRING"):
+            return Literal(self.tokens[self.current - 1].value)
+        if self.match("true"): return Literal(True)
+        if self.match("false"): return Literal(False)
+        if self.match("null"): return Literal(None)
+        if self.match("IDENT"):
+            name = self.tokens[self.current - 1].value
+            if self.match("("):
+                args = []
+                if not self.check(")"):
+                    args.append(self.expression())
+                    while self.match(","): args.append(self.expression())
+                self.consume(")", "Expected ')' after arguments")
+                return Call(name, args)
+            return Variable(name)
+        if self.match("("):
+            expr = self.expression()
+            self.consume(")", "Expected ')' after expression")
+            return expr
+        t = self.peek()
+        raise ParseError(f"Expected expression at {t.line}:{t.column}")
