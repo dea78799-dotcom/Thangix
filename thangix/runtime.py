@@ -118,6 +118,8 @@ class Interpreter:
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
             value = self.evaluate(node.value)
+            if not isinstance(collection, list):
+                raise RuntimeErrorThangix("Indexed assignment requires an array")
             self.validate_index(collection, index)
             try:
                 collection[index] = value
