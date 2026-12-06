@@ -14,13 +14,13 @@ class Lexer:
 
     def peek(self, offset=0):
         pos = self.i + offset
-        return self.source[pos] if pos < len(self.source) else "\\0"
+        return self.source[pos] if pos < len(self.source) else "\0"
 
     def advance(self):
         ch = self.peek()
-        if ch != "\\0":
+        if ch != "\0":
             self.i += 1
-            if ch == "\\n":
+            if ch == "\n":
                 self.line += 1
                 self.column = 1
             else:
@@ -29,16 +29,16 @@ class Lexer:
 
     def tokenize(self):
         result = []
-        while self.peek() != "\\0":
+        while self.peek() != "\0":
             ch = self.peek()
-            if ch in " \\t\\r":
+            if ch in " \t\r":
                 self.advance()
-            elif ch == "\\n" or ch == ";":
+            elif ch == "\n" or ch == ";":
                 line, col = self.line, self.column
                 self.advance()
-                result.append(Token("NEWLINE", "\\n", line, col))
+                result.append(Token("NEWLINE", "\n", line, col))
             elif ch == "/" and self.peek(1) == "/":
-                while self.peek() not in ("\\n", "\\0"):
+                while self.peek() not in ("\n", "\0"):
                     self.advance()
             elif ch.isdigit():
                 result.append(self.number())
@@ -50,7 +50,8 @@ class Lexer:
                 line, col = self.line, self.column
                 pair = ch + self.peek(1)
                 if pair in ("==", "!=", "<=", ">="):
-                    self.advance(); self.advance()
+                    self.advance()
+                    self.advance()
                     result.append(Token(pair, pair, line, col))
                 elif ch in "+-*/%(){}<>=!":
                     self.advance()
@@ -84,13 +85,13 @@ class Lexer:
         line, col = self.line, self.column
         self.advance()
         chars = []
-        while self.peek() not in ('"', "\\0"):
-            if self.peek() == "\\n":
+        while self.peek() not in ('"', "\0"):
+            if self.peek() == "\n":
                 raise LexerError(f"Unterminated string at {line}:{col}")
-            if self.peek() == "\\\\":
+            if self.peek() == "\\":
                 self.advance()
                 escaped = self.advance()
-                mapping = {"n": "\\n", "t": "\\t", '"': '"', "\\\\": "\\\\"}
+                mapping = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
                 if escaped not in mapping:
                     raise LexerError(f"Invalid escape sequence at {self.line}:{self.column}")
                 chars.append(mapping[escaped])
