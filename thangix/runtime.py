@@ -176,7 +176,8 @@ class Interpreter:
             try:
                 return collection[index]
             except IndexError:
-                raise RuntimeErrorThangix("Array index out of range") from None
+                label = "String" if type(collection) is str else "Array"
+                raise RuntimeErrorThangix(f"{label} index out of range") from None
         if isinstance(node, ast.Variable):
             return self.env.get(node.name)
         if isinstance(node, ast.Unary):
@@ -239,6 +240,41 @@ class Interpreter:
                 if not array:
                     raise RuntimeErrorThangix("pop() cannot remove from an empty array")
                 return array.pop()
+            if node.name in ("upper", "lower", "trim", "to_string", "to_number"):
+                self.require_builtin_arity(node.name, arguments, 1)
+                value = arguments[0]
+                if node.name == "to_string":
+                    return self.stringify(value)
+                if node.name == "to_number":
+                    if type(value) in (int, float):
+                        return value
+                    if type(value) is not str:
+                        raise RuntimeErrorThangix("to_number() requires a string or number")
+                    try:
+                        return float(value) if any(ch in value for ch in ".eE") else int(value)
+                    except ValueError:
+                        raise RuntimeErrorThangix("to_number() cannot convert this string") from None
+                if type(value) is not str:
+                    raise RuntimeErrorThangix(f"{node.name}() requires a string")
+                if node.name == "upper": return value.upper()
+                if node.name == "lower": return value.lower()
+                return value.strip()
+            if node.name in ("contains", "starts_with", "ends_with"):
+                self.require_builtin_arity(node.name, arguments, 2)
+                value, part = arguments
+                if type(value) is not str or type(part) is not str:
+                    raise RuntimeErrorThangix(f"{node.name}() requires two strings")
+                if node.name == "contains": return part in value
+                if node.name == "starts_with": return value.startswith(part)
+                return value.endswith(part)
+            if node.name == "replace":
+                self.require_builtin_arity("replace", arguments, 3)
+                value, old, new = arguments
+                if any(type(item) is not str for item in arguments):
+                    raise RuntimeErrorThangix("replace() requires three strings")
+                if old == "":
+                    raise RuntimeErrorThangix("replace() search string cannot be empty")
+                return value.replace(old, new)
             if node.name == "range":
                 if not 1 <= len(arguments) <= 3:
                     raise RuntimeErrorThangix(f"range() expects 1 to 3 argument(s), got {len(arguments)}")
@@ -280,8 +316,8 @@ class Interpreter:
 
     @staticmethod
     def validate_index(collection, index):
-        if not isinstance(collection, list):
-            raise RuntimeErrorThangix("Indexing requires an array")
+        if not isinstance(collection, (list, str)):
+            raise RuntimeErrorThangix("Indexing requires an array or string")
         if type(index) is not int:
             raise RuntimeErrorThangix("Array index must be an integer")
         if index < 0:
