@@ -116,12 +116,15 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, max_steps=100000):
+    def __init__(self, output=print, max_steps=100000, module_loader=None, module_path=None):
         self.env = Environment()
         self.output = output
         self.max_steps = max_steps
         self.steps = 0
         self.loop_depth = 0
+        self.module_loader = module_loader
+        self.module_path = module_path
+        self.exports = {}
 
     def tick(self):
         self.steps += 1
@@ -148,6 +151,16 @@ class Interpreter:
         if isinstance(node, ast.Block):
             for statement in node.statements:
                 self.execute(statement)
+        elif isinstance(node, ast.Import):
+            if self.module_loader is None or self.module_path is None:
+                raise RuntimeErrorThangix("Module imports require execution from a .thx file")
+            values = self.module_loader.import_names(node.path, node.names, self.module_path)
+            for name, value in values.items():
+                self.env.define(name, value)
+        elif isinstance(node, ast.Export):
+            declaration = node.declaration
+            self.execute(declaration)
+            self.exports[declaration.name] = self.env.get(declaration.name)
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
