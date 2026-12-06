@@ -1,0 +1,21 @@
+// Thangix v0.7.0: structs, fields, and methods
+struct Person {
+    name
+    age
+
+    fn introduce() {
+        print("Hello, " + self.name)
+    }
+
+    fn birthday() {
+        self.age = self.age + 1
+        return self.age
+    }
+}
+
+let user = Person()
+user.name = "Thangix"
+user.age = 12
+user.introduce()
+print(user.birthday())
+print(user)
