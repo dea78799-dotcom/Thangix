@@ -40,3 +40,5 @@ jobs:
         run: python -m thangix examples/arrays.thx
       - name: Run built-ins example
         run: python -m thangix examples/builtins.thx
+      - name: Run loops example
+        run: python -m thangix examples/loops.thx
