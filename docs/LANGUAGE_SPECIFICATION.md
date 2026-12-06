@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.6.0
+# Thangix Language Specification — v0.7.0
 
-This document describes the implemented language surface in Thangix v0.6.0.
+This document describes the implemented language surface in Thangix v0.7.0.
 
 ## Source format
 
@@ -121,6 +121,42 @@ while count < 5 {
 - Using `break` or `continue` outside a loop raises a runtime error.
 - A function call does not inherit the caller's loop control context.
 
+## Structs and objects
+
+A `struct` declares a named object type. Fields are declared by name and start with the value `null`. A constructor call uses the struct name with no arguments, for example `Person()`. Assign fields with dot syntax and read them with the same syntax.
+
+Methods are declared with `fn` inside the struct body. Methods can access the current instance through `self`. Method parameters are positional and method return values use `return`.
+
+```thangix
+struct Person {
+    name
+    age
+
+    fn introduce() {
+        print("Hello, " + self.name)
+    }
+
+    fn birthday() {
+        self.age = self.age + 1
+        return self.age
+    }
+}
+
+let user = Person()
+user.name = "Ada"
+user.age = 36
+user.introduce()
+print(user.birthday())
+```
+
+- Each constructor call creates an independent instance.
+- Fields are initialized to `null`.
+- Constructor arguments are not supported in v0.7.0.
+- Reading or writing an undeclared field raises a runtime error.
+- Calling an undeclared method or using dot access on a non-instance raises a runtime error.
+- Fields and methods cannot share a name.
+- Inheritance, static fields, and access modifiers are not implemented.
+
 ## Functions
 
 ```thangix
@@ -155,4 +191,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.6.0.
+Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.7.0.
