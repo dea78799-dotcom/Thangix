@@ -253,7 +253,10 @@ class Interpreter:
                     start, stop, step = arguments
                 if step == 0:
                     raise RuntimeErrorThangix("range() step cannot be zero")
-                result_length = len(range(start, stop, step))
+                if step > 0:
+                    result_length = max(0, (stop - start + step - 1) // step)
+                else:
+                    result_length = max(0, (start - stop - step - 1) // (-step))
                 if result_length > self.max_steps:
                     raise RuntimeErrorThangix("range() result exceeds execution limit")
                 return list(range(start, stop, step))
