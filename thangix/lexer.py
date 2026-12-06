@@ -1,0 +1,102 @@
+from .tokens import Token
+
+KEYWORDS = {"let", "print", "if", "else", "while", "true", "false", "null"}
+
+class LexerError(Exception):
+    pass
+
+class Lexer:
+    def __init__(self, source):
+        self.source = source
+        self.i = 0
+        self.line = 1
+        self.column = 1
+
+    def peek(self, offset=0):
+        pos = self.i + offset
+        return self.source[pos] if pos < len(self.source) else "\\0"
+
+    def advance(self):
+        ch = self.peek()
+        if ch != "\\0":
+            self.i += 1
+            if ch == "\\n":
+                self.line += 1
+                self.column = 1
+            else:
+                self.column += 1
+        return ch
+
+    def tokenize(self):
+        result = []
+        while self.peek() != "\\0":
+            ch = self.peek()
+            if ch in " \\t\\r":
+                self.advance()
+            elif ch == "\\n" or ch == ";":
+                line, col = self.line, self.column
+                self.advance()
+                result.append(Token("NEWLINE", "\\n", line, col))
+            elif ch == "/" and self.peek(1) == "/":
+                while self.peek() not in ("\\n", "\\0"):
+                    self.advance()
+            elif ch.isdigit():
+                result.append(self.number())
+            elif ch.isalpha() or ch == "_":
+                result.append(self.identifier())
+            elif ch == '"':
+                result.append(self.string())
+            else:
+                line, col = self.line, self.column
+                pair = ch + self.peek(1)
+                if pair in ("==", "!=", "<=", ">="):
+                    self.advance(); self.advance()
+                    result.append(Token(pair, pair, line, col))
+                elif ch in "+-*/%(){}<>=!":
+                    self.advance()
+                    result.append(Token(ch, ch, line, col))
+                else:
+                    raise LexerError(f"Unexpected character {ch!r} at {line}:{col}")
+        result.append(Token("EOF", None, self.line, self.column))
+        return result
+
+    def number(self):
+        line, col = self.line, self.column
+        chars = []
+        while self.peek().isdigit():
+            chars.append(self.advance())
+        if self.peek() == "." and self.peek(1).isdigit():
+            chars.append(self.advance())
+            while self.peek().isdigit():
+                chars.append(self.advance())
+            return Token("NUMBER", float("".join(chars)), line, col)
+        return Token("NUMBER", int("".join(chars)), line, col)
+
+    def identifier(self):
+        line, col = self.line, self.column
+        chars = []
+        while self.peek().isalnum() or self.peek() == "_":
+            chars.append(self.advance())
+        value = "".join(chars)
+        return Token(value if value in KEYWORDS else "IDENT", value, line, col)
+
+    def string(self):
+        line, col = self.line, self.column
+        self.advance()
+        chars = []
+        while self.peek() not in ('"', "\\0"):
+            if self.peek() == "\\n":
+                raise LexerError(f"Unterminated string at {line}:{col}")
+            if self.peek() == "\\\\":
+                self.advance()
+                escaped = self.advance()
+                mapping = {"n": "\\n", "t": "\\t", '"': '"', "\\\\": "\\\\"}
+                if escaped not in mapping:
+                    raise LexerError(f"Invalid escape sequence at {self.line}:{self.column}")
+                chars.append(mapping[escaped])
+            else:
+                chars.append(self.advance())
+        if self.peek() != '"':
+            raise LexerError(f"Unterminated string at {line}:{col}")
+        self.advance()
+        return Token("STRING", "".join(chars), line, col)
