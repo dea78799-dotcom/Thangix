@@ -28,8 +28,6 @@ jobs:
   test:
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    # Keep any future uploaded artifacts only briefly.
-    retention-days: 1
     strategy:
       fail-fast: true
       matrix:
