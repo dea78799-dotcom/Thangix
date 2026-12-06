@@ -1,6 +1,7 @@
 import argparse
 import sys
 from pathlib import Path
+from . import __version__
 from .lexer import Lexer, LexerError
 from .parser import Parser, ParseError
 from .runtime import Interpreter, RuntimeErrorThangix
@@ -11,7 +12,10 @@ def run_source(source, output=print):
     Interpreter(output=output).run(program)
 
 def main():
-    cli = argparse.ArgumentParser(prog="thangix", description="Thangix programming language v0.1.0")
+    cli = argparse.ArgumentParser(
+        prog="thangix",
+        description=f"Thangix programming language v{__version__}"
+    )
     cli.add_argument("file", help="Path to a .thx source file")
     args = cli.parse_args()
     path = Path(args.file)
