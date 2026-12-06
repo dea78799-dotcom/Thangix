@@ -1,0 +1,7 @@
+let numbers = [4, 8, 15, 16, 23, 42]
+print("first:", numbers[0])
+numbers[1] = 10
+print("updated:", numbers[1])
+
+let matrix = [[1, 2], [3, 4]]
+print("nested:", matrix[1][0])
