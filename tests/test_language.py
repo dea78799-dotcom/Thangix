@@ -60,5 +60,29 @@ class ThangixTests(unittest.TestCase):
     def test_bare_return(self):
         self.assertEqual(self.execute("fn stop() { return }\nprint(stop())"), ["null"])
 
+    def test_array_literal_and_index(self):
+        self.assertEqual(self.execute('let values = [10, 20, 30]\nprint(values[0], values[2])'), ["10 30"])
+
+    def test_array_assignment(self):
+        self.assertEqual(self.execute('let values = [1, 2]\nvalues[1] = 9\nprint(values[1])'), ["9"])
+
+    def test_nested_arrays(self):
+        self.assertEqual(self.execute('let matrix = [[1, 2], [3, 4]]\nprint(matrix[1][0])'), ["3"])
+
+    def test_empty_array(self):
+        self.assertEqual(self.execute('let values = []\nprint(values)'), ["[]"])
+
+    def test_array_index_out_of_range(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "out of range"):
+            self.execute('let values = [1]\nprint(values[2])')
+
+    def test_array_index_type(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "must be an integer"):
+            self.execute('let values = [1]\nprint(values["0"])')
+
+    def test_index_non_array(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "requires an array"):
+            self.execute('let value = 3\nprint(value[0])')
+
 if __name__ == "__main__":
     unittest.main()
