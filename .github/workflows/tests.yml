@@ -3,8 +3,23 @@ name: Thangix tests
 on:
   push:
     branches: [main]
+    paths:
+      - "thangix/**"
+      - "tests/**"
+      - "examples/**"
+      - ".github/workflows/tests.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "thangix/**"
+      - "tests/**"
+      - "examples/**"
+      - ".github/workflows/tests.yml"
+
+# Cancel older runs for the same branch when a newer commit arrives.
+concurrency:
+  group: thangix-tests-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -13,8 +28,10 @@ jobs:
   test:
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # Keep any future uploaded artifacts only briefly.
+    retention-days: 1
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - os: ubuntu-latest
