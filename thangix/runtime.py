@@ -180,6 +180,8 @@ class Interpreter:
             raise RuntimeErrorThangix("Indexing requires an array")
         if type(index) is not int:
             raise RuntimeErrorThangix("Array index must be an integer")
+        if index < 0:
+            raise RuntimeErrorThangix("Array index cannot be negative")
 
     @staticmethod
     def truthy(value):
@@ -200,4 +202,6 @@ class Interpreter:
         if value is True: return "true"
         if value is False: return "false"
         if value is None: return "null"
+        if isinstance(value, list):
+            return "[" + ", ".join(Interpreter.stringify(item) for item in value) + "]"
         return str(value)
