@@ -25,6 +25,10 @@ class Block: statements: list
 class If: condition: object; then_branch: Block; else_branch: object
 @dataclass
 class While: condition: object; body: Block
+@dataclass
+class Function: name: str; parameters: list; body: Block
+@dataclass
+class Return: value: object
 
 PRECEDENCE = {"==": 1, "!=": 1, "<": 1, "<=": 1, ">": 1, ">=": 1, "+": 2, "-": 2, "*": 3, "/": 3, "%": 3}
 
@@ -41,7 +45,8 @@ class Parser:
     def check(self, kind): return self.peek().kind == kind
     def match(self, *kinds):
         if self.check_any(*kinds):
-            self.advance(); return True
+            self.advance()
+            return True
         return False
     def check_any(self, *kinds): return self.peek().kind in kinds
     def consume(self, kind, message):
@@ -60,6 +65,24 @@ class Parser:
         return Block(statements)
 
     def statement(self):
+        if self.match("fn"):
+            name = self.consume("IDENT", "Expected function name").value
+            self.consume("(", "Expected '(' after function name")
+            parameters = []
+            if not self.check(")"):
+                parameters.append(self.consume("IDENT", "Expected parameter name").value)
+                while self.match(","):
+                    parameters.append(self.consume("IDENT", "Expected parameter name").value)
+            if len(parameters) != len(set(parameters)):
+                raise ParseError("Duplicate function parameter")
+            self.consume(")", "Expected ')' after parameters")
+            self.skip_newlines()
+            return Function(name, parameters, self.block())
+        if self.match("return"):
+            value = None
+            if not self.check("NEWLINE") and not self.check("}") and not self.check("EOF"):
+                value = self.expression()
+            return Return(value)
         if self.match("let"):
             name = self.consume("IDENT", "Expected variable name").value
             self.consume("=", "Expected '=' after variable name")
