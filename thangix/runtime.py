@@ -92,6 +92,15 @@ class Interpreter:
             self.env.define(node.name, self.evaluate(node.initializer))
         elif isinstance(node, ast.Assign):
             self.env.assign(node.name, self.evaluate(node.value))
+        elif isinstance(node, ast.IndexAssign):
+            collection = self.evaluate(node.collection)
+            index = self.evaluate(node.index)
+            value = self.evaluate(node.value)
+            self.validate_index(collection, index)
+            try:
+                collection[index] = value
+            except IndexError:
+                raise RuntimeErrorThangix("Array index out of range") from None
         elif isinstance(node, ast.ExpressionStatement):
             self.evaluate(node.expression)
         elif isinstance(node, ast.If):
@@ -109,6 +118,16 @@ class Interpreter:
         self.tick()
         if isinstance(node, ast.Literal):
             return node.value
+        if isinstance(node, ast.ArrayLiteral):
+            return [self.evaluate(element) for element in node.elements]
+        if isinstance(node, ast.Index):
+            collection = self.evaluate(node.collection)
+            index = self.evaluate(node.index)
+            self.validate_index(collection, index)
+            try:
+                return collection[index]
+            except IndexError:
+                raise RuntimeErrorThangix("Array index out of range") from None
         if isinstance(node, ast.Variable):
             return self.env.get(node.name)
         if isinstance(node, ast.Unary):
@@ -154,6 +173,13 @@ class Interpreter:
             arguments = [self.evaluate(arg) for arg in node.arguments]
             return function.call(self, arguments)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}")
+
+    @staticmethod
+    def validate_index(collection, index):
+        if not isinstance(collection, list):
+            raise RuntimeErrorThangix("Indexing requires an array")
+        if type(index) is not int:
+            raise RuntimeErrorThangix("Array index must be an integer")
 
     @staticmethod
     def truthy(value):
