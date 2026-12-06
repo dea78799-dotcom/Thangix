@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.5.0
+# Thangix Language Specification — v0.6.0
 
-This document describes the implemented language surface in Thangix v0.5.0.
+This document describes the implemented language surface in Thangix v0.6.0.
 
 ## Source format
 
@@ -40,6 +40,17 @@ Operators, from lower to higher precedence:
 4. Unary `-`, `!`
 
 Parentheses can group expressions. Addition supports two numbers or two strings. Arithmetic operators require numbers. Division and modulo by zero raise runtime errors.
+
+## Strings
+
+Strings support concatenation with `+` and zero-based read-only indexing such as `"Thangix"[0]`. Indexes must be non-negative integers and out-of-range access raises a runtime error. Strings are immutable; indexed assignment is not supported.
+
+String built-ins:
+- `upper(string)`, `lower(string)`, `trim(string)`
+- `contains(string, part)`, `starts_with(string, prefix)`, `ends_with(string, suffix)`
+- `replace(string, old, new)`; the search string cannot be empty
+- `to_string(value)` converts supported values to their display representation
+- `to_number(value)` accepts numbers or numeric strings; invalid strings raise a runtime error
 
 ## Arrays
 
@@ -134,7 +145,7 @@ print(add(2, 3))
 - `len(value)`: returns the number of elements in an array or characters in a string.
 - `push(array, value)`: appends a value and returns the new array length.
 - `pop(array)`: removes and returns the last element; empty arrays raise a runtime error.
-- `range(stop)`, `range(start, stop)`, or `range(start, stop, step)`: creates an integer array. Step cannot be zero.
+- `range(stop)`, `range(start, stop)`, or `range(start, stop, step)`: creates an integer array. Step cannot be zero.\n- String helpers: `upper`, `lower`, `trim`, `contains`, `starts_with`, `ends_with`, `replace`, `to_string`, and `to_number`.
 
 Built-ins validate argument counts and types.
 
@@ -144,4 +155,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.5.0.
+Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.6.0.
