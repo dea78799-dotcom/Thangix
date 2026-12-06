@@ -1,6 +1,6 @@
 from .tokens import Token
 
-KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "return", "true", "false", "null"}
+KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "true", "false", "null"}
 
 class LexerError(Exception):
     pass
@@ -53,7 +53,7 @@ class Lexer:
                     self.advance()
                     self.advance()
                     result.append(Token(pair, pair, line, col))
-                elif ch in "+-*/%(){},[]<>=!":
+                elif ch in "+-*/%(){},[]<>=!.":
                     self.advance()
                     result.append(Token(ch, ch, line, col))
                 else:
