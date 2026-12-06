@@ -61,3 +61,5 @@ jobs:
         run: python -m thangix examples/strings.thx
       - name: Run structs example
         run: python -m thangix examples/structs.thx
+      - name: Run modules example
+        run: python -m thangix examples/modules.thx
