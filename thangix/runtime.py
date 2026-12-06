@@ -64,6 +64,57 @@ class ThangixFunction:
         finally:
             interpreter.loop_depth = previous_loop_depth
 
+class ThangixStruct:
+    def __init__(self, declaration, closure):
+        self.name = declaration.name
+        self.fields = declaration.fields
+        self.methods = {method.name: method for method in declaration.methods}
+        self.closure = closure
+
+    def instantiate(self, arguments):
+        if arguments:
+            raise RuntimeErrorThangix(
+                f"Struct '{self.name}' expects 0 constructor argument(s), got {len(arguments)}"
+            )
+        return ThangixInstance(self)
+
+
+class ThangixInstance:
+    def __init__(self, struct_type):
+        self.struct_type = struct_type
+        self.fields = {name: None for name in struct_type.fields}
+
+
+class BoundMethod:
+    def __init__(self, declaration, closure, instance):
+        self.declaration = declaration
+        self.closure = closure
+        self.instance = instance
+
+    def call(self, interpreter, arguments):
+        if len(arguments) != len(self.declaration.parameters):
+            raise RuntimeErrorThangix(
+                f"Method '{self.declaration.name}' expects "
+                f"{len(self.declaration.parameters)} argument(s), got {len(arguments)}"
+            )
+        local = Environment(self.closure)
+        local.define("self", self.instance)
+        for name, value in zip(self.declaration.parameters, arguments):
+            local.define(name, value)
+        previous_loop_depth = interpreter.loop_depth
+        interpreter.loop_depth = 0
+        try:
+            try:
+                interpreter.execute_block(self.declaration.body, local)
+            except ReturnSignal as signal:
+                return signal.value
+            except (BreakSignal, ContinueSignal):
+                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop")
+            return None
+        finally:
+            interpreter.loop_depth = previous_loop_depth
+
+
 class Interpreter:
     def __init__(self, output=print, max_steps=100000):
         self.env = Environment()
@@ -99,6 +150,8 @@ class Interpreter:
                 self.execute(statement)
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
+        elif isinstance(node, ast.Struct):
+            self.env.define(node.name, ThangixStruct(node, self.env))
         elif isinstance(node, ast.Return):
             value = None if node.value is None else self.evaluate(node.value)
             raise ReturnSignal(value)
@@ -114,6 +167,13 @@ class Interpreter:
             self.env.define(node.name, self.evaluate(node.initializer))
         elif isinstance(node, ast.Assign):
             self.env.assign(node.name, self.evaluate(node.value))
+        elif isinstance(node, ast.Set):
+            instance = self.evaluate(node.object)
+            if not isinstance(instance, ThangixInstance):
+                raise RuntimeErrorThangix("Only struct instances have assignable properties")
+            if node.name not in instance.fields:
+                raise RuntimeErrorThangix(f"Undefined property '{node.name}'")
+            instance.fields[node.name] = self.evaluate(node.value)
         elif isinstance(node, ast.IndexAssign):
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
@@ -182,6 +242,22 @@ class Interpreter:
                 raise RuntimeErrorThangix(f"{label} index out of range") from None
         if isinstance(node, ast.Variable):
             return self.env.get(node.name)
+        if isinstance(node, ast.Get):
+            instance = self.evaluate(node.object)
+            if not isinstance(instance, ThangixInstance):
+                raise RuntimeErrorThangix("Only struct instances have properties")
+            if node.name not in instance.fields:
+                raise RuntimeErrorThangix(f"Undefined property '{node.name}'")
+            return instance.fields[node.name]
+        if isinstance(node, ast.MethodCall):
+            instance = self.evaluate(node.object)
+            if not isinstance(instance, ThangixInstance):
+                raise RuntimeErrorThangix("Only struct instances have methods")
+            method = instance.struct_type.methods.get(node.name)
+            if method is None:
+                raise RuntimeErrorThangix(f"Undefined method '{node.name}'")
+            arguments = [self.evaluate(arg) for arg in node.arguments]
+            return BoundMethod(method, instance.struct_type.closure, instance).call(self, arguments)
         if isinstance(node, ast.Unary):
             value = self.evaluate(node.right)
             if node.operator == "-":
@@ -299,6 +375,8 @@ class Interpreter:
                     raise RuntimeErrorThangix("range() result exceeds execution limit")
                 return list(range(start, stop, step))
             function = self.env.get(node.name)
+            if isinstance(function, ThangixStruct):
+                return function.instantiate(arguments)
             if not isinstance(function, ThangixFunction):
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function")
             return function.call(self, arguments)
@@ -346,4 +424,8 @@ class Interpreter:
         if value is None: return "null"
         if isinstance(value, list):
             return "[" + ", ".join(Interpreter.stringify(item) for item in value) + "]"
+        if isinstance(value, ThangixInstance):
+            return f"<{value.struct_type.name} instance>"
+        if isinstance(value, ThangixStruct):
+            return f"<struct {value.name}>"
         return str(value)
