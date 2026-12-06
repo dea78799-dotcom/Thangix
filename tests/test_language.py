@@ -1,4 +1,6 @@
 import unittest
+import tempfile
+from pathlib import Path
 from thangix.cli import run_source
 from thangix.runtime import RuntimeErrorThangix
 
@@ -280,5 +282,47 @@ class ThangixTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
             self.execute('for x in 5 { print(x) }')
 
+    def test_named_module_import_and_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'math.thx').write_text('export fn add(a, b) { return a + b }', encoding='utf-8')
+            main = root / 'main.thx'
+            main.write_text('import { add } from "./math"\nprint(add(10, 20))', encoding='utf-8')
+            output = []
+            from thangix.cli import run_source
+            run_source(main.read_text(encoding='utf-8'), output.append, main)
+            self.assertEqual(output, ['30'])
+
+    def test_module_private_names_are_not_imported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'data.thx').write_text('let hidden = 3\nexport let visible = 7', encoding='utf-8')
+            main = root / 'main.thx'
+            main.write_text('import { hidden } from "./data"\nprint(hidden)', encoding='utf-8')
+            from thangix.cli import run_source
+            with self.assertRaisesRegex(RuntimeErrorThangix, 'does not export'):
+                run_source(main.read_text(encoding='utf-8'), lambda value: None, main)
+
+    def test_circular_module_import_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'a.thx').write_text('import { b } from "./b"\nexport let a = 1', encoding='utf-8')
+            (root / 'b.thx').write_text('import { a } from "./a"\nexport let b = 2', encoding='utf-8')
+            main = root / 'main.thx'
+            main.write_text('import { a } from "./a"', encoding='utf-8')
+            from thangix.cli import run_source
+            with self.assertRaisesRegex(RuntimeErrorThangix, 'Circular import'):
+                run_source(main.read_text(encoding='utf-8'), lambda value: None, main)
+
+    def test_module_is_executed_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'counter.thx').write_text('print("loaded")\nexport let value = 9', encoding='utf-8')
+            main = root / 'main.thx'
+            main.write_text('import { value } from "./counter"\nimport { value } from "./counter"', encoding='utf-8')
+            output = []
+            from thangix.cli import run_source
+            run_source(main.read_text(encoding='utf-8'), output.append, main)
+            self.assertEqual(output, ['loaded'])
 if __name__ == "__main__":
     unittest.main()
