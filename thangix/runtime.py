@@ -3,15 +3,53 @@ from . import parser as ast
 class RuntimeErrorThangix(Exception):
     pass
 
+class ReturnSignal(Exception):
+    def __init__(self, value):
+        self.value = value
+
 class Environment:
-    def __init__(self): self.values = {}
-    def define(self, name, value): self.values[name] = value
-    def get(self, name):
-        if name not in self.values: raise RuntimeErrorThangix(f"Undefined variable '{name}'")
-        return self.values[name]
-    def assign(self, name, value):
-        if name not in self.values: raise RuntimeErrorThangix(f"Undefined variable '{name}'")
+    def __init__(self, enclosing=None):
+        self.values = {}
+        self.enclosing = enclosing
+
+    def define(self, name, value):
         self.values[name] = value
+
+    def get(self, name):
+        if name in self.values:
+            return self.values[name]
+        if self.enclosing is not None:
+            return self.enclosing.get(name)
+        raise RuntimeErrorThangix(f"Undefined variable '{name}'")
+
+    def assign(self, name, value):
+        if name in self.values:
+            self.values[name] = value
+            return
+        if self.enclosing is not None:
+            self.enclosing.assign(name, value)
+            return
+        raise RuntimeErrorThangix(f"Undefined variable '{name}'")
+
+class ThangixFunction:
+    def __init__(self, declaration, closure):
+        self.declaration = declaration
+        self.closure = closure
+
+    def call(self, interpreter, arguments):
+        if len(arguments) != len(self.declaration.parameters):
+            raise RuntimeErrorThangix(
+                f"Function '{self.declaration.name}' expects "
+                f"{len(self.declaration.parameters)} argument(s), got {len(arguments)}"
+            )
+        local = Environment(self.closure)
+        for name, value in zip(self.declaration.parameters, arguments):
+            local.define(name, value)
+        try:
+            interpreter.execute_block(self.declaration.body, local)
+        except ReturnSignal as signal:
+            return signal.value
+        return None
 
 class Interpreter:
     def __init__(self, output=print, max_steps=100000):
@@ -25,36 +63,70 @@ class Interpreter:
         if self.steps > self.max_steps:
             raise RuntimeErrorThangix("Execution step limit exceeded")
 
-    def run(self, program): self.execute(program)
+    def run(self, program):
+        try:
+            self.execute(program)
+        except ReturnSignal:
+            raise RuntimeErrorThangix("'return' can only be used inside a function")
+
+    def execute_block(self, block, environment):
+        previous = self.env
+        try:
+            self.env = environment
+            for statement in block.statements:
+                self.execute(statement)
+        finally:
+            self.env = previous
 
     def execute(self, node):
         self.tick()
         if isinstance(node, ast.Block):
-            for statement in node.statements: self.execute(statement)
-        elif isinstance(node, ast.Let): self.env.define(node.name, self.evaluate(node.initializer))
-        elif isinstance(node, ast.Assign): self.env.assign(node.name, self.evaluate(node.value))
-        elif isinstance(node, ast.ExpressionStatement): self.evaluate(node.expression)
+            for statement in node.statements:
+                self.execute(statement)
+        elif isinstance(node, ast.Function):
+            self.env.define(node.name, ThangixFunction(node, self.env))
+        elif isinstance(node, ast.Return):
+            value = None if node.value is None else self.evaluate(node.value)
+            raise ReturnSignal(value)
+        elif isinstance(node, ast.Let):
+            self.env.define(node.name, self.evaluate(node.initializer))
+        elif isinstance(node, ast.Assign):
+            self.env.assign(node.name, self.evaluate(node.value))
+        elif isinstance(node, ast.ExpressionStatement):
+            self.evaluate(node.expression)
         elif isinstance(node, ast.If):
-            if self.truthy(self.evaluate(node.condition)): self.execute(node.then_branch)
-            elif node.else_branch is not None: self.execute(node.else_branch)
+            if self.truthy(self.evaluate(node.condition)):
+                self.execute_block(node.then_branch, Environment(self.env))
+            elif node.else_branch is not None:
+                self.execute_block(node.else_branch, Environment(self.env))
         elif isinstance(node, ast.While):
-            while self.truthy(self.evaluate(node.condition)): self.execute(node.body)
-        else: raise RuntimeErrorThangix(f"Unsupported statement: {type(node).__name__}")
+            while self.truthy(self.evaluate(node.condition)):
+                self.execute_block(node.body, Environment(self.env))
+        else:
+            raise RuntimeErrorThangix(f"Unsupported statement: {type(node).__name__}")
 
     def evaluate(self, node):
         self.tick()
-        if isinstance(node, ast.Literal): return node.value
-        if isinstance(node, ast.Variable): return self.env.get(node.name)
+        if isinstance(node, ast.Literal):
+            return node.value
+        if isinstance(node, ast.Variable):
+            return self.env.get(node.name)
         if isinstance(node, ast.Unary):
             value = self.evaluate(node.right)
             if node.operator == "-":
-                self.require_number(value, "Unary '-'"); return -value
-            if node.operator == "!": return not self.truthy(value)
+                self.require_number(value, "Unary '-'")
+                return -value
+            if node.operator == "!":
+                return not self.truthy(value)
         if isinstance(node, ast.Binary):
-            left, right, op = self.evaluate(node.left), self.evaluate(node.right), node.operator
+            left = self.evaluate(node.left)
+            right = self.evaluate(node.right)
+            op = node.operator
             if op == "+":
-                if type(left) is str and type(right) is str: return left + right
-                self.require_numbers(left, right, op); return left + right
+                if type(left) is str and type(right) is str:
+                    return left + right
+                self.require_numbers(left, right, op)
+                return left + right
             if op in ("-", "*", "/", "%"):
                 self.require_numbers(left, right, op)
                 if op == "-": return left - right
@@ -63,25 +135,40 @@ class Interpreter:
                 return left / right if op == "/" else left % right
             if op in ("<", "<=", ">", ">="):
                 if type(left) is not type(right) or type(left) not in (int, float, str):
-                    raise RuntimeErrorThangix(f"Cannot compare {type(left).__name__} and {type(right).__name__}")
+                    raise RuntimeErrorThangix(
+                        f"Cannot compare {type(left).__name__} and {type(right).__name__}"
+                    )
                 return {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}[op]
-            if op == "==": return type(left) is type(right) and left == right
-            if op == "!=": return not (type(left) is type(right) and left == right)
+            if op == "==":
+                return type(left) is type(right) and left == right
+            if op == "!=":
+                return not (type(left) is type(right) and left == right)
         if isinstance(node, ast.Call):
-            if node.name != "print": raise RuntimeErrorThangix(f"Unknown function '{node.name}'")
-            values = [self.evaluate(arg) for arg in node.arguments]
-            self.output(" ".join(self.stringify(value) for value in values))
-            return None
+            if node.name == "print":
+                values = [self.evaluate(arg) for arg in node.arguments]
+                self.output(" ".join(self.stringify(value) for value in values))
+                return None
+            function = self.env.get(node.name)
+            if not isinstance(function, ThangixFunction):
+                raise RuntimeErrorThangix(f"'{node.name}' is not a function")
+            arguments = [self.evaluate(arg) for arg in node.arguments]
+            return function.call(self, arguments)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}")
 
     @staticmethod
-    def truthy(value): return value is not None and value is not False and value != 0 and value != ""
+    def truthy(value):
+        return value is not None and value is not False and value != 0 and value != ""
+
     @staticmethod
     def require_number(value, operator):
-        if type(value) not in (int, float): raise RuntimeErrorThangix(f"{operator} requires a number")
+        if type(value) not in (int, float):
+            raise RuntimeErrorThangix(f"{operator} requires a number")
+
     @classmethod
     def require_numbers(cls, left, right, operator):
-        cls.require_number(left, operator); cls.require_number(right, operator)
+        cls.require_number(left, operator)
+        cls.require_number(right, operator)
+
     @staticmethod
     def stringify(value):
         if value is True: return "true"
