@@ -14,6 +14,14 @@ class Binary: left: object; operator: str; right: object
 @dataclass
 class Call: name: str; arguments: list
 @dataclass
+class Struct: name: str; fields: list; methods: list
+@dataclass
+class Get: object: object; name: str
+@dataclass
+class Set: object: object; name: str; value: object
+@dataclass
+class MethodCall: object: object; name: str; arguments: list
+@dataclass
 class ArrayLiteral: elements: list
 @dataclass
 class Index: collection: object; index: object
@@ -77,6 +85,39 @@ class Parser:
         return Block(statements)
 
     def statement(self):
+        if self.match("struct"):
+            name = self.consume("IDENT", "Expected struct name").value
+            self.skip_newlines()
+            self.consume("{", "Expected '{' after struct name")
+            fields, methods = [], []
+            self.skip_newlines()
+            while not self.check("}") and not self.check("EOF"):
+                if self.match("fn"):
+                    method_name = self.consume("IDENT", "Expected method name").value
+                    self.consume("(", "Expected '(' after method name")
+                    parameters = []
+                    if not self.check(")"):
+                        parameters.append(self.consume("IDENT", "Expected parameter name").value)
+                        while self.match(","):
+                            parameters.append(self.consume("IDENT", "Expected parameter name").value)
+                    if len(parameters) != len(set(parameters)):
+                        raise ParseError("Duplicate method parameter")
+                    self.consume(")", "Expected ')' after method parameters")
+                    self.skip_newlines()
+                    methods.append(Function(method_name, parameters, self.block()))
+                else:
+                    self.match("let")
+                    fields.append(self.consume("IDENT", "Expected field name").value)
+                self.skip_newlines()
+            self.consume("}", "Expected '}' after struct body")
+            if len(fields) != len(set(fields)):
+                raise ParseError("Duplicate struct field")
+            method_names = [method.name for method in methods]
+            if len(method_names) != len(set(method_names)):
+                raise ParseError("Duplicate struct method")
+            if set(fields) & set(method_names):
+                raise ParseError("A struct field and method cannot share a name")
+            return Struct(name, fields, methods)
         if self.match("fn"):
             name = self.consume("IDENT", "Expected function name").value
             self.consume("(", "Expected '(' after function name")
@@ -132,11 +173,16 @@ class Parser:
             name = self.advance().value
             self.advance()
             return Assign(name, self.expression())
-        if self.check("IDENT") and self.tokens[self.current + 1].kind == "[":
+        if self.check("IDENT") and self.tokens[self.current + 1].kind in ("[", "."):
             start = self.current
             target = self.expression()
-            if self.match("=") and isinstance(target, Index):
-                return IndexAssign(target.collection, target.index, self.expression())
+            if self.match("="):
+                value = self.expression()
+                if isinstance(target, Index):
+                    return IndexAssign(target.collection, target.index, value)
+                if isinstance(target, Get):
+                    return Set(target.object, target.name, value)
+                raise ParseError("Invalid assignment target")
             self.current = start
         return ExpressionStatement(self.expression())
 
@@ -199,8 +245,22 @@ class Parser:
             t = self.peek()
             raise ParseError(f"Expected expression at {t.line}:{t.column}")
 
-        while self.match("["):
-            index = self.expression()
-            self.consume("]", "Expected ']' after index")
-            expr = Index(expr, index)
+        while True:
+            if self.match("["):
+                index = self.expression()
+                self.consume("]", "Expected ']' after index")
+                expr = Index(expr, index)
+            elif self.match("."):
+                name = self.consume("IDENT", "Expected property name after '.'").value
+                if self.match("("):
+                    args = []
+                    if not self.check(")"):
+                        args.append(self.expression())
+                        while self.match(","): args.append(self.expression())
+                    self.consume(")", "Expected ')' after method arguments")
+                    expr = MethodCall(expr, name, args)
+                else:
+                    expr = Get(expr, name)
+            else:
+                break
         return expr
