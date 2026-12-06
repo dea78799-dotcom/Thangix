@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.7.0
+# Thangix Language Specification — v0.8.0
 
-This document describes the implemented language surface in Thangix v0.7.0.
+This document describes the implemented language surface in Thangix v0.8.0.
 
 ## Source format
 
@@ -151,7 +151,7 @@ print(user.birthday())
 
 - Each constructor call creates an independent instance.
 - Fields are initialized to `null`.
-- Constructor arguments are not supported in v0.7.0.
+- Constructor arguments are not supported in v0.8.0.
 - Reading or writing an undeclared field raises a runtime error.
 - Calling an undeclared method or using dot access on a non-instance raises a runtime error.
 - Fields and methods cannot share a name.
@@ -189,6 +189,31 @@ Built-ins validate argument counts and types.
 
 The interpreter enforces an execution-step limit to stop programs that run indefinitely. This is a resource guard, not a security sandbox.
 
+
+## Modules
+
+Modules use named imports and explicit exports. Module paths are relative to the importing file; the `.thx` extension is optional.
+
+```thangix
+// math.thx
+export fn add(a, b) {
+    return a + b
+}
+```
+
+```thangix
+// main.thx
+import { add } from "./math"
+print(add(10, 20))
+```
+
+- Only top-level `let`, `fn`, and `struct` declarations can be exported.
+- Names not explicitly exported remain private to their module.
+- A module is evaluated once per program and then cached.
+- Circular imports are rejected with a runtime error.
+- Importing a name that is not exported raises a runtime error.
+- Modules must be UTF-8 `.thx` files on the local filesystem.
+
 ## Current exclusions
 
-Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.7.0.
+Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.8.0.
