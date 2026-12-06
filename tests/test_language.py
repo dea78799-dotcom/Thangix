@@ -84,5 +84,12 @@ class ThangixTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires an array"):
             self.execute('let value = 3\nprint(value[0])')
 
+    def test_negative_array_index(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "cannot be negative"):
+            self.execute('let values = [1]\nprint(values[-1])')
+
+    def test_array_stringification(self):
+        self.assertEqual(self.execute('print([true, false, null, [1, 2]])'), ["[true, false, null, [1, 2]]"])
+
 if __name__ == "__main__":
     unittest.main()
