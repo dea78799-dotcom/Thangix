@@ -10,7 +10,7 @@ from .runtime import Interpreter, RuntimeErrorThangix
 def run_source(source, output=print, source_path=None):
     tokens = Lexer(source).tokenize()
     program = Parser(tokens).parse()
-    loader = ModuleLoader(output=output) if source_path is not None else None
+    loader = ModuleLoader(output=output, root_dir=Path(source_path).resolve().parent) if source_path is not None else None
     Interpreter(output=output, module_loader=loader, module_path=Path(source_path).resolve() if source_path else None).run(program)
 
 def main():
