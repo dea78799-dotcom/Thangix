@@ -1,6 +1,6 @@
 from .tokens import Token
 
-KEYWORDS = {"let", "print", "if", "else", "while", "fn", "return", "true", "false", "null"}
+KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "return", "true", "false", "null"}
 
 class LexerError(Exception):
     pass
