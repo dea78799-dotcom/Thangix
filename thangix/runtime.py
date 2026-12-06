@@ -163,16 +163,46 @@ class Interpreter:
             if op == "!=":
                 return not (type(left) is type(right) and left == right)
         if isinstance(node, ast.Call):
+            arguments = [self.evaluate(arg) for arg in node.arguments]
             if node.name == "print":
-                values = [self.evaluate(arg) for arg in node.arguments]
-                self.output(" ".join(self.stringify(value) for value in values))
+                self.output(" ".join(self.stringify(value) for value in arguments))
                 return None
+            if node.name == "len":
+                self.require_builtin_arity("len", arguments, 1)
+                value = arguments[0]
+                if not isinstance(value, (list, str)):
+                    raise RuntimeErrorThangix("len() requires an array or string")
+                return len(value)
+            if node.name == "push":
+                self.require_builtin_arity("push", arguments, 2)
+                array, value = arguments
+                self.require_array("push", array)
+                array.append(value)
+                return len(array)
+            if node.name == "pop":
+                self.require_builtin_arity("pop", arguments, 1)
+                array = arguments[0]
+                self.require_array("pop", array)
+                if not array:
+                    raise RuntimeErrorThangix("pop() cannot remove from an empty array")
+                return array.pop()
             function = self.env.get(node.name)
             if not isinstance(function, ThangixFunction):
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function")
-            arguments = [self.evaluate(arg) for arg in node.arguments]
             return function.call(self, arguments)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}")
+
+    @staticmethod
+    def require_builtin_arity(name, arguments, expected):
+        if len(arguments) != expected:
+            raise RuntimeErrorThangix(
+                f"{name}() expects {expected} argument(s), got {len(arguments)}"
+            )
+
+    @staticmethod
+    def require_array(name, value):
+        if not isinstance(value, list):
+            raise RuntimeErrorThangix(f"{name}() requires an array")
 
     @staticmethod
     def validate_index(collection, index):
