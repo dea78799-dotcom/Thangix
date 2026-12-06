@@ -1,4 +1,4 @@
-# Thangix Language Specification — v0.2.0
+# Thangix Language Specification — v0.3.0
 
 This document describes the implemented language surface in Thangix v0.2.0.
 
@@ -16,6 +16,7 @@ This document describes the implemented language surface in Thangix v0.2.0.
 - String: `"hello"`
 - Boolean: `true`, `false`
 - Null: `null`
+- Array: `[1, 2, 3]` (arrays can contain values of different types)
 
 String escapes supported: `\n`, `\t`, `\"`, and `\\`.
 
@@ -39,6 +40,25 @@ Operators, from lower to higher precedence:
 4. Unary `-`, `!`
 
 Parentheses can group expressions. Addition supports two numbers or two strings. Arithmetic operators require numbers. Division and modulo by zero raise runtime errors.
+
+## Arrays
+
+```thangix
+let values = [10, 20, 30]
+print(values[0])
+values[1] = 99
+print(values[1])
+let matrix = [[1, 2], [3, 4]]
+print(matrix[1][0])
+```
+
+- Array indexes are zero-based.
+- Empty arrays use `[]`; trailing commas are accepted.
+- Nested arrays are supported.
+- Array elements can be reassigned.
+- Indexes must be integers; negative indexes are not supported.
+- Access outside the array bounds raises a runtime error.
+- Indexing a non-array raises a runtime error.
 
 ## Conditions and loops
 
@@ -86,4 +106,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-Arrays, dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.2.0.
+Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.3.0.
