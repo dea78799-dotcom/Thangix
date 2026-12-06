@@ -14,6 +14,12 @@ class Binary: left: object; operator: str; right: object
 @dataclass
 class Call: name: str; arguments: list
 @dataclass
+class ArrayLiteral: elements: list
+@dataclass
+class Index: collection: object; index: object
+@dataclass
+class IndexAssign: collection: object; index: object; value: object
+@dataclass
 class Let: name: str; initializer: object
 @dataclass
 class Assign: name: str; value: object
@@ -110,6 +116,12 @@ class Parser:
             name = self.advance().value
             self.advance()
             return Assign(name, self.expression())
+        if self.check("IDENT") and self.tokens[self.current + 1].kind == "[":
+            start = self.current
+            target = self.expression()
+            if self.match("=") and isinstance(target, Index):
+                return IndexAssign(target.collection, target.index, self.expression())
+            self.current = start
         return ExpressionStatement(self.expression())
 
     def block(self):
@@ -136,11 +148,24 @@ class Parser:
 
     def primary(self):
         if self.match("NUMBER", "STRING"):
-            return Literal(self.tokens[self.current - 1].value)
-        if self.match("true"): return Literal(True)
-        if self.match("false"): return Literal(False)
-        if self.match("null"): return Literal(None)
-        if self.match("IDENT"):
+            expr = Literal(self.tokens[self.current - 1].value)
+        elif self.match("true"):
+            expr = Literal(True)
+        elif self.match("false"):
+            expr = Literal(False)
+        elif self.match("null"):
+            expr = Literal(None)
+        elif self.match("["):
+            elements = []
+            if not self.check("]"):
+                elements.append(self.expression())
+                while self.match(","):
+                    if self.check("]"):
+                        break
+                    elements.append(self.expression())
+            self.consume("]", "Expected ']' after array elements")
+            expr = ArrayLiteral(elements)
+        elif self.match("IDENT"):
             name = self.tokens[self.current - 1].value
             if self.match("("):
                 args = []
@@ -148,11 +173,18 @@ class Parser:
                     args.append(self.expression())
                     while self.match(","): args.append(self.expression())
                 self.consume(")", "Expected ')' after arguments")
-                return Call(name, args)
-            return Variable(name)
-        if self.match("("):
+                expr = Call(name, args)
+            else:
+                expr = Variable(name)
+        elif self.match("("):
             expr = self.expression()
             self.consume(")", "Expected ')' after expression")
-            return expr
-        t = self.peek()
-        raise ParseError(f"Expected expression at {t.line}:{t.column}")
+        else:
+            t = self.peek()
+            raise ParseError(f"Expected expression at {t.line}:{t.column}")
+
+        while self.match("["):
+            index = self.expression()
+            self.consume("]", "Expected ']' after index")
+            expr = Index(expr, index)
+        return expr
