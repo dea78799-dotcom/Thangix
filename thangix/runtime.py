@@ -7,6 +7,12 @@ class ReturnSignal(Exception):
     def __init__(self, value):
         self.value = value
 
+class BreakSignal(Exception):
+    pass
+
+class ContinueSignal(Exception):
+    pass
+
 class Environment:
     def __init__(self, enclosing=None):
         self.values = {}
@@ -45,11 +51,18 @@ class ThangixFunction:
         local = Environment(self.closure)
         for name, value in zip(self.declaration.parameters, arguments):
             local.define(name, value)
+        previous_loop_depth = interpreter.loop_depth
+        interpreter.loop_depth = 0
         try:
-            interpreter.execute_block(self.declaration.body, local)
-        except ReturnSignal as signal:
-            return signal.value
-        return None
+            try:
+                interpreter.execute_block(self.declaration.body, local)
+            except ReturnSignal as signal:
+                return signal.value
+            except (BreakSignal, ContinueSignal):
+                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop")
+            return None
+        finally:
+            interpreter.loop_depth = previous_loop_depth
 
 class Interpreter:
     def __init__(self, output=print, max_steps=100000):
@@ -57,6 +70,7 @@ class Interpreter:
         self.output = output
         self.max_steps = max_steps
         self.steps = 0
+        self.loop_depth = 0
 
     def tick(self):
         self.steps += 1
@@ -88,6 +102,14 @@ class Interpreter:
         elif isinstance(node, ast.Return):
             value = None if node.value is None else self.evaluate(node.value)
             raise ReturnSignal(value)
+        elif isinstance(node, ast.Break):
+            if self.loop_depth == 0:
+                raise RuntimeErrorThangix("'break' can only be used inside a loop")
+            raise BreakSignal()
+        elif isinstance(node, ast.Continue):
+            if self.loop_depth == 0:
+                raise RuntimeErrorThangix("'continue' can only be used inside a loop")
+            raise ContinueSignal()
         elif isinstance(node, ast.Let):
             self.env.define(node.name, self.evaluate(node.initializer))
         elif isinstance(node, ast.Assign):
@@ -109,8 +131,35 @@ class Interpreter:
             elif node.else_branch is not None:
                 self.execute_block(node.else_branch, Environment(self.env))
         elif isinstance(node, ast.While):
-            while self.truthy(self.evaluate(node.condition)):
-                self.execute_block(node.body, Environment(self.env))
+            self.loop_depth += 1
+            try:
+                while self.truthy(self.evaluate(node.condition)):
+                    try:
+                        self.execute_block(node.body, Environment(self.env))
+                    except ContinueSignal:
+                        continue
+                    except BreakSignal:
+                        break
+            finally:
+                self.loop_depth -= 1
+        elif isinstance(node, ast.For):
+            iterable = self.evaluate(node.iterable)
+            if not isinstance(iterable, (list, str)):
+                raise RuntimeErrorThangix("for loop requires an array or string")
+            loop_environment = Environment(self.env)
+            self.loop_depth += 1
+            try:
+                for value in iterable:
+                    self.tick()
+                    loop_environment.define(node.name, value)
+                    try:
+                        self.execute_block(node.body, Environment(loop_environment))
+                    except ContinueSignal:
+                        continue
+                    except BreakSignal:
+                        break
+            finally:
+                self.loop_depth -= 1
         else:
             raise RuntimeErrorThangix(f"Unsupported statement: {type(node).__name__}")
 
@@ -139,8 +188,12 @@ class Interpreter:
                 return not self.truthy(value)
         if isinstance(node, ast.Binary):
             left = self.evaluate(node.left)
-            right = self.evaluate(node.right)
             op = node.operator
+            if op == "and":
+                return self.truthy(left) and self.truthy(self.evaluate(node.right))
+            if op == "or":
+                return self.truthy(left) or self.truthy(self.evaluate(node.right))
+            right = self.evaluate(node.right)
             if op == "+":
                 if type(left) is str and type(right) is str:
                     return left + right
@@ -186,6 +239,24 @@ class Interpreter:
                 if not array:
                     raise RuntimeErrorThangix("pop() cannot remove from an empty array")
                 return array.pop()
+            if node.name == "range":
+                if not 1 <= len(arguments) <= 3:
+                    raise RuntimeErrorThangix(f"range() expects 1 to 3 argument(s), got {len(arguments)}")
+                if any(type(value) is not int for value in arguments):
+                    raise RuntimeErrorThangix("range() arguments must be integers")
+                if len(arguments) == 1:
+                    start, stop, step = 0, arguments[0], 1
+                elif len(arguments) == 2:
+                    start, stop = arguments
+                    step = 1
+                else:
+                    start, stop, step = arguments
+                if step == 0:
+                    raise RuntimeErrorThangix("range() step cannot be zero")
+                result_length = len(range(start, stop, step))
+                if result_length > self.max_steps:
+                    raise RuntimeErrorThangix("range() result exceeds execution limit")
+                return list(range(start, stop, step))
             function = self.env.get(node.name)
             if not isinstance(function, ThangixFunction):
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function")
