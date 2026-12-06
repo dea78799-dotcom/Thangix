@@ -44,3 +44,5 @@ jobs:
         run: python -m thangix examples/loops.thx
       - name: Run strings example
         run: python -m thangix examples/strings.thx
+      - name: Run structs example
+        run: python -m thangix examples/structs.thx
