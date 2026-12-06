@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.4.0
+# Thangix Language Specification — v0.5.0
 
-This document describes the implemented language surface in Thangix v0.4.0.
+This document describes the implemented language surface in Thangix v0.5.0.
 
 ## Source format
 
@@ -78,6 +78,38 @@ while i < 3 {
 
 Only `false`, `null`, numeric zero, and the empty string are false-like. Other values are true-like.
 
+Logical operators `and` and `or` return booleans and short-circuit: the right operand is evaluated only when needed.
+
+## Iteration
+
+```thangix
+for item in [10, 20, 30] {
+    print(item)
+}
+
+for i in range(1, 6, 2) {
+    print(i)
+}
+
+let count = 0
+while count < 5 {
+    count = count + 1
+    if count == 2 {
+        continue
+    }
+    if count == 4 {
+        break
+    }
+    print(count)
+}
+```
+
+- `for name in iterable` iterates over arrays and strings.
+- `break` exits the nearest loop.
+- `continue` skips to the next iteration of the nearest loop.
+- Using `break` or `continue` outside a loop raises a runtime error.
+- A function call does not inherit the caller's loop control context.
+
 ## Functions
 
 ```thangix
@@ -102,6 +134,7 @@ print(add(2, 3))
 - `len(value)`: returns the number of elements in an array or characters in a string.
 - `push(array, value)`: appends a value and returns the new array length.
 - `pop(array)`: removes and returns the last element; empty arrays raise a runtime error.
+- `range(stop)`, `range(start, stop)`, or `range(start, stop, step)`: creates an integer array. Step cannot be zero.
 
 Built-ins validate argument counts and types.
 
@@ -111,4 +144,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.4.0.
+Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.5.0.
