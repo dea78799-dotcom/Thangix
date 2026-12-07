@@ -70,7 +70,7 @@ class ThangixV08NumericTests(unittest.TestCase):
         with self.assertRaisesRegex(ModuleRuntimeError, "i64 overflow"):
             self.run_source(
                 "var square: i64 := i64(2147483647) * i64(2147483647); "
-                "output(square + square);"
+                "output(square + square + i64(2147483647) * i64(5));"
             )
 
 
