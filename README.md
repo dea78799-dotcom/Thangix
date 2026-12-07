@@ -20,13 +20,13 @@ Thangix source files use the `.thx` extension.
 
 ## Run a v0.8 module program
 
-The v0.8 frontend, static type checker, local module loader, and initial interpreter are available through an explicit opt-in flag:
+The v0.8 frontend, static type checker, local module loader, initial interpreter, and Typed IR lowering API are available on the feature branch. The CLI remains opt-in:
 
 ```bash
 python -m thangix --v08 examples/v08/main.thx
 ```
 
-The `--v08` flag is required for v0.8. Without it, the existing v0.7 interpreter remains the default. A v0.8 program must declare a module and exactly one `entry fn main() -> void` in the entry file. Imported modules use relative `.thx` paths and explicitly exported declarations. Numeric types are `i32`, `i64`, `f32`, and `f64`; explicit conversions use calls such as `i64(42)` and `f32(3.5)`. Integer overflow is checked at runtime.
+The `--v08` flag is required for v0.8. Without it, the existing v0.7 interpreter remains the default. A v0.8 program must declare a module and exactly one `entry fn main() -> void` in the entry file. Imported modules use relative `.thx` paths and explicitly exported declarations. Numeric types are `i32`, `i64`, `f32`, and `f64`; explicit conversions use calls such as `i64(42)` and `f32(3.5)`. Integer overflow is checked at runtime. The initial Typed IR is an immutable typed tree; it is not yet executed directly.
 
 ## Language features
 
