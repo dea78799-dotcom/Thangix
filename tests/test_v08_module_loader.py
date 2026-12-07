@@ -179,10 +179,13 @@ class ThangixV08ModuleLoaderTests(unittest.TestCase):
         )
 
     def test_entry_function_must_be_in_entry_module(self):
-        self.write("lib.thx", "module lib; entry fn library_main() -> void {}")
+        self.write(
+            "lib.thx",
+            "module lib; entry fn library_main() -> void {} export fn util() -> void {}",
+        )
         self.write(
             "main.thx",
-            'module app; use "lib.thx"::{ library_main }; fn start() -> void {}',
+            'module app; use "lib.thx"::{ util }; fn start() -> void {}',
         )
         with self.assertRaisesRegex(ModuleLoadError, "entry function must be declared in the entry module"):
             self.load().check_types()
