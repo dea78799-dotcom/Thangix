@@ -7,7 +7,7 @@
 - Type system: static typing checked before execution.
 - Platforms: Windows and Android are targets; the current implementation is a Python-hosted interpreter and has not yet been packaged or validated as a native Windows/Android runtime.
 - Compatibility: v0.7.0 remains the legacy default. v0.8 is selected explicitly with `--v08`.
-- Status: the v0.8 lexer, parser, typed AST, static checker, local module loader, initial interpreter, opt-in CLI, and immutable Typed IR tree, CFG v0.1, and TAC v0.1 are implemented on the feature branch. This is an initial implementation, not a stable language release.
+- Status: the v0.8 lexer, parser, typed AST, static checker, local module loader, initial interpreter, opt-in CLI, Typed IR, CFG v0.1, TAC v0.1, register bytecode v0.1, verifier, and Python-hosted bytecode VM are implemented on the feature branch. This is experimental, not a stable language release.
 
 ## Design principles
 
@@ -125,13 +125,17 @@ Records have statically checked fields. Runtime construction currently uses a ze
 6. Typed IR v0.1: immutable, typed IR nodes for expressions, statements, functions, records, imports, and complete module projects.
 7. CFG v0.1: typed functions lowered into validated basic blocks with explicit branch, loop, jump, return, and unreachable terminators.
 8. TAC v0.1: CFG expressions lowered into typed temporary values and three-address operations, including arithmetic, calls, casts, record fields, indexing, stores, and iterator control.
-9. Opt-in CLI: `python -m thangix --v08 path/to/main.thx`.
+9. Register bytecode v0.1: TAC is lowered into integer register slots, immutable bytecode blocks, and typed terminators; a structural verifier checks register bounds, opcodes, block edges, and return shapes.
+10. Bytecode VM v0.1: a Python-hosted register VM executes arithmetic, casts, calls, built-ins, records, arrays, iterators, branches, loops, and returns. It is exposed through the Python API, not the CLI.
+11. Opt-in CLI: `python -m thangix --v08 path/to/main.thx`.
 
 The legacy command without `--v08` continues to use v0.7.
 
 ## Current limitations
 
-- Typed IR v0.1 is a typed tree. CFG v0.1 is a basic-block graph, and TAC v0.1 materializes expressions into three-address operations. Neither is SSA or executable bytecode. No bytecode VM, native compiler, package manager, debugger, or language-level exception system is implemented.
+- Typed IR v0.1 is a typed tree; CFG v0.1 is a basic-block graph; TAC v0.1 materializes expressions into three-address operations. Bytecode v0.1 is a register-based in-memory instruction format with a structural verifier and Python-hosted VM. It has no stable serialized binary encoding, native compiler, package manager, debugger, or language-level exception system.
+- Bytecode v0.1 currently evaluates logical `and` / `or` eagerly, unlike the tree-walk interpreter's short-circuit behavior. This semantic mismatch must be fixed before bytecode is considered conformant.
+- TAC currently uses source variable names as local storage identities, so nested shadowed variables with the same name are not yet represented as distinct registers.
 - No top-level variable declarations.
 - No function values, lambdas, method syntax, generic types, or user-defined operator overloads.
 - Arrays require at least one element in a literal because explicit empty-array type syntax is not implemented.
