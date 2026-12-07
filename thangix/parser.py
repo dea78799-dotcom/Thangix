@@ -26,6 +26,8 @@ class MethodCall: object: object; name: str; arguments: list
 @dataclass
 class ArrayLiteral: elements: list
 @dataclass
+class DictionaryLiteral: entries: list
+@dataclass
 class Index: collection: object; index: object
 @dataclass
 class IndexAssign: collection: object; index: object; value: object
@@ -231,6 +233,24 @@ class Parser:
                     elements.append(self.expression())
             self.consume("]", "Expected ']' after array elements")
             expr = ArrayLiteral(elements)
+        elif self.match("{"):
+            entries = []
+            self.skip_newlines()
+            if not self.check("}"):
+                while True:
+                    key = self.consume("STRING", "Dictionary keys must be strings").value
+                    self.skip_newlines()
+                    self.consume(":", "Expected ':' after dictionary key")
+                    self.skip_newlines()
+                    entries.append((key, self.expression()))
+                    self.skip_newlines()
+                    if not self.match(","):
+                        break
+                    self.skip_newlines()
+                    if self.check("}"):
+                        break
+            self.consume("}", "Expected '}' after dictionary entries")
+            expr = DictionaryLiteral(entries)
         elif self.match("IDENT"):
             name = self.tokens[self.current - 1].value
             if self.match("("):

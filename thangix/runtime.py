@@ -187,13 +187,17 @@ class Interpreter:
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
             value = self.evaluate(node.value)
-            if not isinstance(collection, list):
-                raise RuntimeErrorThangix("Indexed assignment requires an array")
-            self.validate_index(collection, index)
-            try:
+            if isinstance(collection, dict):
+                self.validate_dictionary_key(index)
                 collection[index] = value
-            except IndexError:
-                raise RuntimeErrorThangix("Array index out of range") from None
+            else:
+                if not isinstance(collection, list):
+                    raise RuntimeErrorThangix("Indexed assignment requires an array or dictionary")
+                self.validate_index(collection, index)
+                try:
+                    collection[index] = value
+                except IndexError:
+                    raise RuntimeErrorThangix("Array index out of range") from None
         elif isinstance(node, ast.ExpressionStatement):
             self.evaluate(node.expression)
         elif isinstance(node, ast.If):
@@ -215,8 +219,10 @@ class Interpreter:
                 self.loop_depth -= 1
         elif isinstance(node, ast.For):
             iterable = self.evaluate(node.iterable)
-            if not isinstance(iterable, (list, str)):
-                raise RuntimeErrorThangix("for loop requires an array or string")
+            if not isinstance(iterable, (list, str, dict)):
+                raise RuntimeErrorThangix("for loop requires an array, string, or dictionary")
+            if isinstance(iterable, dict):
+                iterable = list(iterable.keys())
             loop_environment = Environment(self.env)
             self.loop_depth += 1
             try:
@@ -240,9 +246,16 @@ class Interpreter:
             return node.value
         if isinstance(node, ast.ArrayLiteral):
             return [self.evaluate(element) for element in node.elements]
+        if isinstance(node, ast.DictionaryLiteral):
+            return {key: self.evaluate(value) for key, value in node.entries}
         if isinstance(node, ast.Index):
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
+            if isinstance(collection, dict):
+                self.validate_dictionary_key(index)
+                if index not in collection:
+                    raise RuntimeErrorThangix(f"Dictionary key not found: '{index}'")
+                return collection[index]
             self.validate_index(collection, index)
             try:
                 return collection[index]
@@ -321,8 +334,8 @@ class Interpreter:
             if node.name == "len":
                 self.require_builtin_arity("len", arguments, 1)
                 value = arguments[0]
-                if not isinstance(value, (list, str)):
-                    raise RuntimeErrorThangix("len() requires an array or string")
+                if not isinstance(value, (list, str, dict)):
+                    raise RuntimeErrorThangix("len() requires an array, string, or dictionary")
                 return len(value)
             if node.name == "push":
                 self.require_builtin_arity("push", arguments, 2)
@@ -414,6 +427,11 @@ class Interpreter:
             raise RuntimeErrorThangix(f"{name}() requires an array")
 
     @staticmethod
+    def validate_dictionary_key(index):
+        if type(index) is not str:
+            raise RuntimeErrorThangix("Dictionary key must be a string")
+
+    @staticmethod
     def validate_index(collection, index):
         if not isinstance(collection, (list, str)):
             raise RuntimeErrorThangix("Indexing requires an array or string")
@@ -443,6 +461,9 @@ class Interpreter:
         if value is None: return "null"
         if isinstance(value, list):
             return "[" + ", ".join(Interpreter.stringify(item) for item in value) + "]"
+        if isinstance(value, dict):
+            items = (f"{key!r}: {Interpreter.stringify(item)}" for key, item in value.items())
+            return "{" + ", ".join(items) + "}"
         if isinstance(value, ThangixInstance):
             return f"<{value.struct_type.name} instance>"
         if isinstance(value, ThangixStruct):

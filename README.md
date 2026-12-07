@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v0.7.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v0.8.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -21,10 +21,11 @@ Thangix source files use the `.thx` extension.
 ## Language features
 
 - Variables: `let`
-- Values: integers, floats, strings, booleans, `null`, and arrays
+- Values: integers, floats, strings, booleans, `null`, arrays, and dictionaries
 - Arithmetic and comparison operators
 - Assignment to existing variables and array elements
-- Array literals, indexing, nested arrays, and element updates
+- Array and dictionary literals, indexing, nested collections, and element updates
+- Dictionary key iteration and direct access to objects parsed by `json.parse()`
 - String indexing and text processing
 - Built-ins: `len()`, `push()`, `pop()`, `upper()`, `lower()`, `trim()`, `contains()`, `starts_with()`, `ends_with()`, `replace()`, `to_string()`, and `to_number()`
 - Conditions: `if` / `else`

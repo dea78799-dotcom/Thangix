@@ -66,6 +66,46 @@ class ThangixTests(unittest.TestCase):
     def test_array_assignment(self):
         self.assertEqual(self.execute('let values = [1, 2]\nvalues[1] = 9\nprint(values[1])'), ["9"])
 
+    def test_dictionary_literal_and_index(self):
+        source = 'let user = {"name": "Ada", "age": 12}\nprint(user["name"], user["age"])'
+        self.assertEqual(self.execute(source), ["Ada 12"])
+
+    def test_empty_dictionary_and_nested_values(self):
+        source = 'let data = {}\ndata["items"] = [1, {"active": true}]\nprint(data["items"][1]["active"])'
+        self.assertEqual(self.execute(source), ["true"])
+
+    def test_multiline_dictionary_without_trailing_comma(self):
+        source = 'let data = {\n"name": "Ada",\n"score": 10\n}\nprint(data["score"])'
+        self.assertEqual(self.execute(source), ["10"])
+
+    def test_dictionary_assignment_and_update(self):
+        source = 'let data = {"count": 1}\ndata["count"] = data["count"] + 1\nprint(data["count"])'
+        self.assertEqual(self.execute(source), ["2"])
+
+    def test_dictionary_missing_key(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Dictionary key not found"):
+            self.execute('let data = {"known": 1}\nprint(data["missing"])')
+
+    def test_dictionary_key_must_be_string(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "key must be a string"):
+            self.execute('let data = {"name": 1}\nprint(data[0])')
+
+    def test_dictionary_stringification_and_length(self):
+        self.assertEqual(
+            self.execute('let data = {"name": "Ada", "active": true}\nprint(data)\nprint(len(data))'),
+            ["{'name': Ada, 'active': true}", "2"],
+        )
+
+    def test_for_loop_over_dictionary_keys(self):
+        self.assertEqual(
+            self.execute('let data = {"a": 1, "b": 2}\nfor key in data { print(key) }'),
+            ["a", "b"],
+        )
+
+    def test_json_parse_dictionary_access(self):
+        source = 'import json\nlet user = json.parse("{\\"name\\":\\"Ada\\",\\"score\\":7}")\nprint(user["name"], user["score"])'
+        self.assertEqual(self.execute(source), ["Ada 7"])
+
     def test_nested_arrays(self):
         self.assertEqual(self.execute('let matrix = [[1, 2], [3, 4]]\nprint(matrix[1][0])'), ["3"])
 
@@ -123,7 +163,7 @@ class ThangixTests(unittest.TestCase):
             self.execute('pop(4)')
 
     def test_len_rejects_unsupported_type(self):
-        with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "array, string, or dictionary"):
             self.execute('len(4)')
 
     def test_builtin_argument_count(self):
@@ -277,7 +317,7 @@ class ThangixTests(unittest.TestCase):
             self.execute("struct Calc { fn add(a, b) { return a + b } }\nlet c = Calc()\nc.add(1)")
 
     def test_for_loop_rejects_non_iterable(self):
-        with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "array, string, or dictionary"):
             self.execute('for x in 5 { print(x) }')
 
 if __name__ == "__main__":
