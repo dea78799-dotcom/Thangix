@@ -53,6 +53,10 @@ class Continue: pass
 class Function: name: str; parameters: list; body: Block
 @dataclass
 class Return: value: object
+@dataclass
+class Throw: value: object
+@dataclass
+class TryCatch: try_branch: Block; catch_name: str; catch_branch: Block
 
 PRECEDENCE = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3, "+": 4, "-": 4, "*": 5, "/": 5, "%": 5}
 
@@ -142,6 +146,18 @@ class Parser:
             if not self.check("NEWLINE") and not self.check("}") and not self.check("EOF"):
                 value = self.expression()
             return Return(value)
+        if self.match("throw"):
+            return Throw(self.expression())
+        if self.match("try"):
+            self.skip_newlines()
+            try_branch = self.block()
+            self.skip_newlines()
+            self.consume("catch", "Expected 'catch' after try block")
+            self.consume("(", "Expected '(' after 'catch'")
+            catch_name = self.consume("IDENT", "Expected error variable name").value
+            self.consume(")", "Expected ')' after catch variable")
+            self.skip_newlines()
+            return TryCatch(try_branch, catch_name, self.block())
         if self.match("let"):
             name = self.consume("IDENT", "Expected variable name").value
             self.consume("=", "Expected '=' after variable name")
