@@ -2,14 +2,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from thangix.v08.cfg import CFGFunction, lower_project
+from thangix.v08.cfg import lower_project
 from thangix.v08.ir import lower_module_graph
 from thangix.v08.module_loader import ModuleLoader
 from thangix.v08.tac import (
     TACBlock,
     TACFunction,
     TACTerminator,
-    TACProject,
     TACValidationError,
     TAC_VERSION,
     lower_cfg_project,
