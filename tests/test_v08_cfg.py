@@ -61,7 +61,7 @@ class ThangixV08CFGTests(unittest.TestCase):
         merge_block = blocks[branch.targets[1]]
         self.assertEqual(branch.opcode, "branch")
         self.assertEqual(then_block.terminator.targets, (merge_block.block_id,))
-        self.assertEqual(merge_block.instructions[0].operands[0].operands[0].name, "output")
+        self.assertEqual(merge_block.instructions[0].operands[0].name, "output")
 
     def test_while_loop_routes_break_and_continue_correctly(self):
         project = self.lower(
