@@ -2,7 +2,9 @@
 
 ## Status
 
-Approved module design aligned with the original, statically typed Thangix v0.8 core. This is a design specification; module syntax is not yet implemented.
+Approved module design aligned with the original, statically typed Thangix v0.8 core.
+
+**Implementation status:** local module graph loading, export validation, circular-import detection, and cross-module static symbol/type checking are implemented in `thangix/v08/module_loader.py`. Runtime module initialization, isolated module environments, module execution caching, and CLI integration are not implemented yet. The current loader resolves and validates dependencies only; it does not execute v0.8 programs.
 
 The language-wide syntax and type-system decisions are recorded in `docs/LANGUAGE_DESIGN_V0.8.md`.
 
@@ -99,9 +101,10 @@ Diagnostics should identify the source file and line/column where possible. Expe
 
 ## Implementation order
 
-1. Implement the v0.8 lexer and parser syntax for module declarations, typed declarations, functions, imports, and exports.
-2. Implement module graph resolution and cycle detection.
-3. Implement symbol tables and static type checking across module boundaries.
-4. Implement isolated module environments, exports, cache, and dependency-order execution.
-5. Add tests and runnable examples.
-6. Update the public language specification and README only after implementation and CI validation.
+- [x] Implement the v0.8 lexer and parser syntax for module declarations, typed declarations, functions, imports, and exports.
+- [x] Implement local module graph resolution, canonical-path caching, and cycle detection.
+- [x] Implement export visibility and static type checking across module boundaries.
+- [ ] Implement isolated module environments, runtime exports, per-run initialization cache, and dependency-order execution.
+- [ ] Integrate an opt-in v0.8 CLI command without changing the v0.7 default.
+- [ ] Add runnable multi-module examples and end-to-end runtime tests.
+- [ ] Update the public language specification and README after runtime integration and CI validation.
