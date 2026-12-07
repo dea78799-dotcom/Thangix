@@ -243,6 +243,7 @@ class Parser:
                     self.consume(":", "Expected ':' after dictionary key")
                     self.skip_newlines()
                     entries.append((key, self.expression()))
+                    self.skip_newlines()
                     if not self.match(","):
                         break
                     self.skip_newlines()
