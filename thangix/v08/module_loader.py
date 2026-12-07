@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from . import ast
 from .parser import Parser, ParseError
+from .lexer import LexerError
 from .typechecker import TypeChecker, TypeCheckError
 
 
@@ -32,6 +33,16 @@ class ModuleGraph:
 
     def check_types(self):
         """Type-check every module, making only direct imports visible."""
+        entries = [
+            (unit, declaration)
+            for unit in self.dependency_order
+            for declaration in unit.program.declarations
+            if isinstance(declaration, ast.FunctionDecl) and declaration.entry
+        ]
+        if len(entries) > 1:
+            raise ModuleLoadError("A program can declare only one entry function")
+        if entries and entries[0][0] is not self.entry:
+            raise ModuleLoadError("The entry function must be declared in the entry module")
         for unit in self.dependency_order:
             imported = []
             imported_names = set()
@@ -117,7 +128,7 @@ class ModuleLoader:
             raise ModuleLoadError(f"Cannot read module {self._display(path)}: {exc}") from exc
         try:
             program = Parser.from_source(source).parse()
-        except (ParseError, ValueError) as exc:
+        except (ParseError, LexerError, ValueError) as exc:
             raise ModuleLoadError(f"{self._display(path)}: {exc}") from exc
 
         previous = self._module_names.get(program.module_name)
@@ -159,7 +170,7 @@ class ModuleLoader:
 
     def _resolve_import(self, importer, import_path):
         parsed = urlsplit(import_path)
-        if parsed.scheme or parsed.netloc or import_path.startswith(("/", "\\\\")):
+        if parsed.scheme or parsed.netloc or "\\\\" in import_path or import_path.startswith("/"):
             raise ModuleLoadError(
                 f"{self._display(importer)}: absolute paths and URL imports are not allowed"
             )
