@@ -1,0 +1,19 @@
+fn parse_score(value) {
+    if value < 0 {
+        throw "score cannot be negative"
+    }
+    return value * 10
+}
+
+try {
+    print(parse_score(8))
+    print(parse_score(-1))
+} catch (error) {
+    print("Handled: " + error)
+}
+
+try {
+    print(missing_variable)
+} catch (error) {
+    print("Runtime error: " + error)
+}
