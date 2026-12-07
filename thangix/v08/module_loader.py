@@ -21,6 +21,7 @@ class ModuleUnit:
     program: ast.Program
     exports: dict = field(default_factory=dict)
     dependencies: list = field(default_factory=list)
+    dependency_by_import: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -58,12 +59,12 @@ class ModuleGraph:
 
     @staticmethod
     def _dependency_for(unit, import_path):
-        for dependency in unit.dependencies:
-            if dependency._import_path == import_path:
-                return dependency
-        raise ModuleLoadError(
-            f"{unit.path}: internal error resolving import '{import_path}'"
-        )
+        dependency = unit.dependency_by_import.get(import_path)
+        if dependency is None:
+            raise ModuleLoadError(
+                f"{unit.path}: internal error resolving import '{import_path}'"
+            )
+        return dependency
 
 
 class ModuleLoader:
@@ -127,7 +128,6 @@ class ModuleLoader:
             )
 
         unit = ModuleUnit(path, program)
-        unit._import_path = None
         self._active.append(path)
         self._module_names[program.module_name] = path
         try:
@@ -143,8 +143,8 @@ class ModuleLoader:
                     imported_names.add(name)
                 dependency_path = self._resolve_import(path, import_decl.path)
                 dependency = self._load_path(dependency_path)
-                dependency._import_path = import_decl.path
                 unit.dependencies.append(dependency)
+                unit.dependency_by_import[import_decl.path] = dependency
                 for name in import_decl.names:
                     if name not in dependency.exports:
                         raise ModuleLoadError(
