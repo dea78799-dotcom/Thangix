@@ -237,7 +237,7 @@ print(add(2, 3))
 
 Imports are restricted to trusted, built-in standard modules. The import statement accepts
 only a bare module identifier, such as `import math`; quoted paths, relative paths,
-absolute paths, URLs, and external module names are rejected before execution.
+absolute paths and URLs are rejected during parsing; unknown external module names are rejected by the runtime.
 
 ```thangix
 import math
