@@ -4,7 +4,7 @@
 
 Approved module design aligned with the original, statically typed Thangix v0.8 core.
 
-**Implementation status:** local module graph loading, export validation, circular-import detection, and cross-module static symbol/type checking are implemented in `thangix/v08/module_loader.py`. Runtime module initialization, isolated module environments, module execution caching, and CLI integration are not implemented yet. The current loader resolves and validates dependencies only; it does not execute v0.8 programs.
+**Implementation status:** local module graph loading, export validation, circular-import detection, and cross-module static symbol/type checking are implemented in `thangix/v08/module_loader.py`. The initial interpreter and isolated module environments are implemented in `thangix/v08/module_runtime.py`. The runtime initializes the dependency graph in dependency order, binds explicit imports, and creates each module environment once per run. CLI integration and bytecode/native execution are not implemented yet.
 
 The language-wide syntax and type-system decisions are recorded in `docs/LANGUAGE_DESIGN_V0.8.md`.
 
@@ -104,7 +104,7 @@ Diagnostics should identify the source file and line/column where possible. Expe
 - [x] Implement the v0.8 lexer and parser syntax for module declarations, typed declarations, functions, imports, and exports.
 - [x] Implement local module graph resolution, canonical-path caching, and cycle detection.
 - [x] Implement export visibility and static type checking across module boundaries.
-- [ ] Implement isolated module environments, runtime exports, per-run initialization cache, and dependency-order execution.
+- [x] Implement isolated module environments, runtime exports, per-run initialization cache, and dependency-order execution.
 - [ ] Integrate an opt-in v0.8 CLI command without changing the v0.7 default.
-- [ ] Add runnable multi-module examples and end-to-end runtime tests.
+- [x] Add multi-module runtime tests for imports, records, control flow, shared dependencies, and runtime diagnostics.
 - [ ] Update the public language specification and README after runtime integration and CI validation.
