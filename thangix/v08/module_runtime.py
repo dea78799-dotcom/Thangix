@@ -319,7 +319,7 @@ class ModuleRuntime:
                     raise ModuleRuntimeError("range() step cannot be zero")
                 if len(range(start, stop, step)) > self.max_steps:
                     raise ModuleRuntimeError("range() result exceeds execution limit")
-                return list(range(start, stop, step))
+                return [make_numeric("i32", value) for value in range(start, stop, step)]
             value = environment.get(name)
             if isinstance(value, ast.RecordDecl):
                 if arguments:
