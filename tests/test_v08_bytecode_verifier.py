@@ -4,6 +4,8 @@ from thangix.v08.bytecode import (
     BCBlock, BCFunction, BCInstruction, BCModule, BCTerminator,
     BytecodeError, BytecodeProgram, verify_function, verify_program,
 )
+from thangix.v08.ir import IRParameter
+)
 
 
 class ThangixV08BytecodeVerifierTests(unittest.TestCase):
@@ -41,7 +43,8 @@ class ThangixV08BytecodeVerifierTests(unittest.TestCase):
 
     def test_rejects_duplicate_parameter_registers(self):
         function = BCFunction(
-            "check", (), (0, 0), "void", 0, ("%0",),
+            "check", (IRParameter("first", "i32"), IRParameter("second", "i32")),
+            (0, 0), "void", 0, ("%0", "%1"),
             (BCBlock(0, (), BCTerminator("return")),),
         )
         with self.assertRaisesRegex(BytecodeError, "must be unique"):
