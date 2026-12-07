@@ -184,7 +184,7 @@ def verify_function(function):
     count = len(function.register_names)
     if len(function.parameter_registers) != len(function.parameters):
         raise BytecodeError("Parameter/register count mismatch")
-    if any(not isinstance(slot, int) or not 0 <= slot < count
+    if any(type(slot) is not int or not 0 <= slot < count
            for slot in function.parameter_registers):
         raise BytecodeError("Parameter register is out of range")
     if len(set(function.parameter_registers)) != len(function.parameter_registers):
