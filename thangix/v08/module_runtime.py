@@ -237,6 +237,13 @@ class ModuleRuntime:
         if isinstance(expression, ast.ArrayLiteral):
             return [self._evaluate(item, environment) for item in expression.elements]
         if isinstance(expression, ast.Unary):
+            if (
+                expression.operator == "-"
+                and isinstance(expression.operand, ast.Literal)
+                and type(expression.operand.value) is int
+                and expression.operand.value == 2 ** 31
+            ):
+                return make_numeric("i32", -(2 ** 31))
             value = self._evaluate(expression.operand, environment)
             if expression.operator == "-":
                 if isinstance(value, NumericValue):
