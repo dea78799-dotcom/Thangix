@@ -129,7 +129,7 @@ The legacy command without `--v08` continues to use v0.7.
 
 ## Current limitations
 
-- Typed IR v0.1 is a typed tree representation, not yet a control-flow graph or SSA form. No bytecode VM, native compiler, package manager, debugger, or language-level exception system.
+- Typed IR v0.1 is a typed tree. CFG v0.1 provides basic blocks but is not SSA, executable bytecode, or a bytecode VM. No native compiler, package manager, debugger, or language-level exception system is implemented.
 - No top-level variable declarations.
 - No function values, lambdas, method syntax, generic types, or user-defined operator overloads.
 - Arrays require at least one element in a literal because explicit empty-array type syntax is not implemented.
