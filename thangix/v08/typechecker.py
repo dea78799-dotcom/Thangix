@@ -16,25 +16,41 @@ class TypeChecker:
         self.entries = []
         self.loop_depth = 0
 
-    def check(self, program):
+    def check(self, program, imported_declarations=()):
         self.functions.clear()
         self.records.clear()
         self.entries.clear()
-        for declaration in program.declarations:
+        imported_names = set()
+        for declaration in imported_declarations:
+            if not declaration.exported:
+                self.fail(f"Cannot import private declaration '{declaration.name}'")
+            if declaration.name in imported_names:
+                self.fail(f"Duplicate imported declaration '{declaration.name}'")
+            imported_names.add(declaration.name)
             if isinstance(declaration, ast.RecordDecl):
-                if declaration.name in self.records:
-                    self.fail(f"Duplicate type '{declaration.name}'")
                 self.records[declaration.name] = declaration
             elif isinstance(declaration, ast.FunctionDecl):
-                if declaration.name in self.functions:
-                    self.fail(f"Duplicate function '{declaration.name}'")
                 self.functions[declaration.name] = declaration
+
+        local_names = set()
+        local_records = []
+        local_functions = []
+        for declaration in program.declarations:
+            if declaration.name in local_names or declaration.name in imported_names:
+                self.fail(f"Declaration '{declaration.name}' conflicts with another declaration")
+            local_names.add(declaration.name)
+            if isinstance(declaration, ast.RecordDecl):
+                self.records[declaration.name] = declaration
+                local_records.append(declaration)
+            elif isinstance(declaration, ast.FunctionDecl):
+                self.functions[declaration.name] = declaration
+                local_functions.append(declaration)
                 if declaration.entry:
                     self.entries.append(declaration)
 
-        for record in self.records.values():
+        for record in local_records:
             self.check_record(record)
-        for function in self.functions.values():
+        for function in local_functions:
             self.check_function(function)
         if len(self.entries) > 1:
             self.fail("A program can declare only one entry function")
