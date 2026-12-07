@@ -115,7 +115,7 @@ class BytecodeVM:
 
     def _execute_instruction(self, module_name, function, item, registers, constants, depth):
         op = item.opcode
-        args = [registers[index] for index in item.operands]
+        args = [] if op == "constant" else [registers[index] for index in item.operands]
         try:
             if op == "constant":
                 value = item.operands[0]
