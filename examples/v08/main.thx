@@ -1,0 +1,8 @@
+module app.main;
+
+use "math.thx"::{ add };
+
+entry fn main() -> void {
+    var answer: i32 := add(20, 22);
+    output(answer);
+}
