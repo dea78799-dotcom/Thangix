@@ -58,6 +58,22 @@ class StandardLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
             self.execute('import json\njson.parse("{")')
 
+    def test_math_round_requires_integer_digits(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "digits must be an integer"):
+            self.execute("import math\\nmath.round(2.5, 1.5)")
+
+    def test_string_split_rejects_empty_separator(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "separator cannot be empty"):
+            self.execute('import string\\nstring.split("abc", "")')
+
+    def test_json_rejects_non_standard_constants(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
+            self.execute('import json\\njson.parse("NaN")')
+
+    def test_json_stringify_rejects_non_finite_numbers(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "unsupported value"):
+            self.execute("import json\\nimport math\\njson.stringify(math.sqrt(-1))")
+
     def test_wrong_module_argument_type(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):
             self.execute("import string\nstring.upper(42)")
