@@ -25,7 +25,6 @@ class ThangixV08ModuleRuntimeTests(unittest.TestCase):
         return ModuleRuntime(graph, output=self.output.append, max_steps=max_steps).run()
 
     def test_runs_imported_function_in_owning_module_environment(self):
-        self.write("math.thx", "module math; const_placeholder")
         self.write("math.thx", "module math; export fn add(a: i32, b: i32) -> i32 { return a + b; }")
         self.write("main.thx", 'module app; use "math.thx"::{ add }; entry fn main() -> void { output(add(20, 22)); }')
         self.run_program()
