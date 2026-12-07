@@ -73,6 +73,7 @@ class IRRecord:
 class IRImport:
     path: str
     names: tuple
+    module_name: str = None
 
 
 @dataclass(frozen=True)
@@ -191,7 +192,7 @@ class _Lowerer:
         raise IRLoweringError(f"Unsupported statement '{type(node).__name__}'")
 
 
-def lower_program(program, expression_types, record_names=()):
+def lower_program(program, expression_types, record_names=(), import_modules=None):
     """Lower one already type-checked source module to immutable typed IR."""
     local_records = {item.name for item in program.declarations if isinstance(item, ast.RecordDecl)}
     lowerer = _Lowerer(expression_types, set(record_names) | local_records)
@@ -218,7 +219,7 @@ def lower_program(program, expression_types, record_names=()):
             )
     return IRModule(
         program.module_name,
-        tuple(IRImport(item.path, tuple(item.names)) for item in program.imports),
+        tuple(IRImport(item.path, tuple(item.names), (import_modules or {}).get(item.path)) for item in program.imports),
         tuple(declarations),
     )
 
@@ -234,5 +235,11 @@ def lower_module_graph(graph):
             imported.extend(dependency.exports[name] for name in import_decl.names)
         checker = TypeChecker()
         checker.check(unit.program, imported_declarations=imported)
-        modules.append(lower_program(unit.program, checker.expression_types, checker.records))
+        import_modules = {
+            item.path: unit.dependency_by_import[item.path].program.module_name
+            for item in unit.program.imports
+        }
+        modules.append(lower_program(
+            unit.program, checker.expression_types, checker.records, import_modules
+        ))
     return IRProject(graph.entry.program.module_name, tuple(modules))
