@@ -255,7 +255,10 @@ class Parser:
                 self.consume("]", "Expected ']' after index")
                 expr = Index(expr, index)
             elif self.match("."):
-                name = self.consume("IDENT", "Expected property name after '.'").value
+                if not self.match("IDENT", "print"):
+                    t = self.peek()
+                    raise ParseError(f"Expected property name after '.' at {t.line}:{t.column}")
+                name = self.tokens[self.current - 1].value
                 if self.match("("):
                     args = []
                     if not self.check(")"):
