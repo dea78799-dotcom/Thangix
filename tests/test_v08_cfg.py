@@ -56,7 +56,6 @@ class ThangixV08CFGTests(unittest.TestCase):
         branch = blocks[header].terminator
         body_id, exit_id = branch.targets
         body_blocks = [block for block in cfg.blocks if block.block_id not in {cfg.entry_block, header, exit_id}]
-        jumps = [block.terminator for block in body_blocks if block.terminator.opcode == "jump"]
         self.assertTrue(any(
             block.block_id != cfg.entry_block
             and block.terminator.opcode == "jump"
