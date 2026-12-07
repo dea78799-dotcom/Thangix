@@ -53,6 +53,8 @@ def _math(name, args):
         _arity(f"math.{name}", args, expected)
     for value in args:
         _number(f"math.{name}", value)
+    if name == "round" and len(args) == 2 and type(args[1]) is not int:
+        raise StandardLibraryError("math.round() digits must be an integer")
     try:
         return getattr(math, name)(*args) if name in ("sqrt", "floor", "ceil") else {
             "abs": abs, "round": round, "min": min, "max": max, "pow": pow
@@ -86,6 +88,8 @@ def _string_module(name, args):
     if name == "split":
         if len(args) == 1: return value.split()
         _string("string.split", args[1])
+        if not args[1]:
+            raise StandardLibraryError("string.split() separator cannot be empty")
         return value.split(args[1])
     if name in ("contains", "starts_with", "ends_with"):
         _string(f"string.{name}", args[1])
@@ -149,14 +153,22 @@ def _random(name, args):
 def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
-        try: return json.dumps(args[0], ensure_ascii=False, separators=(",", ":"))
+        try: return json.dumps(args[0], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         except (TypeError, ValueError): raise StandardLibraryError("json.stringify() received an unsupported value") from None
     if name == "parse":
         _arity("json.parse", args, 1)
         _string("json.parse", args[0])
-        try: return json.loads(args[0])
-        except json.JSONDecodeError as error:
-            raise StandardLibraryError(f"json.parse(): invalid JSON at line {error.lineno}, column {error.colno}") from None
+        try:
+            return json.loads(
+                args[0],
+                parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)),
+            )
+        except (json.JSONDecodeError, ValueError) as error:
+            if isinstance(error, json.JSONDecodeError):
+                detail = f"line {error.lineno}, column {error.colno}"
+            else:
+                detail = f"invalid constant {error}"
+            raise StandardLibraryError(f"json.parse(): invalid JSON ({detail})") from None
     raise StandardLibraryError(f"Unknown json function '{name}'")
 
 
