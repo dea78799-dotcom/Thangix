@@ -2,6 +2,7 @@ import datetime
 import json
 import math
 import platform
+from pathlib import Path
 import random
 import time
 
@@ -212,15 +213,21 @@ MODULES = {
         "version": platform.python_version(),
         "implementation": platform.python_implementation(),
     }),
+    "io": (None, {}),
+    "file": (None, {}),
 }
 
 
 class StandardModule:
-    def __init__(self, name):
+    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None):
         if name not in MODULES:
             raise StandardLibraryError(f"Unknown standard module '{name}'")
         self.name = name
         self.function, self.constants = MODULES[name]
+        self.input_fn = input_fn
+        self.output = output
+        self.stringify = stringify
+        self.file_root = Path(file_root or Path.cwd()).resolve()
 
     def get(self, name):
         if name in self.constants:
@@ -228,6 +235,87 @@ class StandardModule:
         raise StandardLibraryError(f"Module '{self.name}' has no member '{name}'")
 
     def call(self, name, arguments):
+        if self.name == "io":
+            return self._call_io(name, arguments)
+        if self.name == "file":
+            return self._call_file(name, arguments)
         if self.function is None:
             raise StandardLibraryError(f"Module '{self.name}' has no functions")
         return self.function(name, arguments)
+
+    def _call_io(self, name, arguments):
+        if name == "print":
+            if not arguments:
+                raise StandardLibraryError("io.print() expects at least 1 argument")
+            self.output(" ".join(self.stringify(value) for value in arguments))
+            return None
+        if name in ("read_line", "read_number"):
+            _arity(f"io.{name}", arguments, 0, 1)
+            prompt = arguments[0] if arguments else ""
+            _string(f"io.{name}", prompt)
+            try:
+                value = self.input_fn(prompt)
+            except (EOFError, OSError):
+                raise StandardLibraryError(f"io.{name}(): input is unavailable") from None
+            if name == "read_line":
+                return value
+            try:
+                return int(value) if value.strip().lstrip("+-").isdigit() else float(value)
+            except ValueError:
+                raise StandardLibraryError("io.read_number(): input is not a valid number") from None
+        raise StandardLibraryError(f"Unknown io function '{name}'")
+
+    def _file_path(self, value):
+        _string("file path", value)
+        relative = Path(value)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise StandardLibraryError("file path must stay inside the Thangix data directory")
+        root = self.file_root / ".thangix_data"
+        if root.is_symlink():
+            raise StandardLibraryError("Thangix data directory cannot be a symbolic link")
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            root = root.resolve()
+            target = (root / relative).resolve()
+            target.relative_to(root)
+        except (OSError, ValueError):
+            raise StandardLibraryError("file path must stay inside the Thangix data directory") from None
+        return target
+
+    def _call_file(self, name, arguments):
+        if name == "exists":
+            _arity("file.exists", arguments, 1)
+            return self._file_path(arguments[0]).is_file()
+        if name == "read_text":
+            _arity("file.read_text", arguments, 1)
+            target = self._file_path(arguments[0])
+            try:
+                if not target.is_file():
+                    raise StandardLibraryError("file.read_text(): file does not exist")
+                if target.stat().st_size > 1_000_000:
+                    raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit")
+                return target.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file") from None
+        if name in ("write_text", "append_text"):
+            _arity(f"file.{name}", arguments, 2)
+            target = self._file_path(arguments[0])
+            _string(f"file.{name}", arguments[1])
+            encoded_size = len(arguments[1].encode("utf-8"))
+            if encoded_size > 1_000_000:
+                raise StandardLibraryError(f"file.{name}(): text exceeds 1 MB limit")
+            try:
+                if target.exists() and not target.is_file():
+                    raise StandardLibraryError(f"file.{name}(): target is not a file")
+                if name == "append_text":
+                    existing_size = target.stat().st_size if target.exists() else 0
+                    if existing_size + encoded_size > 1_000_000:
+                        raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit")
+                    with target.open("a", encoding="utf-8") as stream:
+                        stream.write(arguments[1])
+                else:
+                    target.write_text(arguments[1], encoding="utf-8")
+                return len(arguments[1])
+            except OSError:
+                raise StandardLibraryError(f"file.{name}(): unable to write file") from None
+        raise StandardLibraryError(f"Unknown file function '{name}'")
