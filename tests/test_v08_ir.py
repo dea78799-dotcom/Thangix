@@ -70,6 +70,7 @@ class ThangixV08IRTests(unittest.TestCase):
         self.assertEqual(project.entry_module, "app")
         self.assertEqual([module.module_name for module in project.modules], ["math", "app"])
         self.assertEqual(project.modules[1].imports[0].names, ("twice",))
+        self.assertEqual(project.modules[1].imports[0].module_name, "math")
 
     def test_lowers_assignment_to_local_variable(self):
         project = self.lower(
