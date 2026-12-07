@@ -24,7 +24,8 @@ Thangix source files use the `.thx` extension.
 - Values: integers, floats, strings, booleans, `null`, and arrays
 - Arithmetic and comparison operators
 - Assignment to existing variables and array elements
-- Array literals, indexing, nested arrays, and element updates\n- String indexing and text processing
+- Array literals, indexing, nested arrays, and element updates
+- String indexing and text processing
 - Built-ins: `len()`, `push()`, `pop()`, `upper()`, `lower()`, `trim()`, `contains()`, `starts_with()`, `ends_with()`, `replace()`, `to_string()`, and `to_number()`
 - Conditions: `if` / `else`
 - Logical operators: `and` / `or` (short-circuit)
@@ -33,7 +34,8 @@ Thangix source files use the `.thx` extension.
 - Integer sequence generation: `range()`
 - Loops: `while`
 - Output: `print(...)`
-- Structs and objects: `struct`, fields, methods, and `self`\n- User-defined functions: `fn`
+- Structs and objects: `struct`, fields, methods, and `self`
+- User-defined functions: `fn`
 - Parameters and function calls
 - Return values: `return`
 - Recursion
