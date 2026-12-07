@@ -209,6 +209,13 @@ class TypeChecker:
             self.fail(f"Unknown name '{expression.value}'")
 
         if isinstance(expression, ast.Unary):
+            if (
+                expression.operator == "-"
+                and isinstance(expression.operand, ast.Literal)
+                and type(expression.operand.value) is int
+                and expression.operand.value == 2 ** 31
+            ):
+                return "i32"
             operand = self.check_expression(expression.operand, scope)
             if expression.operator == "-":
                 if operand not in NUMERIC:
