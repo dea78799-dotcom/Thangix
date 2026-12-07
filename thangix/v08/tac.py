@@ -97,12 +97,7 @@ class _FunctionLowerer:
 
         if opcode == "constant":
             instruction = TACInstruction(
-                "constant", destination, (), expression.type_name,
-                operator=None,
-            )
-            instruction = TACInstruction(
-                instruction.opcode, instruction.destination,
-                (expression.value,), instruction.type_name,
+                "constant", destination, (expression.value,), expression.type_name,
             )
         elif opcode == "unary":
             instruction = TACInstruction(
@@ -259,10 +254,11 @@ def validate_function(function):
     }
     for block in function.blocks:
         for instruction in block.instructions:
-            if any(not isinstance(value, str) for value in instruction.operands):
+            if instruction.opcode == "constant":
+                if instruction.destination is None or len(instruction.operands) != 1:
+                    raise TACValidationError("Constant instruction requires a destination and one literal")
+            elif any(not isinstance(value, str) for value in instruction.operands):
                 raise TACValidationError("TAC operands must be materialized values")
-            if instruction.opcode == "constant" and len(instruction.operands) != 1:
-                raise TACValidationError("Constant instruction requires one literal")
             if instruction.opcode == "binary" and (
                 instruction.destination is None or len(instruction.operands) != 2
             ):
