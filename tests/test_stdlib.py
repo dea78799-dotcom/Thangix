@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from thangix.cli import run_source
+from thangix.parser import ParseError
 from thangix.runtime import RuntimeErrorThangix
 
 
@@ -51,6 +52,14 @@ class StandardLibraryTests(unittest.TestCase):
     def test_unknown_module(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown standard module"):
             self.execute("import unknown")
+
+    def test_import_rejects_quoted_file_path(self):
+        with self.assertRaisesRegex(ParseError, "file paths and external modules are not allowed"):
+            self.execute('import "../outside.thx"')
+
+    def test_import_rejects_absolute_path(self):
+        with self.assertRaisesRegex(ParseError, "file paths and external modules are not allowed"):
+            self.execute('import "/tmp/outside.thx"')
 
     def test_unknown_member(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "has no member"):
