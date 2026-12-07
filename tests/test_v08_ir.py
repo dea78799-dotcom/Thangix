@@ -82,6 +82,23 @@ class ThangixV08IRTests(unittest.TestCase):
         self.assertEqual(assignment.operands[0].opcode, "name")
         self.assertEqual(assignment.operands[0].type_name, "i32")
 
+    def test_shadowed_variables_receive_distinct_binding_identities(self):
+        project = self.lower(
+            "module app; entry fn main() -> void { "
+            "var value: i32 := 1; "
+            "if true { var value: i32 := 2; output(value); } "
+            "output(value); }"
+        )
+        main = next(item for item in project.modules[0].declarations
+                    if isinstance(item, IRFunction) and item.name == "main")
+        outer_decl = main.body.statements[0]
+        inner_decl = main.body.statements[1].operands[1].statements[0]
+        inner_read = main.body.statements[1].operands[1].statements[1].operands[0].operands[0]
+        outer_read = main.body.statements[2].operands[0].operands[0]
+        self.assertNotEqual(outer_decl.name, inner_decl.name)
+        self.assertEqual(inner_read.name, inner_decl.name)
+        self.assertEqual(outer_read.name, outer_decl.name)
+
     def test_type_errors_prevent_ir_lowering(self):
         with self.assertRaises(Exception):
             self.lower('module app; entry fn main() -> void { var n: i32 := "wrong"; }')
