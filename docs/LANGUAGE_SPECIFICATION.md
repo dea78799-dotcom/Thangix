@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.8.0
+# Thangix Language Specification — v0.9.0
 
-This document describes the implemented language surface in Thangix v0.8.0.
+This document describes the implemented language surface in Thangix v0.9.0.
 
 ## Source format
 
@@ -145,6 +145,40 @@ while count < 5 {
 - Using `break` or `continue` outside a loop raises a runtime error.
 - A function call does not inherit the caller's loop control context.
 
+## Exception handling
+
+Runtime errors and explicitly thrown values can be handled with `try`, `catch`,
+and `throw`.
+
+```thangix
+fn load_score() {
+    throw "score unavailable"
+}
+
+try {
+    let score = load_score()
+    print(score)
+} catch (error) {
+    print("Could not load score: " + error)
+}
+
+try {
+    print(missing_value)
+} catch (error) {
+    print("Runtime error: " + error)
+}
+```
+
+- Syntax: `try { ... } catch (name) { ... }`; the catch variable is required.
+- `throw expression` throws any supported Thangix value.
+- The catch variable receives the original value for an explicit `throw`.
+- A caught runtime error is provided as a string containing its error message.
+- The catch variable exists only inside the catch block.
+- Exceptions propagate through function calls and nested blocks until a matching `catch` handles them.
+- `return`, `break`, and `continue` are control-flow signals and are not caught.
+- An uncaught thrown value becomes a runtime error at the program boundary.
+- Lexer and parser errors occur before execution and cannot be caught by a Thangix `try` block.
+
 ## Structs and objects
 
 A `struct` declares a named object type. Fields are declared by name and start with the value `null`. A constructor call uses the struct name with no arguments, for example `Person()`. Assign fields with dot syntax and read them with the same syntax.
@@ -175,7 +209,7 @@ print(user.birthday())
 
 - Each constructor call creates an independent instance.
 - Fields are initialized to `null`.
-- Constructor arguments are not supported in v0.8.0.
+- Constructor arguments are not supported in v0.9.0.
 - Reading or writing an undeclared field raises a runtime error.
 - Calling an undeclared method or using dot access on a non-instance raises a runtime error.
 - Fields and methods cannot share a name.
@@ -239,4 +273,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-User-defined modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.8.0. Built-in standard-module imports are supported.
+User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.9.0. Built-in standard-module imports are supported.
