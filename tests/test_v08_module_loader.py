@@ -152,6 +152,50 @@ class ThangixV08ModuleLoaderTests(unittest.TestCase):
                 with self.assertRaisesRegex(ModuleLoadError, "absolute paths and URL imports"):
                     self.load()
 
+
+    def test_shared_dependency_is_loaded_once(self):
+        self.write("common.thx", "module common; export fn base() -> i32 { return 10; }")
+        self.write(
+            "lib/a.thx",
+            'module lib.a; use "../common.thx"::{ base }; '
+            "export fn first() -> i32 { return base(); }",
+        )
+        self.write(
+            "lib/b.thx",
+            'module lib.b; use "../common.thx"::{ base }; '
+            "export fn second() -> i32 { return base(); }",
+        )
+        self.write(
+            "main.thx",
+            'module app; use "lib/a.thx"::{ first }; use "lib/b.thx"::{ second }; '
+            "entry fn main() -> void { output(first() + second()); }",
+        )
+        graph = self.load()
+        graph.check_types()
+        self.assertEqual(len(graph.modules), 4)
+        self.assertEqual(
+            sum(unit.program.module_name == "common" for unit in graph.dependency_order),
+            1,
+        )
+
+    def test_entry_function_must_be_in_entry_module(self):
+        self.write("lib.thx", "module lib; entry fn library_main() -> void {}")
+        self.write(
+            "main.thx",
+            'module app; use "lib.thx"::{ library_main }; fn start() -> void {}',
+        )
+        with self.assertRaisesRegex(ModuleLoadError, "entry function must be declared in the entry module"):
+            self.load().check_types()
+
+    def test_lexer_errors_in_imported_files_are_wrapped(self):
+        self.write("broken.thx", "module broken; @")
+        self.write(
+            "main.thx",
+            'module app; use "broken.thx"::{ item }; entry fn main() -> void {}',
+        )
+        with self.assertRaisesRegex(ModuleLoadError, "Unexpected character"):
+            self.load()
+
     def test_wrong_extension_is_rejected(self):
         self.write("lib.txt", "module lib;")
         self.write(
