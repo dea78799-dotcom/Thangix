@@ -11,7 +11,7 @@ from thangix.v08.cfg import (
     lower_project,
     validate_function,
 )
-from thangix.v08.ir import lower_module_graph
+from thangix.v08.ir import IRExpression, lower_module_graph
 from thangix.v08.module_loader import ModuleLoader
 
 
@@ -57,10 +57,17 @@ class ThangixV08CFGTests(unittest.TestCase):
         body_id, exit_id = branch.targets
         body_blocks = [block for block in cfg.blocks if block.block_id not in {cfg.entry_block, header, exit_id}]
         jumps = [block.terminator for block in body_blocks if block.terminator.opcode == "jump"]
-        self.assertIn(header, [target for term in jumps for target in term.targets])
-        self.assertIn(exit_id, [target for block in cfg.blocks
-                                for term in [block.terminator]
-                                for target in term.targets])
+        self.assertTrue(any(
+            block.block_id != cfg.entry_block
+            and block.terminator.opcode == "jump"
+            and block.terminator.targets == (header,)
+            for block in body_blocks
+        ))
+        self.assertTrue(any(
+            block.terminator.opcode == "jump"
+            and block.terminator.targets == (exit_id,)
+            for block in body_blocks
+        ))
         self.assertTrue(any(block.block_id == body_id for block in cfg.blocks))
         validate_function(self.function(project))
 
@@ -114,10 +121,12 @@ class ThangixV08CFGTests(unittest.TestCase):
         function = CFGFunction(
             "bad", (), "i32",
             ControlFlowGraph(0, (
-                BasicBlock(0, (), None),
+                BasicBlock(0, (), CFGTerminator(
+                    "return", (IRExpression("constant", "text", value="wrong"),)
+                )),
             )),
         )
-        with self.assertRaises(CFGValidationError):
+        with self.assertRaisesRegex(CFGValidationError, "must return i32"):
             validate_function(function)
 
 
