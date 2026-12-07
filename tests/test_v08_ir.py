@@ -2,11 +2,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from thangix.v08.ir import IRFunction, IRRecord, lower_module_graph
+from thangix.v08.ir import IR_VERSION, IRFunction, IRRecord, lower_module_graph
 from thangix.v08.module_loader import ModuleLoader
 
 
 class ThangixV08IRTests(unittest.TestCase):
+    def test_ir_version_is_explicit(self):
+        self.assertEqual(IR_VERSION, "0.1.0")
+
     def lower(self, source):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "main.thx").write_text(source, encoding="utf-8")
