@@ -52,7 +52,7 @@ Current inference rules:
 - Floating-point literals infer as `f64`.
 - Boolean literals infer as `bool`.
 - String literals infer as `text`.
-- There are no cast or numeric-conversion expressions yet. Consequently, `i64` and `f32` declarations cannot currently be initialized directly from ordinary numeric literals; treat these type names as reserved/incomplete until conversion semantics are designed.
+- Explicit numeric conversion calls are supported: `i32(value)`, `i64(value)`, `f32(value)`, and `f64(value)`. Conversions require one numeric argument. Integer conversions truncate no fractional values: a floating input must be finite and mathematically whole, and the result must fit the target range. Floating conversions reject non-finite/out-of-range values; `f32` rounds to IEEE-754 binary32 precision.
 - Variables and constants are currently declared inside function blocks. Top-level variable declarations are not part of the implemented grammar.
 
 Example:
@@ -135,7 +135,7 @@ The legacy command without `--v08` continues to use v0.7.
 - Arrays require at least one element in a literal because explicit empty-array type syntax is not implemented.
 - Type diagnostics do not yet consistently attach source spans from AST nodes.
 - The interpreter is Python-hosted; Windows CI passing does not mean a standalone native Windows binary exists. Android packaging/runtime validation remains outstanding.
-- Runtime integer arithmetic currently follows Python integer behavior; fixed-width overflow semantics are not yet specified or enforced.
+- Runtime numeric values are tagged with their Thangix type. `i32` and `i64` arithmetic checks signed-width overflow; integer division truncates toward zero and remainder follows that quotient rule. `f32` rounds after conversion and each arithmetic operation; `f64` uses Python's IEEE-754 binary64 representation. Division and remainder by zero are runtime errors.
 
 ## Module system
 
