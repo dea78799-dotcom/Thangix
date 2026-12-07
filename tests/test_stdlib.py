@@ -60,15 +60,15 @@ class StandardLibraryTests(unittest.TestCase):
 
     def test_math_round_requires_integer_digits(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "digits must be an integer"):
-            self.execute("import math\\nmath.round(2.5, 1.5)")
+            self.execute("import math\nmath.round(2.5, 1.5)")
 
     def test_string_split_rejects_empty_separator(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "separator cannot be empty"):
-            self.execute('import string\\nstring.split("abc", "")')
+            self.execute('import string\nstring.split("abc", "")')
 
     def test_json_rejects_non_standard_constants(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
-            self.execute('import json\\njson.parse("NaN")')
+            self.execute('import json\njson.parse("NaN")')
 
     def test_wrong_module_argument_type(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):
