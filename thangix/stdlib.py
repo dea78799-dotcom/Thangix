@@ -245,8 +245,6 @@ class StandardModule:
 
     def _call_io(self, name, arguments):
         if name == "print":
-            if not arguments:
-                raise StandardLibraryError("io.print() expects at least 1 argument")
             self.output(" ".join(self.stringify(value) for value in arguments))
             return None
         if name in ("read_line", "read_number"):
