@@ -167,7 +167,11 @@ class _FunctionBuilder:
         else:
             else_reaches_merge = True
 
-        self.current = merge_id if then_reaches_merge or else_reaches_merge else None
+        if then_reaches_merge or else_reaches_merge:
+            self.current = merge_id
+        else:
+            self.blocks[merge_id]["terminator"] = CFGTerminator("unreachable")
+            self.current = None
 
     def lower_while(self, statement):
         condition, body = statement.operands
@@ -254,6 +258,7 @@ def validate_function(function):
             "branch": 2,
             "for_iter_next": 2,
             "return": 0,
+            "unreachable": 0,
         }
         if term.opcode not in expected_targets:
             raise CFGValidationError(f"Unknown terminator '{term.opcode}'")
