@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.9.0
+# Thangix Language Specification — v0.9.1
 
-This document describes the implemented language surface in Thangix v0.9.0.
+This document describes the implemented language surface in Thangix v0.9.1.
 
 ## Source format
 
@@ -209,7 +209,7 @@ print(user.birthday())
 
 - Each constructor call creates an independent instance.
 - Fields are initialized to `null`.
-- Constructor arguments are not supported in v0.9.0.
+- Constructor arguments are not supported in v0.9.1.
 - Reading or writing an undeclared field raises a runtime error.
 - Calling an undeclared method or using dot access on a non-instance raises a runtime error.
 - Fields and methods cannot share a name.
@@ -235,10 +235,9 @@ print(add(2, 3))
 
 ## Imports and standard modules
 
-A program can import a built-in standard module with a top-level or block-level
-`import module_name` statement. The module name is bound in the current lexical
-environment. Members are accessed with dot syntax and functions are called with
-parentheses.
+Imports are restricted to trusted, built-in standard modules. The import statement accepts
+only a bare module identifier, such as `import math`; quoted paths, relative paths,
+absolute paths and URLs are rejected during parsing; unknown external module names are rejected by the runtime.
 
 ```thangix
 import math
@@ -253,8 +252,10 @@ The standard library modules currently available are `math`, `string`, `list`,
 argument requirements, and behavior are documented in
 [`STANDARD_LIBRARY.md`](STANDARD_LIBRARY.md).
 
-Unknown modules and unknown module members raise runtime errors. Import aliases,
-user-defined modules, and package installation are not supported.
+The runtime does not search the file system or network for imported modules. An unknown
+module name produces a runtime error. User-defined `.thx` modules and package installation
+are not supported in v0.9.1; this restriction will remain until a separately designed,
+reviewed module-management feature is introduced.
 
 ## Built-in function
 
@@ -273,4 +274,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.9.0. Built-in standard-module imports are supported.
+User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.9.1. Built-in standard-module imports are supported.

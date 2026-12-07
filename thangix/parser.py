@@ -94,7 +94,10 @@ class Parser:
 
     def statement(self):
         if self.match("import"):
-            return Import(self.consume("IDENT", "Expected standard module name after 'import'").value)
+            return Import(self.consume(
+                "IDENT",
+                "Expected a trusted standard module name after 'import'; file paths and external modules are not allowed"
+            ).value)
         if self.match("struct"):
             name = self.consume("IDENT", "Expected struct name").value
             self.skip_newlines()
