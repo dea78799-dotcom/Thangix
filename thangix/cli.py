@@ -6,6 +6,8 @@ from . import __version__
 from .lexer import Lexer, LexerError
 from .parser import Parser, ParseError
 from .runtime import Interpreter, RuntimeErrorThangix
+from .v08.module_loader import ModuleLoadError
+from .v08.module_runtime import ModuleRuntime, ModuleRuntimeError
 
 
 def run_source(source, output=print):
@@ -17,7 +19,6 @@ def run_source(source, output=print):
 def run_v08_file(file_path, output=print):
     """Load, type-check, and execute a Thangix v0.8 module graph."""
     from .v08.module_loader import ModuleLoader
-    from .v08.module_runtime import ModuleRuntime
 
     path = Path(file_path).expanduser().resolve()
     graph = ModuleLoader(path.parent).load(path.name)
@@ -56,17 +57,11 @@ def main():
         LexerError,
         ParseError,
         RuntimeErrorThangix,
+        ModuleLoadError,
+        ModuleRuntimeError,
     ) as error:
         print(f"Thangix error: {error}", file=sys.stderr)
         return 1
-    except Exception as error:
-        from .v08.module_loader import ModuleLoadError
-        from .v08.module_runtime import ModuleRuntimeError
-
-        if isinstance(error, (ModuleLoadError, ModuleRuntimeError)):
-            print(f"Thangix v0.8 error: {error}", file=sys.stderr)
-            return 1
-        raise
 
 
 if __name__ == "__main__":
