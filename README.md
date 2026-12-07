@@ -24,7 +24,8 @@ Thangix source files use the `.thx` extension.
 - Values: integers, floats, strings, booleans, `null`, and arrays
 - Arithmetic and comparison operators
 - Assignment to existing variables and array elements
-- Array literals, indexing, nested arrays, and element updates\n- String indexing and text processing
+- Array literals, indexing, nested arrays, and element updates
+- String indexing and text processing
 - Built-ins: `len()`, `push()`, `pop()`, `upper()`, `lower()`, `trim()`, `contains()`, `starts_with()`, `ends_with()`, `replace()`, `to_string()`, and `to_number()`
 - Conditions: `if` / `else`
 - Logical operators: `and` / `or` (short-circuit)
@@ -33,7 +34,8 @@ Thangix source files use the `.thx` extension.
 - Integer sequence generation: `range()`
 - Loops: `while`
 - Output: `print(...)`
-- Structs and objects: `struct`, fields, methods, and `self`\n- User-defined functions: `fn`
+- Structs and objects: `struct`, fields, methods, and `self`
+- User-defined functions: `fn`
 - Parameters and function calls
 - Return values: `return`
 - Recursion
@@ -41,7 +43,7 @@ Thangix source files use the `.thx` extension.
 - Line comments: `//`
 - Parentheses and operator precedence
 - Runtime execution-step limit
-- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, and `system`
+- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`
 
 ## Standard library example
 
@@ -57,7 +59,7 @@ print(math.sqrt(81))
 print(string.upper("hello"))
 ```
 
-See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and examples.
+See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and examples. File operations are sandboxed to `.thangix_data` beside the executed source file.
 
 ## Example
 
@@ -91,4 +93,4 @@ GitHub Actions runs the unit tests and example programs on pushes to `main` and 
 
 ## Runtime model and limitations
 
-Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are supported for the built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, file-system APIs, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
+Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are supported for the built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.

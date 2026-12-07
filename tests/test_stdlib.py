@@ -1,13 +1,15 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from thangix.cli import run_source
 from thangix.runtime import RuntimeErrorThangix
 
 
 class StandardLibraryTests(unittest.TestCase):
-    def execute(self, source):
+    def execute(self, source, input_fn=input, file_root=None):
         output = []
-        run_source(source, output.append)
+        run_source(source, output.append, input_fn=input_fn, file_root=file_root)
         return output
 
     def test_math_module(self):
@@ -69,6 +71,47 @@ class StandardLibraryTests(unittest.TestCase):
     def test_json_rejects_non_standard_constants(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
             self.execute('import json\njson.parse("NaN")')
+
+    def test_io_read_line_and_number(self):
+        inputs = iter(["Thangix", "42"])
+        output = self.execute(
+            'import io\nprint(io.read_line("Name:"))\nprint(io.read_number("Age:"))',
+            input_fn=lambda prompt: next(inputs),
+        )
+        self.assertEqual(output, ["Thangix", "42"])
+
+    def test_io_print(self):
+        self.assertEqual(
+            self.execute('import io\nio.print("hello", 42, true)'),
+            ["hello 42 true"],
+        )
+
+    def test_file_read_write_append_and_exists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.execute(
+                'import file\nfile.write_text("notes.txt", "A")\nfile.append_text("notes.txt", "B")\nprint(file.exists("notes.txt"))\nprint(file.read_text("notes.txt"))',
+                file_root=directory,
+            )
+            self.assertEqual(output, ["true", "AB"])
+            self.assertEqual(
+                (Path(directory) / ".thangix_data" / "notes.txt").read_text(),
+                "AB",
+            )
+
+    def test_file_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeErrorThangix, "data directory"):
+                self.execute('import file\nfile.write_text("../outside.txt", "no")', file_root=directory)
+
+    def test_file_rejects_absolute_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeErrorThangix, "data directory"):
+                self.execute('import file\nfile.exists("/tmp/outside.txt")', file_root=directory)
+
+    def test_file_read_missing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeErrorThangix, "file does not exist"):
+                self.execute('import file\nfile.read_text("missing.txt")', file_root=directory)
 
     def test_wrong_module_argument_type(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):

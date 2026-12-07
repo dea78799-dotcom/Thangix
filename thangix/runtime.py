@@ -1,3 +1,4 @@
+from pathlib import Path
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
 
@@ -117,9 +118,11 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, max_steps=100000):
+    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000):
         self.env = Environment()
         self.output = output
+        self.input_fn = input_fn
+        self.file_root = Path(file_root or Path.cwd()).resolve()
         self.max_steps = max_steps
         self.steps = 0
         self.loop_depth = 0
@@ -151,7 +154,7 @@ class Interpreter:
                 self.execute(statement)
         elif isinstance(node, ast.Import):
             try:
-                self.env.define(node.name, StandardModule(node.name))
+                self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root))
             except StandardLibraryError as error:
                 raise RuntimeErrorThangix(str(error)) from None
         elif isinstance(node, ast.Function):

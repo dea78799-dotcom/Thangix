@@ -6,10 +6,10 @@ from .lexer import Lexer, LexerError
 from .parser import Parser, ParseError
 from .runtime import Interpreter, RuntimeErrorThangix
 
-def run_source(source, output=print):
+def run_source(source, output=print, input_fn=input, file_root=None):
     tokens = Lexer(source).tokenize()
     program = Parser(tokens).parse()
-    Interpreter(output=output).run(program)
+    Interpreter(output=output, input_fn=input_fn, file_root=file_root).run(program)
 
 def main():
     cli = argparse.ArgumentParser(
@@ -23,7 +23,7 @@ def main():
         print("Error: source files must use the .thx extension.", file=sys.stderr)
         return 2
     try:
-        run_source(path.read_text(encoding="utf-8"))
+        run_source(path.read_text(encoding="utf-8"), file_root=path.resolve().parent)
         return 0
     except (OSError, LexerError, ParseError, RuntimeErrorThangix) as error:
         print(f"Thangix error: {error}", file=sys.stderr)

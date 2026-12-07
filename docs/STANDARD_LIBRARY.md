@@ -64,6 +64,23 @@ literals or dictionary indexing.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
 
+### io
+- `io.print(value, ...)`: writes values separated by spaces.
+- `io.read_line([prompt])`: reads one line of text.
+- `io.read_number([prompt])`: reads an integer or floating-point number.
+
+### file
+File operations are restricted to the `.thangix_data` directory beside the executed
+source file. Paths must be relative; absolute paths and parent-directory traversal are
+rejected. The API does not expose file deletion or unrestricted system access.
+- `file.exists(path)`: checks whether a regular file exists.
+- `file.read_text(path)`: reads UTF-8 text.
+- `file.write_text(path, text)`: creates or replaces a UTF-8 text file.
+- `file.append_text(path, text)`: appends UTF-8 text.
+
+Read and write operations have a 1 MB limit per file. The file module does not create
+nested directories; use file names directly inside `.thangix_data`.
+
 ## Errors and behavior
 
 Unknown modules, unknown members, invalid argument counts, and invalid argument types
@@ -72,6 +89,6 @@ List operations that mutate an array modify the original array.
 
 ## Current exclusions
 
-The v0.1.0 standard library does not include unrestricted file-system access, network
-access, process execution, or arbitrary host-language imports. The `io` and `file`
-modules are deferred until their APIs and safety boundaries are designed.
+The standard library does not include network access, process execution, or arbitrary
+host-language imports. File access is restricted to the project-local `.thangix_data`
+directory and bounded text operations.
