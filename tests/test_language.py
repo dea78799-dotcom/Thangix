@@ -74,6 +74,10 @@ class ThangixTests(unittest.TestCase):
         source = 'let data = {}\ndata["items"] = [1, {"active": true}]\nprint(data["items"][1]["active"])'
         self.assertEqual(self.execute(source), ["true"])
 
+    def test_multiline_dictionary_without_trailing_comma(self):
+        source = 'let data = {\n"name": "Ada"\n"score": 10\n}\nprint(data["score"])'
+        self.assertEqual(self.execute(source), ["10"])
+
     def test_dictionary_assignment_and_update(self):
         source = 'let data = {"count": 1}\ndata["count"] = data["count"] + 1\nprint(data["count"])'
         self.assertEqual(self.execute(source), ["2"])
