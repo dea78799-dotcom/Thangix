@@ -42,7 +42,7 @@ class ThangixV08ModuleRuntimeTests(unittest.TestCase):
     def test_private_declaration_is_not_visible_to_importer(self):
         self.write("lib.thx", "module lib; fn secret() -> i32 { return 9; } export fn visible() -> i32 { return secret(); }")
         self.write("main.thx", 'module app; use "lib.thx"::{ visible }; entry fn main() -> void { output(secret()); }')
-        with self.assertRaisesRegex(Exception, "Unknown name 'secret'"):
+        with self.assertRaisesRegex(Exception, "Unknown function 'secret'"):
             self.run_program()
 
     def test_record_values_and_field_assignment(self):
