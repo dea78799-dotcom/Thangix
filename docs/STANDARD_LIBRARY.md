@@ -47,8 +47,8 @@ user-defined modules, and package installation are not supported yet.
 - `json.stringify(value)`
 - `json.parse(text)`
 
-JSON objects can be parsed and serialized, but Thangix does not yet provide dictionary
-literals or dictionary indexing.
+JSON objects are returned as dictionaries. Their string keys can be accessed and updated
+with normal dictionary indexing, including nested objects and arrays.
 
 ### time
 - `time.unix()`: current Unix timestamp in seconds.
