@@ -16,7 +16,8 @@ This document describes the implemented language surface in Thangix v0.8.0.
 - String: `"hello"`
 - Boolean: `true`, `false`
 - Null: `null`
-- Array: `[1, 2, 3]` (arrays can contain values of different types)\n- Dictionary: `{"name": "Ada", "age": 12}` (string keys and values of any supported type)
+- Array: `[1, 2, 3]` (arrays can contain values of different types)
+- Dictionary: `{"name": "Ada", "age": 12}` (string keys and values of any supported type)
 
 String escapes supported: `\n`, `\t`, `\"`, and `\\`.
 
@@ -227,7 +228,8 @@ user-defined modules, and package installation are not supported.
 - `len(value)`: returns the number of elements in an array, characters in a string, or key-value pairs in a dictionary.
 - `push(array, value)`: appends a value and returns the new array length.
 - `pop(array)`: removes and returns the last element; empty arrays raise a runtime error.
-- `range(stop)`, `range(start, stop)`, or `range(start, stop, step)`: creates an integer array. Step cannot be zero.\n- String helpers: `upper`, `lower`, `trim`, `contains`, `starts_with`, `ends_with`, `replace`, `to_string`, and `to_number`.
+- `range(stop)`, `range(start, stop)`, or `range(start, stop, step)`: creates an integer array. Step cannot be zero.
+- String helpers: `upper`, `lower`, `trim`, `contains`, `starts_with`, `ends_with`, `replace`, `to_string`, and `to_number`.
 
 Built-ins validate argument counts and types.
 
