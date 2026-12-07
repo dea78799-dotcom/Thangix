@@ -60,7 +60,8 @@ def main():
         ModuleLoadError,
         ModuleRuntimeError,
     ) as error:
-        print(f"Thangix error: {error}", file=sys.stderr)
+        label = "Thangix v0.8 error" if args.v08 else "Thangix error"
+        print(f"{label}: {error}", file=sys.stderr)
         return 1
 
 
