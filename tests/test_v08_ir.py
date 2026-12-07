@@ -71,6 +71,16 @@ class ThangixV08IRTests(unittest.TestCase):
         self.assertEqual([module.module_name for module in project.modules], ["math", "app"])
         self.assertEqual(project.modules[1].imports[0].names, ("twice",))
 
+    def test_lowers_assignment_to_local_variable(self):
+        project = self.lower(
+            "module app; entry fn main() -> void { "
+            "var count: i32 := 1; count := count + 1; }"
+        )
+        assignment = project.modules[0].declarations[0].body.statements[1]
+        self.assertEqual(assignment.opcode, "assign")
+        self.assertEqual(assignment.operands[0].opcode, "name")
+        self.assertEqual(assignment.operands[0].type_name, "i32")
+
     def test_type_errors_prevent_ir_lowering(self):
         with self.assertRaises(Exception):
             self.lower('module app; entry fn main() -> void { var n: i32 := "wrong"; }')
