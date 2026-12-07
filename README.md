@@ -24,7 +24,7 @@ Thangix source files use the `.thx` extension.
 - Values: integers, floats, strings, booleans, `null`, arrays, and dictionaries
 - Arithmetic and comparison operators
 - Assignment to existing variables and array elements
-- Array and dictionary literals, indexing, nested collections, and element updates
+- Array and dictionary literals, indexing, nested collections, and element updates\n- Dictionary key iteration and direct access to objects parsed by `json.parse()`
 - String indexing and text processing
 - Built-ins: `len()`, `push()`, `pop()`, `upper()`, `lower()`, `trim()`, `contains()`, `starts_with()`, `ends_with()`, `replace()`, `to_string()`, and `to_number()`
 - Conditions: `if` / `else`
