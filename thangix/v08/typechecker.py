@@ -246,6 +246,13 @@ class TypeChecker:
             if not isinstance(expression.callee, ast.Name):
                 self.fail("Only named functions and record constructors can be called in v0.8")
             name = expression.callee.value
+            if name in NUMERIC:
+                if len(expression.arguments) != 1:
+                    self.fail(f"{name}() expects exactly one numeric argument")
+                source_type = self.check_expression(expression.arguments[0], scope)
+                if source_type not in NUMERIC:
+                    self.fail(f"{name}() requires a numeric argument, got {source_type}")
+                return name
             if name == "output":
                 for argument in expression.arguments:
                     self.check_expression(argument, scope)
