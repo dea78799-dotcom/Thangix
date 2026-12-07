@@ -15,11 +15,13 @@ class TypeChecker:
         self.records = {}
         self.entries = []
         self.loop_depth = 0
+        self.expression_types = {}
 
     def check(self, program, imported_declarations=()):
         self.functions.clear()
         self.records.clear()
         self.entries.clear()
+        self.expression_types.clear()
         imported_names = set()
         for declaration in imported_declarations:
             if not declaration.exported:
@@ -183,6 +185,11 @@ class TypeChecker:
         self.fail(f"Unsupported statement '{type(statement).__name__}'")
 
     def check_expression(self, expression, scope):
+        result = self._check_expression(expression, scope)
+        self.expression_types[id(expression)] = result
+        return result
+
+    def _check_expression(self, expression, scope):
         if isinstance(expression, ast.Literal):
             value = expression.value
             if type(value) is bool:
