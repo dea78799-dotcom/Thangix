@@ -15,6 +15,10 @@ class BreakSignal(Exception):
 class ContinueSignal(Exception):
     pass
 
+class ThrowSignal(Exception):
+    def __init__(self, value):
+        self.value = value
+
 class Environment:
     def __init__(self, enclosing=None):
         self.values = {}
@@ -137,6 +141,8 @@ class Interpreter:
             self.execute(program)
         except ReturnSignal:
             raise RuntimeErrorThangix("'return' can only be used inside a function")
+        except ThrowSignal as signal:
+            raise RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}") from None
 
     def execute_block(self, block, environment):
         previous = self.env
@@ -164,6 +170,19 @@ class Interpreter:
         elif isinstance(node, ast.Return):
             value = None if node.value is None else self.evaluate(node.value)
             raise ReturnSignal(value)
+        elif isinstance(node, ast.Throw):
+            raise ThrowSignal(self.evaluate(node.value))
+        elif isinstance(node, ast.TryCatch):
+            try:
+                self.execute_block(node.try_branch, Environment(self.env))
+            except ThrowSignal as signal:
+                catch_environment = Environment(self.env)
+                catch_environment.define(node.catch_name, signal.value)
+                self.execute_block(node.catch_branch, catch_environment)
+            except RuntimeErrorThangix as error:
+                catch_environment = Environment(self.env)
+                catch_environment.define(node.catch_name, str(error))
+                self.execute_block(node.catch_branch, catch_environment)
         elif isinstance(node, ast.Break):
             if self.loop_depth == 0:
                 raise RuntimeErrorThangix("'break' can only be used inside a loop")
