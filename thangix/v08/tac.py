@@ -252,25 +252,62 @@ def validate_function(function):
         "return": 0,
         "unreachable": 0,
     }
+    instruction_shapes = {
+        "constant": 1,
+        "unary": 1,
+        "binary": 2,
+        "cast": 1,
+        "field_get": 1,
+        "index_get": 2,
+        "declare": 1,
+        "store": 1,
+        "store_field": 2,
+        "store_index": 3,
+        "iterator_init": 1,
+    }
+    value_producing = {
+        "constant", "unary", "binary", "cast", "call", "record_construct",
+        "field_get", "index_get", "array", "iterator_init",
+    }
+    allowed_instructions = value_producing | {
+        "builtin", "declare", "store", "store_field", "store_index",
+    }
+
     for block in function.blocks:
         for instruction in block.instructions:
+            if instruction.opcode not in allowed_instructions:
+                raise TACValidationError(
+                    f"Unknown TAC instruction '{instruction.opcode}'"
+                )
             if instruction.opcode == "constant":
                 if instruction.destination is None or len(instruction.operands) != 1:
-                    raise TACValidationError("Constant instruction requires a destination and one literal")
-            elif any(not isinstance(value, str) for value in instruction.operands):
-                raise TACValidationError("TAC operands must be materialized values")
-            if instruction.opcode == "binary" and (
-                instruction.destination is None or len(instruction.operands) != 2
-            ):
-                raise TACValidationError("Binary instruction requires a destination and two operands")
-            if instruction.opcode == "unary" and (
-                instruction.destination is None or len(instruction.operands) != 1
-            ):
-                raise TACValidationError("Unary instruction requires a destination and one operand")
-            if instruction.opcode in {"declare", "store"} and (
-                instruction.destination is None or len(instruction.operands) != 1
-            ):
-                raise TACValidationError("Store instruction requires a destination and one value")
+                    raise TACValidationError(
+                        "Constant instruction requires a destination and one literal"
+                    )
+            else:
+                if any(not isinstance(value, str) for value in instruction.operands):
+                    raise TACValidationError("TAC operands must be materialized values")
+                expected = instruction_shapes.get(instruction.opcode)
+                if expected is not None and len(instruction.operands) != expected:
+                    raise TACValidationError(
+                        f"Instruction '{instruction.opcode}' has an invalid operand count"
+                    )
+
+            requires_destination = (
+                instruction.opcode in value_producing
+                and not (
+                    instruction.opcode == "builtin"
+                    or instruction.type_name == "void"
+                )
+            ) or instruction.opcode in {"declare", "store"}
+            if requires_destination and instruction.destination is None:
+                raise TACValidationError(
+                    f"Instruction '{instruction.opcode}' requires a destination"
+                )
+            if instruction.opcode in {"store_field", "store_index"} and instruction.destination is not None:
+                raise TACValidationError(
+                    f"Instruction '{instruction.opcode}' cannot have a destination"
+                )
 
         terminator = block.terminator
         if terminator is None or terminator.opcode not in target_counts:
@@ -283,6 +320,8 @@ def validate_function(function):
             raise TACValidationError("Terminator operands must be materialized values")
         if terminator.opcode in {"branch", "iterator_branch"} and len(terminator.operands) != 1:
             raise TACValidationError("Conditional terminator requires one operand")
+        if terminator.opcode == "branch" and terminator.type_name != "bool":
+            raise TACValidationError("Branch terminator requires a bool condition")
         if terminator.opcode == "return":
             if function.return_type == "void" and terminator.operands:
                 raise TACValidationError("Void function cannot return a value")
