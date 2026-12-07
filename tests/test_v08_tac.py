@@ -7,7 +7,8 @@ from thangix.v08.ir import lower_module_graph
 from thangix.v08.module_loader import ModuleLoader
 from thangix.v08.tac import (
     TACBlock,
-    TACFunction,\n    TACInstruction,
+    TACFunction,
+    TACInstruction,
     TACTerminator,
     TACValidationError,
     TAC_VERSION,
