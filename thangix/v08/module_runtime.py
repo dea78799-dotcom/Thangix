@@ -170,7 +170,7 @@ class ModuleRuntime:
                 instance.fields[target.name] = value
             elif isinstance(target, ast.Index):
                 collection = self._evaluate(target.object, environment)
-                index = self._evaluate(target.index, environment)
+                index = unwrap(self._evaluate(target.index, environment))
                 if not isinstance(collection, list) or type(index) is not int:
                     raise ModuleRuntimeError("Indexed assignment requires an array and integer index")
                 try:
@@ -254,7 +254,10 @@ class ModuleRuntime:
             right = self._evaluate(expression.right, environment)
             if operator in {"+", "-", "*", "/", "%"}:
                 if isinstance(left, NumericValue) and isinstance(right, NumericValue):
-                    return numeric_binary(operator, left, right)
+                    try:
+                        return numeric_binary(operator, left, right)
+                    except NumericError as exc:
+                        raise ModuleRuntimeError(str(exc)) from exc
                 if operator == "+" and isinstance(left, str) and isinstance(right, str):
                     return left + right
                 raise ModuleRuntimeError("Arithmetic operands must have matching numeric types")
