@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 
 from . import ast
-from .module_loader import ModuleLoadError
 
 
 class ModuleRuntimeError(Exception):
@@ -138,6 +137,11 @@ class ModuleRuntime:
                 self._execute_block(declaration.body, local, new_scope=False)
             except _Return as signal:
                 return signal.value
+            except ModuleRuntimeError as exc:
+                prefix = f"{function.module_path}: "
+                if str(exc).startswith(prefix):
+                    raise
+                raise ModuleRuntimeError(prefix + str(exc)) from exc
             return None
         finally:
             self._active_path = previous_path
