@@ -120,6 +120,7 @@ class TypeChecker:
                 if constant:
                     self.fail(f"Cannot assign to constant '{target.value}'")
                 self.require_same(actual, expected, f"Assignment to '{target.value}'")
+                self.expression_types[id(target)] = expected
                 return False
             if isinstance(target, ast.Member):
                 expected = self.check_expression(target, scope)
