@@ -74,6 +74,22 @@ class ThangixV08TACTests(unittest.TestCase):
         self.assertEqual(len(branch_block.terminator.operands), 1)
         self.assertTrue(branch_block.terminator.operands[0].startswith("%"))
 
+    def test_record_field_assignment_uses_explicit_store(self):
+        project = self.lower(
+            "module app; record Counter { value: i32; } "
+            "entry fn main() -> void { "
+            "var counter: Counter := Counter(); counter.value := 7; "
+            "output(counter.value); }"
+        )
+        function = self.function(project)
+        instructions = [item for block in function.blocks for item in block.instructions]
+        store = next(item for item in instructions if item.opcode == "store_field")
+        self.assertEqual(store.name, "value")
+        self.assertEqual(len(store.operands), 2)
+        self.assertTrue(all(isinstance(value, str) for value in store.operands))
+        self.assertTrue(any(item.opcode == "field_get" for item in instructions))
+        validate_function(function)
+
     def test_return_value_is_lowered_to_temporary_or_variable(self):
         project = self.lower(
             "module app; fn calculate(value: i32) -> i32 { "
