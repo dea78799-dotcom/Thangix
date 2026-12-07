@@ -63,6 +63,16 @@ class ThangixV08NumericTests(unittest.TestCase):
         with self.assertRaisesRegex(ModuleRuntimeError, "Division by zero"):
             self.run_source("output(f64(1.0) / f64(0.0));")
 
+    def test_minimum_i32_literal_is_representable(self):
+        self.assertEqual(self.run_source("output(-2147483648);"), ["-2147483648"])
+
+    def test_i64_overflow_is_rejected(self):
+        with self.assertRaisesRegex(ModuleRuntimeError, "i64 overflow"):
+            self.run_source(
+                "var square: i64 := i64(2147483647) * i64(2147483647); "
+                "output(square + square);"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
