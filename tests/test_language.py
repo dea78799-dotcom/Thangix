@@ -316,6 +316,47 @@ class ThangixTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "expects 2 argument"):
             self.execute("struct Calc { fn add(a, b) { return a + b } }\nlet c = Calc()\nc.add(1)")
 
+
+    def test_throw_and_catch_string(self):
+        source = 'try { throw "invalid input" } catch (error) { print(error) }'
+        self.assertEqual(self.execute(source), ["invalid input"])
+
+    def test_throw_preserves_original_value(self):
+        source = 'try { throw 42 } catch (error) { print(error + 1) }'
+        self.assertEqual(self.execute(source), ["43"])
+
+    def test_catch_runtime_error_message(self):
+        source = 'try { print(missing_value) } catch (error) { print(error) }'
+        self.assertEqual(self.execute(source), ["Undefined variable 'missing_value'"])
+
+    def test_nested_try_catch(self):
+        source = 'try { try { throw "inner" } catch (inner) { throw inner + " outer" } } catch (error) { print(error) }'
+        self.assertEqual(self.execute(source), ["inner outer"])
+
+    def test_throw_from_function_is_catchable(self):
+        source = 'fn fail() { throw "function failed" }\ntry { fail() } catch (error) { print(error) }'
+        self.assertEqual(self.execute(source), ["function failed"])
+
+    def test_try_catch_does_not_swallow_return(self):
+        source = 'fn value() { try { return 7 } catch (error) { return 0 } }\nprint(value())'
+        self.assertEqual(self.execute(source), ["7"])
+
+    def test_try_catch_does_not_swallow_loop_control(self):
+        source = 'for i in [1, 2, 3] { try { if i == 2 { break } print(i) } catch (error) { print("caught") } }'
+        self.assertEqual(self.execute(source), ["1"])
+
+    def test_catch_variable_has_local_scope(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'error'"):
+            self.execute('try { throw "x" } catch (error) { print(error) }\nprint(error)')
+
+    def test_error_in_catch_block_propagates(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'missing'"):
+            self.execute('try { throw "first" } catch (error) { print(missing) }')
+
+    def test_uncaught_throw_reports_value(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Uncaught throw: 99"):
+            self.execute('throw 99')
+
     def test_for_loop_rejects_non_iterable(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "array, string, or dictionary"):
             self.execute('for x in 5 { print(x) }')
