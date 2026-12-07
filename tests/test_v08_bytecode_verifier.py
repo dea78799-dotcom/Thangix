@@ -5,7 +5,6 @@ from thangix.v08.bytecode import (
     BytecodeError, BytecodeProgram, verify_function, verify_program,
 )
 from thangix.v08.ir import IRParameter
-)
 
 
 class ThangixV08BytecodeVerifierTests(unittest.TestCase):
