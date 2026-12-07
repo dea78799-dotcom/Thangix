@@ -240,7 +240,7 @@ class Parser:
             return ast.Literal(True)
         if self.match("false"):
             return ast.Literal(False)
-        if self.match("IDENT"):
+        if self.match("IDENT", "i32", "i64", "f32", "f64"):
             return ast.Name(self.previous().value)
         if self.match("["):
             elements = []
