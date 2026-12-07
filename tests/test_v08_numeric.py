@@ -57,7 +57,7 @@ class ThangixV08NumericTests(unittest.TestCase):
 
     def test_f32_overflow_is_rejected(self):
         with self.assertRaisesRegex(ModuleRuntimeError, "f32 overflow"):
-            self.run_source("output(f32(3.4e38));")
+            self.run_source("output(f32(350000000000000000000000000000000000000.0));")
 
     def test_float_division_by_zero_is_rejected(self):
         with self.assertRaisesRegex(ModuleRuntimeError, "Division by zero"):
