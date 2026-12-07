@@ -257,6 +257,7 @@ class StandardModule:
                 value = self.input_fn(prompt)
             except (EOFError, OSError):
                 raise StandardLibraryError(f"io.{name}(): input is unavailable") from None
+            _string(f"io.{name} input", value)
             if name == "read_line":
                 return value
             try:
