@@ -46,6 +46,15 @@ class ThangixV08BytecodeTests(unittest.TestCase):
         )
         self.assertEqual(output, ["10"])
 
+    def test_nested_shadowed_variables_keep_separate_values(self):
+        output, _ = self.execute(
+            "module app; entry fn main() -> void { "
+            "var value: i32 := 1; "
+            "if true { var value: i32 := 2; output(value); } "
+            "output(value); }"
+        )
+        self.assertEqual(output, ["2", "1"])
+
     def test_function_calls_and_recursion(self):
         output, _ = self.execute(
             "module app; fn factorial(n: i32) -> i32 { "
