@@ -86,8 +86,9 @@ class IRProject:
 
 
 class _Lowerer:
-    def __init__(self, expression_types):
+    def __init__(self, expression_types, record_names=()):
         self.expression_types = expression_types
+        self.record_names = set(record_names)
 
     def expression(self, node):
         type_name = self.expression_types.get(id(node))
@@ -125,9 +126,8 @@ class _Lowerer:
             opcode = "cast" if name in {"i32", "i64", "f32", "f64"} else "call"
             if name in {"output", "range"}:
                 opcode = "builtin"
-            if type_name == name and name not in {"i32", "i64", "f32", "f64"}:
-                if name not in {"output", "range"}:
-                    opcode = "record_construct"
+            if name in self.record_names:
+                opcode = "record_construct"
             return IRExpression(opcode, type_name, operands, name=name)
         if isinstance(node, ast.Member):
             return IRExpression(
@@ -188,9 +188,10 @@ class _Lowerer:
         raise IRLoweringError(f"Unsupported statement '{type(node).__name__}'")
 
 
-def lower_program(program, expression_types):
+def lower_program(program, expression_types, record_names=()):
     """Lower one already type-checked source module to immutable typed IR."""
-    lowerer = _Lowerer(expression_types)
+    local_records = {item.name for item in program.declarations if isinstance(item, ast.RecordDecl)}
+    lowerer = _Lowerer(expression_types, set(record_names) | local_records)
     declarations = []
     for declaration in program.declarations:
         if isinstance(declaration, ast.RecordDecl):
@@ -230,5 +231,5 @@ def lower_module_graph(graph):
             imported.extend(dependency.exports[name] for name in import_decl.names)
         checker = TypeChecker()
         checker.check(unit.program, imported_declarations=imported)
-        modules.append(lower_program(unit.program, checker.expression_types))
+        modules.append(lower_program(unit.program, checker.expression_types, checker.records))
     return IRProject(graph.entry.program.module_name, tuple(modules))
