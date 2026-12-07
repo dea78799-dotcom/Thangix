@@ -1,0 +1,14 @@
+import math
+import string
+import list
+import collections
+
+let scores = [72, 95, 81, 95, 88]
+list.sort(scores)
+
+print("Sorted scores:")
+print(scores)
+print("Average input count:", list.len(scores))
+print("Unique scores:", collections.unique(scores))
+print("Square root of 144:", math.sqrt(144))
+print(string.upper("thangix standard library"))

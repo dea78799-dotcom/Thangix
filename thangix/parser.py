@@ -4,6 +4,8 @@ class ParseError(Exception):
     pass
 
 @dataclass
+class Import: name: str
+@dataclass
 class Literal: value: object
 @dataclass
 class Variable: name: str
@@ -85,6 +87,8 @@ class Parser:
         return Block(statements)
 
     def statement(self):
+        if self.match("import"):
+            return Import(self.consume("IDENT", "Expected standard module name after 'import'").value)
         if self.match("struct"):
             name = self.consume("IDENT", "Expected struct name").value
             self.skip_newlines()

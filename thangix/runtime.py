@@ -1,4 +1,5 @@
 from . import parser as ast
+from .stdlib import StandardModule, StandardLibraryError
 
 class RuntimeErrorThangix(Exception):
     pass
@@ -148,6 +149,11 @@ class Interpreter:
         if isinstance(node, ast.Block):
             for statement in node.statements:
                 self.execute(statement)
+        elif isinstance(node, ast.Import):
+            try:
+                self.env.define(node.name, StandardModule(node.name))
+            except StandardLibraryError as error:
+                raise RuntimeErrorThangix(str(error)) from None
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
@@ -244,6 +250,11 @@ class Interpreter:
             return self.env.get(node.name)
         if isinstance(node, ast.Get):
             instance = self.evaluate(node.object)
+            if isinstance(instance, StandardModule):
+                try:
+                    return instance.get(node.name)
+                except StandardLibraryError as error:
+                    raise RuntimeErrorThangix(str(error)) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have properties")
             if node.name not in instance.fields:
@@ -251,12 +262,17 @@ class Interpreter:
             return instance.fields[node.name]
         if isinstance(node, ast.MethodCall):
             instance = self.evaluate(node.object)
+            arguments = [self.evaluate(arg) for arg in node.arguments]
+            if isinstance(instance, StandardModule):
+                try:
+                    return instance.call(node.name, arguments)
+                except StandardLibraryError as error:
+                    raise RuntimeErrorThangix(str(error)) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have methods")
             method = instance.struct_type.methods.get(node.name)
             if method is None:
                 raise RuntimeErrorThangix(f"Undefined method '{node.name}'")
-            arguments = [self.evaluate(arg) for arg in node.arguments]
             return BoundMethod(method, instance.struct_type.closure, instance).call(self, arguments)
         if isinstance(node, ast.Unary):
             value = self.evaluate(node.right)
