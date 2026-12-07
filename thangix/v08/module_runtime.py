@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from . import ast
+from .numeric import NumericError, NumericValue, make_numeric, numeric_binary, unwrap
 
 
 class ModuleRuntimeError(Exception):
@@ -225,7 +226,12 @@ class ModuleRuntime:
     def _evaluate(self, expression, environment):
         self._tick()
         if isinstance(expression, ast.Literal):
-            return expression.value
+            value = expression.value
+            if type(value) is int:
+                return make_numeric("i32", value)
+            if type(value) is float:
+                return make_numeric("f64", value)
+            return value
         if isinstance(expression, ast.Name):
             return environment.get(expression.value)
         if isinstance(expression, ast.ArrayLiteral):
@@ -233,7 +239,9 @@ class ModuleRuntime:
         if isinstance(expression, ast.Unary):
             value = self._evaluate(expression.operand, environment)
             if expression.operator == "-":
-                return -value
+                if isinstance(value, NumericValue):
+                    return make_numeric(value.kind, -value.value)
+                raise ModuleRuntimeError("Unary '-' requires a numeric value")
             if expression.operator in ("!", "not"):
                 return not value
         if isinstance(expression, ast.Binary):
@@ -244,32 +252,25 @@ class ModuleRuntime:
             if operator == "or":
                 return bool(left) or bool(self._evaluate(expression.right, environment))
             right = self._evaluate(expression.right, environment)
-            if operator == "+":
-                return left + right
-            if operator == "-":
-                return left - right
-            if operator == "*":
-                return left * right
-            if operator == "/":
-                if right == 0:
-                    raise ModuleRuntimeError("Division by zero")
-                return left / right
-            if operator == "%":
-                if right == 0:
-                    raise ModuleRuntimeError("Modulo by zero")
-                return left % right
+            if operator in {"+", "-", "*", "/", "%"}:
+                if isinstance(left, NumericValue) and isinstance(right, NumericValue):
+                    return numeric_binary(operator, left, right)
+                if operator == "+" and isinstance(left, str) and isinstance(right, str):
+                    return left + right
+                raise ModuleRuntimeError("Arithmetic operands must have matching numeric types")
+            left_value, right_value = unwrap(left), unwrap(right)
             if operator == "==":
-                return type(left) is type(right) and left == right
+                return type(left) is type(right) and left_value == right_value
             if operator == "!=":
-                return type(left) is not type(right) or left != right
+                return type(left) is not type(right) or left_value != right_value
             if operator == "<":
-                return left < right
+                return left_value < right_value
             if operator == "<=":
-                return left <= right
+                return left_value <= right_value
             if operator == ">":
-                return left > right
+                return left_value > right_value
             if operator == ">=":
-                return left >= right
+                return left_value >= right_value
         if isinstance(expression, ast.Member):
             instance = self._evaluate(expression.object, environment)
             if not isinstance(instance, RecordValue) or expression.name not in instance.fields:
@@ -278,6 +279,7 @@ class ModuleRuntime:
         if isinstance(expression, ast.Index):
             collection = self._evaluate(expression.object, environment)
             index = self._evaluate(expression.index, environment)
+            index = unwrap(index)
             if not isinstance(collection, (list, str)) or type(index) is not int:
                 raise ModuleRuntimeError("Indexing requires an array or text and an integer index")
             try:
@@ -289,10 +291,18 @@ class ModuleRuntime:
                 raise ModuleRuntimeError("Only named calls are supported")
             name = expression.callee.value
             arguments = [self._evaluate(item, environment) for item in expression.arguments]
+            if name in {"i32", "i64", "f32", "f64"}:
+                if len(arguments) != 1:
+                    raise ModuleRuntimeError(f"{name}() expects exactly one argument")
+                try:
+                    return make_numeric(name, arguments[0])
+                except NumericError as exc:
+                    raise ModuleRuntimeError(str(exc)) from exc
             if name == "output":
                 self.output(" ".join(self._stringify(value) for value in arguments))
                 return None
             if name == "range":
+                arguments = [unwrap(value) for value in arguments]
                 if not 1 <= len(arguments) <= 3 or any(type(value) is not int for value in arguments):
                     raise ModuleRuntimeError("range() expects 1 to 3 integer arguments")
                 if len(arguments) == 1:
@@ -317,6 +327,8 @@ class ModuleRuntime:
 
     @staticmethod
     def _stringify(value):
+        if isinstance(value, NumericValue):
+            return str(value.value)
         if value is True:
             return "true"
         if value is False:
