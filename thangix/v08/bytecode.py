@@ -253,6 +253,18 @@ def verify_function(function):
     return function
 
 
+def compile_project(graph):
+    """Compile a checked module graph into verified register bytecode."""
+    from .cfg import lower_project as lower_cfg_project
+    from .ir import lower_module_graph
+    from .tac import lower_cfg_project as lower_cfg_project_tac
+
+    typed_ir = lower_module_graph(graph)
+    cfg = lower_cfg_project(typed_ir)
+    tac = lower_cfg_project_tac(cfg)
+    return lower_project(tac)
+
+
 def verify_program(program):
     """Verify every function and ensure one valid entry point exists."""
     entries = []
