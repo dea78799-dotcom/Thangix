@@ -3,7 +3,6 @@ import json
 import math
 import platform
 import random
-import sys
 import time
 
 
