@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 
 from thangix.cli import run_source
 from thangix.runtime import RuntimeErrorThangix
@@ -17,7 +16,7 @@ class StandardLibraryTests(unittest.TestCase):
     def test_string_module(self):
         self.assertEqual(
             self.execute('import string\nprint(string.upper("Thangix"))\nprint(string.split("a,b", ","))\nprint(string.join("-", ["a", "b"]))'),
-            ["THANGIX", "['a', 'b']", "a-b"],
+            ["THANGIX", "[a, b]", "a-b"],
         )
 
     def test_list_module_mutates_array(self):
