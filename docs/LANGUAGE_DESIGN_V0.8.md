@@ -123,7 +123,9 @@ Records have statically checked fields. Runtime construction currently uses a ze
 4. Cross-module static type checking.
 5. Initial tree-walk interpreter with isolated module environments and dependency-order initialization.
 6. Typed IR v0.1: immutable, typed IR nodes for expressions, statements, functions, records, imports, and complete module projects.
-7. Opt-in CLI: `python -m thangix --v08 path/to/main.thx`.
+7. CFG v0.1: typed functions lowered into validated basic blocks with explicit branch, loop, jump, return, and unreachable terminators.
+8. TAC v0.1: CFG expressions lowered into typed temporary values and three-address operations, including arithmetic, calls, casts, record fields, indexing, stores, and iterator control.
+9. Opt-in CLI: `python -m thangix --v08 path/to/main.thx`.
 
 The legacy command without `--v08` continues to use v0.7.
 
