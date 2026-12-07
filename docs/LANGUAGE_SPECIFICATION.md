@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.7.0
+# Thangix Language Specification — v0.8.0
 
-This document describes the implemented language surface in Thangix v0.7.0.
+This document describes the implemented language surface in Thangix v0.8.0.
 
 ## Source format
 
@@ -16,7 +16,7 @@ This document describes the implemented language surface in Thangix v0.7.0.
 - String: `"hello"`
 - Boolean: `true`, `false`
 - Null: `null`
-- Array: `[1, 2, 3]` (arrays can contain values of different types)
+- Array: `[1, 2, 3]` (arrays can contain values of different types)\n- Dictionary: `{"name": "Ada", "age": 12}` (string keys and values of any supported type)
 
 String escapes supported: `\n`, `\t`, `\"`, and `\\`.
 
@@ -70,6 +70,29 @@ print(matrix[1][0])
 - Indexes must be integers; negative indexes are not supported.
 - Access outside the array bounds raises a runtime error.
 - Indexing a non-array raises a runtime error.
+
+## Dictionaries
+
+Dictionaries store values under string keys. Keys must be string literals when creating
+a dictionary; an existing dictionary can be read or updated with a string expression
+inside square brackets.
+
+```thangix
+let user = {"name": "Ada", "scores": [10, 9]}
+print(user["name"])
+user["active"] = true
+print(user["active"])
+print(len(user))
+```
+
+- Empty dictionaries use `{}`; trailing commas are accepted.
+- Values can include arrays, dictionaries, and other supported values.
+- Dictionary keys must be strings; numeric and other key types raise runtime errors.
+- Reading a missing key raises a runtime error.
+- Assigning a missing key creates it; assigning an existing key replaces its value.
+- `for key in dictionary` iterates over keys in insertion order.
+- `len(dictionary)` returns the number of key-value pairs.
+- Dictionary values are mutable; dictionaries returned by `json.parse()` support the same indexing.
 
 ## Conditions and loops
 
@@ -201,7 +224,7 @@ user-defined modules, and package installation are not supported.
 ## Built-in function
 
 - `print(value, ...)`: writes values separated by spaces.
-- `len(value)`: returns the number of elements in an array or characters in a string.
+- `len(value)`: returns the number of elements in an array, characters in a string, or key-value pairs in a dictionary.
 - `push(array, value)`: appends a value and returns the new array length.
 - `pop(array)`: removes and returns the last element; empty arrays raise a runtime error.
 - `range(stop)`, `range(start, stop)`, or `range(start, stop, step)`: creates an integer array. Step cannot be zero.\n- String helpers: `upper`, `lower`, `trim`, `contains`, `starts_with`, `ends_with`, `replace`, `to_string`, and `to_number`.
@@ -214,4 +237,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-Dictionary literals and indexing, user-defined modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.7.0. Built-in standard-module imports are supported.
+User-defined modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.8.0. Built-in standard-module imports are supported.
