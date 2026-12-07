@@ -93,6 +93,20 @@ class _Lowerer:
     def __init__(self, expression_types, record_names=()):
         self.expression_types = expression_types
         self.record_names = set(record_names)
+        self.scopes = []
+        self.next_binding = 0
+
+    def bind(self, name):
+        binding = f"$local{self.next_binding}:{name}"
+        self.next_binding += 1
+        self.scopes[-1][name] = binding
+        return binding
+
+    def resolve(self, name):
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        return name
 
     def expression(self, node):
         type_name = self.expression_types.get(id(node))
@@ -112,7 +126,7 @@ class _Lowerer:
         if isinstance(node, ast.Literal):
             return IRExpression("constant", type_name, value=node.value)
         if isinstance(node, ast.Name):
-            return IRExpression("name", type_name, name=node.value)
+            return IRExpression("name", type_name, name=self.resolve(node.value))
         if isinstance(node, ast.Unary):
             return IRExpression(
                 "unary", type_name, (self.expression(node.operand),),
@@ -150,14 +164,21 @@ class _Lowerer:
             )
         raise IRLoweringError(f"Unsupported expression '{type(node).__name__}'")
 
-    def block(self, node):
-        return IRBlock(tuple(self.statement(item) for item in node.statements))
+    def block(self, node, create_scope=True):
+        if create_scope:
+            self.scopes.append({})
+        statements = tuple(self.statement(item) for item in node.statements)
+        if create_scope:
+            self.scopes.pop()
+        return IRBlock(statements)
 
     def statement(self, node):
         if isinstance(node, ast.VarDecl):
+            initializer = self.expression(node.initializer)
+            binding = self.bind(node.name)
             return IRStatement(
-                "declare", (self.expression(node.initializer),),
-                name=node.name, type_name=node.type_ref.name,
+                "declare", (initializer,),
+                name=binding, type_name=node.type_ref.name,
                 constant=node.constant,
             )
         if isinstance(node, ast.Assign):
@@ -175,10 +196,14 @@ class _Lowerer:
                 "while", (self.expression(node.condition), self.block(node.body))
             )
         if isinstance(node, ast.ForStmt):
+            iterable = self.expression(node.iterable)
+            self.scopes.append({})
+            binding = self.bind(node.name)
+            body = self.block(node.body, create_scope=False)
+            self.scopes.pop()
             return IRStatement(
-                "for",
-                (self.expression(node.iterable), self.block(node.body)),
-                name=node.name, type_name=node.type_ref.name, constant=True,
+                "for", (iterable, body),
+                name=binding, type_name=node.type_ref.name, constant=True,
             )
         if isinstance(node, ast.ReturnStmt):
             operands = () if node.value is None else (self.expression(node.value),)
@@ -205,13 +230,16 @@ def lower_program(program, expression_types, record_names=(), import_modules=Non
                 declaration.exported,
             ))
         elif isinstance(declaration, ast.FunctionDecl):
+            lowerer.scopes = [{}]
+            parameters = tuple(
+                IRParameter(lowerer.bind(item.name), item.type_ref.name)
+                for item in declaration.parameters
+            )
+            body = lowerer.block(declaration.body, create_scope=False)
+            lowerer.scopes = []
             declarations.append(IRFunction(
-                declaration.name,
-                tuple(IRParameter(item.name, item.type_ref.name) for item in declaration.parameters),
-                declaration.return_type.name,
-                lowerer.block(declaration.body),
-                declaration.exported,
-                declaration.entry,
+                declaration.name, parameters, declaration.return_type.name,
+                body, declaration.exported, declaration.entry,
             ))
         else:
             raise IRLoweringError(
