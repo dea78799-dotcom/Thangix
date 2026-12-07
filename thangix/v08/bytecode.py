@@ -108,8 +108,8 @@ def lower_function(function):
     for block in function.blocks:
         for instruction in block.instructions:
             add(instruction.destination)
-            for operand in instruction.operands:
-                if isinstance(operand, str):
+            if instruction.opcode != "constant":
+                for operand in instruction.operands:
                     add(operand)
         for operand in block.terminator.operands:
             add(operand)
