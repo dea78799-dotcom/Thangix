@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v0.8.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v0.9.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -39,6 +39,7 @@ Thangix source files use the `.thx` extension.
 - User-defined functions: `fn`
 - Parameters and function calls
 - Return values: `return`
+- Exception handling: `try`, `catch`, and `throw`
 - Recursion
 - Lexical block scopes and closures
 - Line comments: `//`
