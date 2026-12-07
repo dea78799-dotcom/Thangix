@@ -1,0 +1,19 @@
+import json
+
+let user = {
+    "name": "Ada",
+    "scores": [10, 9, 8],
+    "active": true,
+}
+
+print(user["name"])
+print(user["scores"][1])
+user["level"] = 3
+print(user["level"])
+
+let decoded = json.parse("{\\"language\\":\\"Thangix\\",\\"version\\":8}")
+print(decoded["language"], decoded["version"])
+
+for key in user {
+    print(key)
+}
