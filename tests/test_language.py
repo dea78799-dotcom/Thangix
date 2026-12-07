@@ -317,7 +317,7 @@ class ThangixTests(unittest.TestCase):
             self.execute("struct Calc { fn add(a, b) { return a + b } }\nlet c = Calc()\nc.add(1)")
 
     def test_for_loop_rejects_non_iterable(self):
-        with self.assertRaisesRegex(RuntimeErrorThangix, "array or string"):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "array, string, or dictionary"):
             self.execute('for x in 5 { print(x) }')
 
 if __name__ == "__main__":
