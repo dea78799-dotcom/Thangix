@@ -2,11 +2,15 @@
 
 ## Status
 
-Approved module design aligned with the original, statically typed Thangix v0.8 core.
+The v0.8 local module loader, export validation, circular-import detection, cross-module static type checking, initial interpreter, isolated module environments, and opt-in CLI are implemented on the feature branch.
 
-**Implementation status:** local module graph loading, export validation, circular-import detection, and cross-module static symbol/type checking are implemented in `thangix/v08/module_loader.py`. The initial interpreter and isolated module environments are implemented in `thangix/v08/module_runtime.py`. The runtime initializes the dependency graph in dependency order, binds explicit imports, and creates each module environment once per run. CLI integration and bytecode/native execution are not implemented yet.
+The CLI is available with:
 
-The language-wide syntax and type-system decisions are recorded in `docs/LANGUAGE_DESIGN_V0.8.md`.
+```bash
+python -m thangix --v08 examples/v08/main.thx
+```
+
+Without `--v08`, the existing v0.7 interpreter remains the default. The PR is still a draft and has not been merged into `main`.
 
 ## Goals
 
@@ -14,11 +18,11 @@ The language-wide syntax and type-system decisions are recorded in `docs/LANGUAG
 - Import only explicitly exported declarations.
 - Resolve imported declarations and their types before execution.
 - Execute each resolved module once per top-level program run.
-- Keep module-level variables isolated from the importing module.
+- Keep module-level runtime environments isolated.
 - Detect circular imports and report the import chain.
 - Keep local module loading deterministic and dependency-free.
 
-## Proposed syntax
+## Syntax
 
 `math.thx`:
 
@@ -44,67 +48,77 @@ entry fn main() -> void {
 }
 ```
 
-The initial implementation supports named local imports only. Wildcard imports, aliases, package registries, and remote/network imports are out of scope.
+Named local imports are supported. Wildcard imports, aliases, package registries, and remote/network imports are out of scope.
 
 ## Language rules
 
-1. Each source unit declares its module identity with `module`.
-2. `use` and `export` are top-level declarations only.
-3. Imports use a quoted relative path and an explicit name list: `use "path.thx"::{ name };`.
-4. Imported names must be unique within one import declaration.
-5. Exported names must be declared at module scope and must be unique.
-6. Importing a name that is not exported is a compile-time error.
-7. A module's private declarations are not visible to its importer.
-8. Imports are resolved relative to the importing file, not the process working directory.
-9. The `.thx` extension is required in the initial syntax.
-10. Absolute paths, URL schemes, and paths that escape the entry project directory are rejected.
-11. A module is cached by its canonical resolved path and initialized once per program run.
-12. A module encountered while already initializing is a circular import; the compiler reports the dependency chain and does not expose partially initialized values.
-13. Imported declarations retain their declared static types. Importing does not erase or dynamically convert types.
+1. Each source unit begins with a module identity.
+2. `use` and `export` are top-level declarations.
+3. Imports use a quoted relative path and an explicit name list.
+4. Imported names must be unique.
+5. Exported declarations must be module-level functions or records.
+6. Importing a name that is not exported is a static error.
+7. Private declarations are not visible to importers.
+8. Imports resolve relative to the importing file, not the process working directory.
+9. The `.thx` extension is required.
+10. Absolute paths, URL schemes, and paths escaping the entry project root are rejected.
+11. A module is cached by canonical resolved path and initialized once per run.
+12. Circular imports are rejected; partially initialized module values are not exposed.
+13. Imported declarations retain their static types.
 
-## Resolution and type-checking phases
+## Resolution and execution
 
-1. Parse the entry source and discover its imports.
-2. Resolve each import to a canonical local source path under the entry project directory.
-3. Parse imported modules and construct the dependency graph.
-4. Detect duplicate module identities, duplicate imports/exports, missing files, and cycles.
-5. Build module symbol tables and make only exported symbols visible to importers.
-6. Type-check declarations and cross-module function calls before executing the entry point.
-7. Execute modules in dependency order, once each, using isolated module environments.
+1. Parse the entry source and discover imports.
+2. Resolve imports to canonical local paths under the entry project root.
+3. Parse dependencies and construct the module graph.
+4. Detect duplicate identities, duplicate imports/exports, missing files, and cycles.
+5. Build symbol environments exposing only exported declarations.
+6. Type-check the complete graph before executing the entry point.
+7. Initialize dependencies before importers, once each.
+8. Execute the entry function using a shared execution-step budget and output callback.
 
 ## Runtime architecture
 
-- The CLI supplies the entry file's resolved path to the compiler pipeline.
-- A module loader owns the entry directory, dependency graph, module cache, and active import stack.
-- Each module has its own symbol/type environment and runtime environment.
-- Imported functions execute in the environment where they were declared, not the importer's environment.
-- The output callback and execution budget are shared by the complete program run.
-- The module cache is scoped to one invocation; separate runs start with a clean cache.
+- Each source module receives its own runtime environment.
+- Imported functions execute in the environment where they were declared.
+- Importing binds only the explicitly selected exported names.
+- The runtime cache and environments belong to one program invocation; a new invocation starts clean.
+- Module initialization currently installs function and record declarations. Top-level executable variable initializers are not supported by the grammar.
+- The implementation is an initial tree-walk interpreter, not a bytecode VM or native compiler.
 
-## Error behavior
+## Current limitations
 
-Diagnostics should identify the source file and line/column where possible. Expected failures include missing files, invalid extensions, path traversal, duplicate module identities, parse errors in imported files, missing exports, duplicate imports/exports, incompatible imported types, and circular imports.
+- No wildcard imports, aliases, remote imports, package manager, or module-level variable declarations.
+- AST nodes do not yet retain complete source spans, so diagnostics do not consistently include line and column.
+- The v0.8 CLI is opt-in; v0.7 remains the default.
+- Bytecode execution and native compilation are not implemented.
+- Android packaging and runtime validation remain future work.
 
-## Acceptance tests
+## Acceptance and test coverage
 
-- All legacy v0.7.0 regression tests remain green in the compatibility path.
-- Import a typed function from a sibling module.
-- Import from a nested relative directory.
-- Confirm unexported declarations cannot be imported.
-- Confirm missing module and missing export errors.
-- Confirm cross-module argument and return types are checked before execution.
-- Confirm a module's side effects occur once when it is referenced more than once.
-- Confirm module-local variables do not leak into the importer.
-- Confirm circular imports are rejected with a useful dependency chain.
-- Confirm absolute paths, URL-like paths, and directory traversal are rejected.
-- Confirm the CLI can run an entry file that imports sibling modules.
+The automated suite covers:
+- Sibling and nested relative imports.
+- Cross-module function calls and static argument checking.
+- Export visibility and private symbol isolation.
+- Record imports and field access.
+- Missing modules and exports.
+- Circular imports and duplicate module identities.
+- Duplicate imported names and collisions with local declarations.
+- Project-root path containment and rejection of absolute/URL imports.
+- Shared dependency caching in a diamond graph.
+- Dependency initialization and runtime error context.
+- v0.8 CLI execution and v0.7 default compatibility.
 
-## Implementation order
+## Implementation checklist
 
-- [x] Implement the v0.8 lexer and parser syntax for module declarations, typed declarations, functions, imports, and exports.
+- [x] Implement v0.8 lexer and parser syntax for modules, typed declarations, functions, imports, and exports.
 - [x] Implement local module graph resolution, canonical-path caching, and cycle detection.
 - [x] Implement export visibility and static type checking across module boundaries.
 - [x] Implement isolated module environments, runtime exports, per-run initialization cache, and dependency-order execution.
-- [ ] Integrate an opt-in v0.8 CLI command without changing the v0.7 default.
+- [x] Integrate an opt-in v0.8 CLI command without changing the v0.7 default.
 - [x] Add multi-module runtime tests for imports, records, control flow, shared dependencies, and runtime diagnostics.
-- [ ] Update the public language specification and README after runtime integration and CI validation.
+- [x] Update the README and v0.8 design documents to match the implemented status and limitations.
+
+## Release policy
+
+A successful CI run demonstrates that the checked-in tests pass on the configured Python environments. It does not establish native platform support, production readiness, or performance superiority. Keep this PR in draft until the remaining language semantics and platform validation are reviewed.
