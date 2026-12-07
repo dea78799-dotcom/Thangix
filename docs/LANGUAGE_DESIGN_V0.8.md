@@ -3,69 +3,68 @@
 ## Decision record
 
 - Language identity: **Thangix**, an original general-purpose language.
-- Syntax direction: **distinctive and independently designed**. It may use familiar programming concepts, but it must not imitate C or C++ grammar wholesale.
-- Type system: **static typing**.
-- Platforms: Windows and Android, with a portable interpreter as the first execution target.
-- Compatibility: v0.7.0 remains the documented legacy syntax during the transition. The new core is introduced as a versioned language design, not silently substituted into the old interpreter.
-- Status: approved design direction; not yet implemented.
+- Syntax direction: distinctive and independently designed, using familiar programming concepts without copying another language's grammar wholesale.
+- Type system: static typing checked before execution.
+- Platforms: Windows and Android are targets; the current implementation is a Python-hosted interpreter and has not yet been packaged or validated as a native Windows/Android runtime.
+- Compatibility: v0.7.0 remains the legacy default. v0.8 is selected explicitly with `--v08`.
+- Status: the v0.8 lexer, parser, typed AST, static checker, local module loader, initial interpreter, and opt-in CLI are implemented on the feature branch. This is an initial implementation, not a stable language release.
 
 ## Design principles
 
-1. Explicit structure without copying another language's surface syntax.
-2. Types are checked before program execution.
-3. Declarations, functions, modules, and data structures have clear boundaries.
-4. Readability and predictable semantics take priority over minimizing character count.
-5. The language should scale from small scripts to multi-file applications.
-6. The first implementation remains dependency-free and portable.
+1. Explicit structure and predictable semantics.
+2. Static type checking before execution.
+3. Clear boundaries between declarations, functions, modules, and records.
+4. Readability over minimizing character count.
+5. A module system suitable for multi-file programs.
+6. A dependency-free reference implementation.
 
-## Core syntax proposal
+## Core syntax
 
-The following examples define the intended v0.8 syntax. They are design examples until the parser, type checker, and runtime implement them.
+The following examples are supported by the current v0.8 parser/runtime unless a limitation is stated below.
 
 ### Program and module
 
 ```thangix
 module app.main;
 
-use "math.thx"::{ add, clamp };
+use "math.thx"::{ add };
 
 entry fn main() -> void {
     var first: i32 := 12;
     var second: i32 := 8;
     var result: i32 := add(first, second);
-
     output(result);
 }
 ```
 
-- Every source unit declares its module identity.
-- `use "path"::{ name }` imports selected public declarations.
-- `entry` marks the program entry function.
-- Statements end with semicolons; blocks use braces.
-- Imports are resolved relative to the importing source file.
+- Every source unit begins with a module identity.
+- `use "path.thx"::{ name }` imports explicitly selected declarations.
+- `entry` marks the executable entry function.
+- Simple statements end with semicolons; blocks use braces.
+- Imports resolve relative to the importing file and are restricted to the entry project's local directory tree.
 
-### Typed declarations
+### Types and declarations
+
+Supported type names in the checker are `i32`, `i64`, `f32`, `f64`, `bool`, `text`, and `void`.
+
+Current inference rules:
+- Integer literals infer as `i32` and must fit the signed 32-bit range.
+- Floating-point literals infer as `f64`.
+- Boolean literals infer as `bool`.
+- String literals infer as `text`.
+- There are no cast or numeric-conversion expressions yet. Consequently, `i64` and `f32` declarations cannot currently be initialized directly from ordinary numeric literals; treat these type names as reserved/incomplete until conversion semantics are designed.
+- Variables and constants are currently declared inside function blocks. Top-level variable declarations are not part of the implemented grammar.
+
+Example:
 
 ```thangix
-var score: i32 := 100;
-const title: text := "Thangix";
-var ratio: f64 := 3.5;
-var active: bool := true;
+entry fn main() -> void {
+    var score: i32 := 100;
+    const title: text := "Thangix";
+    var ratio: f64 := 3.5;
+    var active: bool := true;
+}
 ```
-
-Initial primitive types:
-
-| Type | Meaning |
-|---|---|
-| `i32` | Signed 32-bit integer |
-| `i64` | Signed 64-bit integer |
-| `f32` | 32-bit floating-point number |
-| `f64` | 64-bit floating-point number |
-| `bool` | Boolean |
-| `text` | UTF-8 text value |
-| `void` | No return value |
-
-The initial type system is explicit: each variable and function parameter must declare a type. Type inference is deferred until a later design review. Implicit narrowing and implicit conversion between unrelated types are forbidden.
 
 ### Functions
 
@@ -76,11 +75,10 @@ export fn add(left: i32, right: i32) -> i32 {
 }
 ```
 
-- Function parameters always declare types.
-- Every function declares a return type.
-- A `void` function cannot return a value.
-- A non-`void` function must return a value on every valid control-flow path.
-- Recursion is supported after static name and type resolution.
+- Parameters and return types are explicit.
+- `void` functions cannot return a value.
+- Non-`void` functions must return a compatible value on every path according to the current conservative checker.
+- Recursion is supported by name resolution and runtime function calls.
 
 ### Conditions and iteration
 
@@ -100,96 +98,53 @@ while active {
 }
 ```
 
-Conditions must have type `bool`. Loop variables have an explicit type. The assignment operator is `:=`; declaration initialization uses the same operator after the declared type.
+Conditions must be `bool`. Loop variables declare their type. `break` and `continue` are valid only inside loops.
 
 ### Records
 
 ```thangix
-record Person {
+export record Person {
     name: text;
     age: i32;
 }
 
-fn describe(person: Person) -> text {
-    return person.name;
+fn read_age(person: Person) -> i32 {
+    return person.age;
 }
 ```
 
-Records define statically known fields. Field access is checked before execution. Methods, constructors, interfaces, inheritance, and generics require separate design decisions and are not implicitly promised by this proposal.
+Records have statically checked fields. Runtime construction currently uses a zero-argument constructor and initializes fields to `none`/null-like values. Field assignment and reading are supported. Methods, constructors with parameters, interfaces, inheritance, and generics are not implemented.
 
-## Grammar conventions
+## Implemented language pipeline
 
-The grammar will be specified formally in a later implementation milestone. The following conventions are fixed for the first core:
+1. Lexer with source line/column tokens and string escapes.
+2. Parser producing a typed AST.
+3. Local module graph resolution, export checks, canonical-path caching, and cycle detection.
+4. Cross-module static type checking.
+5. Initial tree-walk interpreter with isolated module environments and dependency-order initialization.
+6. Opt-in CLI: `python -m thangix --v08 path/to/main.thx`.
 
-- Identifiers are case-sensitive.
-- Keywords are reserved.
-- A semicolon terminates a simple statement.
-- Braces delimit blocks and record bodies.
-- `:` introduces a declared type.
-- `:=` initializes or assigns a variable.
-- `->` introduces a function return type.
-- `::{...}` selects imported names.
-- `export` makes a top-level declaration available to other modules.
-- `entry` identifies the executable entry function.
+The legacy command without `--v08` continues to use v0.7.
 
-## Static type checking
+## Current limitations
 
-The implementation must introduce a type-checking phase between parsing and execution:
+- No bytecode VM, native compiler, package manager, debugger, or language-level exception system.
+- No top-level variable declarations.
+- No numeric casts or conversion functions in v0.8.
+- No function values, lambdas, method syntax, generic types, or user-defined operator overloads.
+- Arrays require at least one element in a literal because explicit empty-array type syntax is not implemented.
+- Type diagnostics do not yet consistently attach source spans from AST nodes.
+- The interpreter is Python-hosted; Windows CI passing does not mean a standalone native Windows binary exists. Android packaging/runtime validation remains outstanding.
+- Runtime integer arithmetic currently follows Python integer behavior; fixed-width overflow semantics are not yet specified or enforced.
 
-1. Lex source text into tokens.
-2. Parse tokens into an abstract syntax tree.
-3. Resolve module names and declarations.
-4. Build symbol/type environments.
-5. Validate expressions, assignments, calls, returns, conditions, and record fields.
-6. Execute only when all compile-time checks succeed.
+## Module system
 
-The initial checker must reject at least:
+Only relative local `.thx` imports are supported. Absolute paths, URL-like paths, invalid extensions, paths escaping the entry root, missing exports, duplicate identities, and circular imports are rejected. Each module has its own runtime environment; only explicitly imported exports are bound into the importer. A module graph is initialized once per interpreter run in dependency order.
 
-- Assigning a value of an incompatible type.
-- Passing an argument with the wrong type.
-- Calling an unknown function or using an unknown name.
-- Returning a value inconsistent with the declared return type.
-- Returning no value from a non-`void` function on a reachable path.
-- Using a non-`bool` condition.
-- Reading or writing an unknown record field.
-- Importing a private or nonexistent declaration.
+## Validation and release policy
 
-Runtime checks remain necessary for bounds, division by zero, resource limits, and other dynamic failures.
-
-## Module system alignment
-
-The module system must use the v0.8 syntax:
-
-`use "math.thx"::{ add, clamp };`
-
-Exported declarations use `export`. Module-local declarations remain private. Modules execute once per program run and are cached by canonical resolved path. Circular imports are rejected with an informative dependency chain.
-
-Only relative local `.thx` paths are supported initially. Absolute paths, URL schemes, and paths escaping the entry project root are rejected. Remote imports and package registries are out of scope.
-
-## Implementation roadmap
-
-1. **Language foundation:** token and grammar redesign, typed AST, semicolon handling, module declaration.
-2. **Static semantics:** symbol table, type representation, name resolution, type checker, useful diagnostics.
-3. **Execution:** typed runtime integration while preserving the v0.7 interpreter as a compatibility path during migration.
-4. **Modules:** `use`, `export`, module loader, isolated module scopes, cache, cycle detection.
-5. **Data model:** records and statically checked field access.
-6. **Validation:** tests for positive and negative typing cases, regression tests, Windows/Linux CI, and Android execution checks.
-
-## Non-goals for the first v0.8 core
-
-- Copying C/C++ syntax or memory model.
-- Raw pointers and manual memory management.
-- Native machine-code compilation.
-- Operator overloading.
-- Generics and inheritance.
-- Remote code imports.
-- Unchecked implicit type conversions.
-
-These features may be evaluated later, independently, with explicit safety and compatibility requirements.
-
-## Compatibility and release policy
-
-- Do not rewrite or break v0.7.0 examples as part of a documentation-only design change.
-- Do not label the new syntax as implemented until lexer, parser, type checker, runtime, and tests support it.
-- Prefer a staged migration or a clearly versioned compiler mode over silently changing the meaning of existing programs.
-- Update the public language specification only when implementation behavior is verified by tests.
+- Keep v0.7 behavior as the default compatibility path.
+- Do not claim native compilation or platform-native runtime support until implemented and tested.
+- Keep implementation status and limitations synchronized across README and design documents.
+- A green CI run validates the tested Python environments and test suite; it does not establish production readiness or performance superiority.
+- Treat v0.8 as experimental until semantics, diagnostics, platform packaging, and a broader conformance suite are complete.
