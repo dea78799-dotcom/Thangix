@@ -75,7 +75,7 @@ class ThangixTests(unittest.TestCase):
         self.assertEqual(self.execute(source), ["true"])
 
     def test_multiline_dictionary_without_trailing_comma(self):
-        source = 'let data = {\n"name": "Ada"\n"score": 10\n}\nprint(data["score"])'
+        source = 'let data = {\n"name": "Ada",\n"score": 10\n}\nprint(data["score"])'
         self.assertEqual(self.execute(source), ["10"])
 
     def test_dictionary_assignment_and_update(self):
