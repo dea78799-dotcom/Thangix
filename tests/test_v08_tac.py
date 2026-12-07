@@ -7,7 +7,7 @@ from thangix.v08.ir import lower_module_graph
 from thangix.v08.module_loader import ModuleLoader
 from thangix.v08.tac import (
     TACBlock,
-    TACFunction,
+    TACFunction,\n    TACInstruction,
     TACTerminator,
     TACValidationError,
     TAC_VERSION,
@@ -145,6 +145,19 @@ class ThangixV08TACTests(unittest.TestCase):
             ),
         )
         with self.assertRaisesRegex(TACValidationError, "requires one operand"):
+            validate_function(function)
+
+    def test_validator_rejects_non_boolean_branch_condition(self):
+        function = TACFunction(
+            "invalid", (), "void", 0,
+            (
+                TACBlock(0, (), TACTerminator(
+                    "branch", ("%0",), (1, 1), type_name="i32"
+                )),
+                TACBlock(1, (), TACTerminator("return")),
+            ),
+        )
+        with self.assertRaisesRegex(TACValidationError, "bool condition"):
             validate_function(function)
 
     def test_validator_rejects_missing_branch_target(self):
