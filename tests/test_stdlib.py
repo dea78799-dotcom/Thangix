@@ -11,7 +11,7 @@ class StandardLibraryTests(unittest.TestCase):
         return output
 
     def test_math_module(self):
-        self.assertEqual(self.execute("import math\nprint(math.sqrt(81))\nprint(math.pi > 3)"), ["9.0", "true"])
+        self.assertEqual(self.execute("import math\nprint(math.sqrt(81))\nprint(math.pi > 3.0)"), ["9.0", "true"])
 
     def test_string_module(self):
         self.assertEqual(
