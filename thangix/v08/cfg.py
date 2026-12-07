@@ -5,7 +5,7 @@ It is a structural IR only: it is not executable bytecode or SSA.
 """
 from dataclasses import dataclass
 
-from .ir import IRExpression, IRFunction, IRRecord, IRProject
+from .ir import IRFunction, IRRecord, IRProject
 
 
 class CFGLoweringError(Exception):
