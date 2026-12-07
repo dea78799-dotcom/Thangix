@@ -139,7 +139,7 @@ while count < 5 {
 }
 ```
 
-- `for name in iterable` iterates over arrays and strings.
+- `for name in iterable` iterates over arrays and strings; dictionary iteration yields keys.
 - `break` exits the nearest loop.
 - `continue` skips to the next iteration of the nearest loop.
 - Using `break` or `continue` outside a loop raises a runtime error.
