@@ -7,7 +7,7 @@
 - Type system: static typing checked before execution.
 - Platforms: Windows and Android are targets; the current implementation is a Python-hosted interpreter and has not yet been packaged or validated as a native Windows/Android runtime.
 - Compatibility: v0.7.0 remains the legacy default. v0.8 is selected explicitly with `--v08`.
-- Status: the v0.8 lexer, parser, typed AST, static checker, local module loader, initial interpreter, and opt-in CLI are implemented on the feature branch. This is an initial implementation, not a stable language release.
+- Status: the v0.8 lexer, parser, typed AST, static checker, local module loader, initial interpreter, opt-in CLI, and first immutable Typed IR tree are implemented on the feature branch. This is an initial implementation, not a stable language release.
 
 ## Design principles
 
@@ -122,15 +122,15 @@ Records have statically checked fields. Runtime construction currently uses a ze
 3. Local module graph resolution, export checks, canonical-path caching, and cycle detection.
 4. Cross-module static type checking.
 5. Initial tree-walk interpreter with isolated module environments and dependency-order initialization.
-6. Opt-in CLI: `python -m thangix --v08 path/to/main.thx`.
+6. Typed IR v0.1: immutable, typed IR nodes for expressions, statements, functions, records, imports, and complete module projects.
+7. Opt-in CLI: `python -m thangix --v08 path/to/main.thx`.
 
 The legacy command without `--v08` continues to use v0.7.
 
 ## Current limitations
 
-- No bytecode VM, native compiler, package manager, debugger, or language-level exception system.
+- Typed IR v0.1 is a typed tree representation, not yet a control-flow graph or SSA form. No bytecode VM, native compiler, package manager, debugger, or language-level exception system.
 - No top-level variable declarations.
-- No numeric casts or conversion functions in v0.8.
 - No function values, lambdas, method syntax, generic types, or user-defined operator overloads.
 - Arrays require at least one element in a literal because explicit empty-array type syntax is not implemented.
 - Type diagnostics do not yet consistently attach source spans from AST nodes.
