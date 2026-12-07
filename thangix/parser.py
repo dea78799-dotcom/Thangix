@@ -235,13 +235,17 @@ class Parser:
             expr = ArrayLiteral(elements)
         elif self.match("{"):
             entries = []
+            self.skip_newlines()
             if not self.check("}"):
                 while True:
                     key = self.consume("STRING", "Dictionary keys must be strings").value
+                    self.skip_newlines()
                     self.consume(":", "Expected ':' after dictionary key")
+                    self.skip_newlines()
                     entries.append((key, self.expression()))
                     if not self.match(","):
                         break
+                    self.skip_newlines()
                     if self.check("}"):
                         break
             self.consume("}", "Expected '}' after dictionary entries")
