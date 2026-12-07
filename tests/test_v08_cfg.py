@@ -7,6 +7,7 @@ from thangix.v08.cfg import (
     CFGFunction,
     ControlFlowGraph,
     CFGValidationError,
+    CFGTerminator,
     lower_project,
     validate_function,
 )
@@ -86,16 +87,27 @@ class ThangixV08CFGTests(unittest.TestCase):
         self.assertEqual(
             sum(block.terminator.opcode == "return" for block in function.cfg.blocks), 2
         )
+        self.assertEqual(
+            sum(block.terminator.opcode == "unreachable" for block in function.cfg.blocks), 1
+        )
         validate_function(function)
 
     def test_validator_rejects_unknown_branch_target(self):
         function = CFGFunction(
             "bad", (), "void",
             ControlFlowGraph(0, (
-                BasicBlock(0, (), None),
+                BasicBlock(0, (), CFGTerminator("jump", targets=(99,))),
             )),
         )
-        with self.assertRaises(CFGValidationError):
+        with self.assertRaisesRegex(CFGValidationError, "missing block"):
+            validate_function(function)
+
+    def test_validator_rejects_block_without_terminator(self):
+        function = CFGFunction(
+            "bad", (), "void",
+            ControlFlowGraph(0, (BasicBlock(0, (), None),)),
+        )
+        with self.assertRaisesRegex(CFGValidationError, "no terminator"):
             validate_function(function)
 
     def test_validator_rejects_return_type_mismatch(self):
