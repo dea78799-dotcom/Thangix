@@ -150,6 +150,10 @@ def _random(name, args):
     raise StandardLibraryError(f"Unknown random function '{name}'")
 
 
+def _reject_json_constant(value):
+    raise ValueError(value)
+
+
 def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
@@ -161,7 +165,7 @@ def _json(name, args):
         try:
             return json.loads(
                 args[0],
-                parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)),
+                parse_constant=_reject_json_constant,
             )
         except (json.JSONDecodeError, ValueError) as error:
             if isinstance(error, json.JSONDecodeError):
