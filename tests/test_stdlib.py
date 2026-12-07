@@ -61,6 +61,10 @@ class StandardLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(ParseError, "file paths and external modules are not allowed"):
             self.execute('import "/tmp/outside.thx"')
 
+    def test_import_rejects_url(self):
+        with self.assertRaisesRegex(ParseError, "file paths and external modules are not allowed"):
+            self.execute('import "https://example.com/module.thx"')
+
     def test_unknown_member(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "has no member"):
             self.execute("import math\nprint(math.not_real)")
