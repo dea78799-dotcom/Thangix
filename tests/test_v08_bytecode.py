@@ -4,12 +4,9 @@ from pathlib import Path
 
 from thangix.v08.bytecode import (
     BCBlock, BCFunction, BCInstruction, BCTerminator, BytecodeError,
-    BYTECODE_VERSION, lower_project, verify_function,
+    BYTECODE_VERSION, compile_project, verify_function,
 )
-from thangix.v08.cfg import lower_project as lower_cfg
-from thangix.v08.ir import lower_module_graph
 from thangix.v08.module_loader import ModuleLoader
-from thangix.v08.tac import lower_cfg_project
 from thangix.v08.vm import BytecodeRuntimeError, BytecodeVM
 
 
@@ -22,9 +19,7 @@ class ThangixV08BytecodeTests(unittest.TestCase):
                     (root / name).write_text(content, encoding="utf-8")
             (root / "main.thx").write_text(source, encoding="utf-8")
             graph = ModuleLoader(root).load("main.thx")
-            ir = lower_module_graph(graph)
-            cfg = lower_cfg(ir)
-            return lower_project(lower_cfg_project(cfg))
+            return compile_project(graph)
 
     def execute(self, source, extra=None):
         program = self.compile(source, extra)
@@ -86,6 +81,21 @@ class ThangixV08BytecodeTests(unittest.TestCase):
             {"math.thx": "module math; export fn twice(n: i32) -> i32 { return n * 2; }"},
         )
         self.assertEqual(output, ["16"])
+
+    def test_imported_symbols_resolve_to_their_exact_source_modules(self):
+        extra = {
+            "a.thx": "module a; export fn value() -> i32 { return 3; }",
+            "b.thx": "module b; export fn value() -> i32 { return 4; }",
+            "left.thx": 'module left; use "a.thx"::{ value }; export fn left_value() -> i32 { return value(); }',
+            "right.thx": 'module right; use "b.thx"::{ value }; export fn right_value() -> i32 { return value(); }',
+        }
+        output, _ = self.execute(
+            'module app; use "left.thx"::{ left_value }; '
+            'use "right.thx"::{ right_value }; '
+            'entry fn main() -> void { output(left_value() + right_value()); }',
+            extra,
+        )
+        self.assertEqual(output, ["7"])
 
     def test_validator_rejects_bad_register(self):
         function = BCFunction(
