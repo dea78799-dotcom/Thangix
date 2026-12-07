@@ -7,7 +7,7 @@
 - Type system: static typing checked before execution.
 - Platforms: Windows and Android are targets; the current implementation is a Python-hosted interpreter and has not yet been packaged or validated as a native Windows/Android runtime.
 - Compatibility: v0.7.0 remains the legacy default. v0.8 is selected explicitly with `--v08`.
-- Status: the v0.8 lexer, parser, typed AST, static checker, local module loader, initial interpreter, opt-in CLI, and first immutable Typed IR tree are implemented on the feature branch. This is an initial implementation, not a stable language release.
+- Status: the v0.8 lexer, parser, typed AST, static checker, local module loader, initial interpreter, opt-in CLI, and immutable Typed IR tree, CFG v0.1, and TAC v0.1 are implemented on the feature branch. This is an initial implementation, not a stable language release.
 
 ## Design principles
 
@@ -129,7 +129,7 @@ The legacy command without `--v08` continues to use v0.7.
 
 ## Current limitations
 
-- Typed IR v0.1 is a typed tree. CFG v0.1 provides basic blocks but is not SSA, executable bytecode, or a bytecode VM. No native compiler, package manager, debugger, or language-level exception system is implemented.
+- Typed IR v0.1 is a typed tree. CFG v0.1 is a basic-block graph, and TAC v0.1 materializes expressions into three-address operations. Neither is SSA or executable bytecode. No bytecode VM, native compiler, package manager, debugger, or language-level exception system is implemented.
 - No top-level variable declarations.
 - No function values, lambdas, method syntax, generic types, or user-defined operator overloads.
 - Arrays require at least one element in a literal because explicit empty-array type syntax is not implemented.
