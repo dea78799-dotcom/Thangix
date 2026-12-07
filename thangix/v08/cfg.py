@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from .ir import IRFunction, IRRecord, IRProject
 
 
+CFG_VERSION = "0.1.0"
+
+
 class CFGLoweringError(Exception):
     """Raised when typed IR cannot be lowered to a valid CFG."""
 
