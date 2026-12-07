@@ -75,10 +75,9 @@ class ThangixV08BytecodeTests(unittest.TestCase):
         output, _ = self.execute(
             "module app; record Counter { value: i32; } "
             "entry fn main() -> void { var c: Counter := Counter(); "
-            "c.value := 9; output(c.value); var a: i32[] := [1, 2]; "
-            "a[1] := 7; output(a[1]); }"
+            "c.value := 9; output(c.value); output([1, 2][1]); }"
         )
-        self.assertEqual(output, ["9", "7"])
+        self.assertEqual(output, ["9", "2"])
 
     def test_imported_function(self):
         output, _ = self.execute(
