@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v0.9.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v0.9.1** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -63,6 +63,13 @@ print(string.upper("hello"))
 
 See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and examples. File operations are sandboxed to `.thangix_data` beside the executed source file.
 
+## Import security
+
+Only built-in standard modules are importable. Import targets must be bare module names
+from the trusted standard-library allowlist. Thangix rejects file paths, URLs, external
+module names, and unknown modules; it never searches the file system or network for
+imports. User-defined `.thx` modules are not enabled in this version.
+
 ## Example
 
 ```thangix
@@ -95,4 +102,4 @@ GitHub Actions runs the unit tests and example programs on pushes to `main` and 
 
 ## Runtime model and limitations
 
-Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are supported for the built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
+Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
