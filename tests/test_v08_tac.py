@@ -136,6 +136,17 @@ class ThangixV08TACTests(unittest.TestCase):
         self.assertEqual(project.entry_module, "app")
         self.assertEqual([item.module_name for item in project.modules], ["math", "app"])
 
+    def test_validator_rejects_branch_without_condition(self):
+        function = TACFunction(
+            "invalid", (), "void", 0,
+            (
+                TACBlock(0, (), TACTerminator("branch", targets=(1, 1))),
+                TACBlock(1, (), TACTerminator("return")),
+            ),
+        )
+        with self.assertRaisesRegex(TACValidationError, "requires one operand"):
+            validate_function(function)
+
     def test_validator_rejects_missing_branch_target(self):
         function = TACFunction(
             "invalid", (), "void", 0,
