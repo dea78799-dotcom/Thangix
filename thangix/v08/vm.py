@@ -30,7 +30,7 @@ class BytecodeVM:
         self.module_imports = {}
         for module in program.modules:
             self.module_imports[module.module_name] = {
-                name for item in module.imports for name in item.names
+                name: item.module_name for item in module.imports for name in item.names
             }
             for declaration in module.declarations:
                 if isinstance(declaration, BCFunction):
@@ -56,16 +56,15 @@ class BytecodeVM:
         local = table.get((module_name, name))
         if local is not None:
             return local
-        if name not in self.module_imports.get(module_name, set()):
+        owner = self.module_imports.get(module_name, {}).get(name)
+        if owner is None:
             raise BytecodeRuntimeError(f"Name '{name}' is not visible in module '{module_name}'")
-        matches = [value for (owner, item_name), value in table.items()
-                   if item_name == name and owner != module_name
-                   and getattr(value, "exported", False)]
-        if len(matches) != 1:
+        target = table.get((owner, name))
+        if target is None or not getattr(target, "exported", False):
             raise BytecodeRuntimeError(
-                f"Imported name '{name}' is missing or ambiguous in bytecode module '{module_name}'"
+                f"Imported name '{name}' is missing or private in bytecode module '{module_name}'"
             )
-        return matches[0]
+        return target
 
     def _call(self, module_name, function, arguments, depth=0):
         if depth >= self.max_call_depth:
