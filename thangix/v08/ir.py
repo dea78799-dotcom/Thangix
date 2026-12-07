@@ -9,6 +9,9 @@ from . import ast
 from .typechecker import TypeChecker
 
 
+IR_VERSION = "0.1.0"
+
+
 class IRLoweringError(Exception):
     """Raised when a checked AST cannot be represented in the v0.8 IR."""
 
