@@ -6,7 +6,7 @@ from thangix.v08.cfg import CFGFunction, lower_project
 from thangix.v08.ir import lower_module_graph
 from thangix.v08.module_loader import ModuleLoader
 from thangix.v08.tac import (
-    TACFunction,
+    TACBlock,\n    TACFunction,\n    TACTerminator,
     TACProject,
     TACValidationError,
     TAC_VERSION,
@@ -122,7 +122,7 @@ class ThangixV08TACTests(unittest.TestCase):
     def test_validator_rejects_missing_branch_target(self):
         function = TACFunction(
             "invalid", (), "void", 0,
-            ( ),
+            (TACBlock(0, (), TACTerminator("jump", targets=(8,))),),
         )
         with self.assertRaises(TACValidationError):
             validate_function(function)
