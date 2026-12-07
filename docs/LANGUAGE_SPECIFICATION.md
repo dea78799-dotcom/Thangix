@@ -175,6 +175,29 @@ print(add(2, 3))
 - Recursive calls are supported.
 - Functions capture the lexical environment where they are declared.
 
+## Imports and standard modules
+
+A program can import a built-in standard module with a top-level or block-level
+`import module_name` statement. The module name is bound in the current lexical
+environment. Members are accessed with dot syntax and functions are called with
+parentheses.
+
+```thangix
+import math
+import string
+
+print(math.sqrt(144))
+print(string.upper("hello"))
+```
+
+The standard library modules currently available are `math`, `string`, `list`,
+`random`, `json`, `time`, `collections`, and `system`. Their complete APIs,
+argument requirements, and behavior are documented in
+[`STANDARD_LIBRARY.md`](STANDARD_LIBRARY.md).
+
+Unknown modules and unknown module members raise runtime errors. Import aliases,
+user-defined modules, and package installation are not supported.
+
 ## Built-in function
 
 - `print(value, ...)`: writes values separated by spaces.
@@ -191,4 +214,4 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-Dictionaries, imports/modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.7.0.
+Dictionary literals and indexing, user-defined modules, classes, static types, exceptions in the language, a debugger, and native compilation are not implemented in v0.7.0. Built-in standard-module imports are supported.
