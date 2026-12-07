@@ -53,6 +53,8 @@ jobs:
         run: python -m thangix examples/functions.thx
       - name: Run arrays example
         run: python -m thangix examples/arrays.thx
+      - name: Run dictionaries example
+        run: python -m thangix examples/dictionaries.thx
       - name: Run built-ins example
         run: python -m thangix examples/builtins.thx
       - name: Run loops example
