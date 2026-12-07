@@ -5,6 +5,7 @@ from pathlib import Path
 from thangix.v08.cfg import (
     BasicBlock,
     CFGFunction,
+    CFG_VERSION,
     ControlFlowGraph,
     CFGValidationError,
     CFGTerminator,
@@ -16,6 +17,9 @@ from thangix.v08.module_loader import ModuleLoader
 
 
 class ThangixV08CFGTests(unittest.TestCase):
+    def test_cfg_version_is_explicit(self):
+        self.assertEqual(CFG_VERSION, "0.1.0")
+
     def lower(self, source):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "main.thx").write_text(source, encoding="utf-8")
@@ -44,6 +48,20 @@ class ThangixV08CFGTests(unittest.TestCase):
         merge = blocks[then_block.terminator.targets[0]]
         self.assertEqual(merge.instructions[0].opcode, "evaluate")
         self.assertEqual(merge.terminator.opcode, "return")
+
+    def test_if_without_else_branches_to_merge_block(self):
+        project = self.lower(
+            "module app; entry fn main() -> void { "
+            "if true { output(1); } output(2); }"
+        )
+        cfg = self.function(project).cfg
+        blocks = {block.block_id: block for block in cfg.blocks}
+        branch = blocks[cfg.entry_block].terminator
+        then_block = blocks[branch.targets[0]]
+        merge_block = blocks[branch.targets[1]]
+        self.assertEqual(branch.opcode, "branch")
+        self.assertEqual(then_block.terminator.targets, (merge_block.block_id,))
+        self.assertEqual(merge_block.instructions[0].operands[0].operands[0].name, "output")
 
     def test_while_loop_routes_break_and_continue_correctly(self):
         project = self.lower(
