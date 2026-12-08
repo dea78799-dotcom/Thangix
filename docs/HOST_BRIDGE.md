@@ -20,7 +20,7 @@ The bridge itself exposes only a fixed operation allowlist. The adapter must not
 Capabilities are granted when the embedding application constructs the bridge:
 
 - `web.content`
-- `web.script`
+- `web.script` (also required by `web.set_html`, because HTML may embed executable scripts)
 - `gui.window`
 
 No capability is granted implicitly. JavaScript execution requires `web.script` even when HTML and CSS are available. Android or browser hosts should request only the capabilities required by the current application and should present user-facing permission explanations when appropriate.
