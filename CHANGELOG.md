@@ -8,7 +8,7 @@
 - Guard diagnostic source excerpts against out-of-range line and column values.
 - Expand diagnostics regression tests for explicit codes, location preservation, and formatter boundaries.
 - Assign stable codes directly at lexer failures, parser expectations and declaration validation, and core runtime error sites.
-- Add dedicated runtime codes for invalid control-flow context, missing struct members, uncaught throws, and unsupported internal nodes.
+- Add dedicated runtime codes for invalid control-flow context, missing struct members, uncaught throws, unsupported internal nodes, and unknown standard modules.
 - Document the diagnostic code families and add producer-level regression tests.
 - Update the package version and documentation to 1.0.2.
 
