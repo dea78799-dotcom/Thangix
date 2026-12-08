@@ -255,7 +255,12 @@ def secure_file_call(file_root, name, relative, text=None):
     try:
         project_path = _open_project_root(api, file_root, handles)
         data_path = _open_data_root(api, project_path, handles)
-        parent_path = _open_parent_directories(api, data_path, parts, handles)
+        try:
+            parent_path = _open_parent_directories(api, data_path, parts, handles)
+        except FileAccessError as error:
+            if name == "exists" and str(error) == "directory does not exist":
+                return False
+            raise
         expected = ntpath.join(parent_path, parts[-1])
 
         if name == "exists":
