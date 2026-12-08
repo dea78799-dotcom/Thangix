@@ -9,6 +9,7 @@
 - Expose `native.call()` only when an embedding host injects a trusted bridge; add regression tests and standard-library documentation.
 - Add a Phase E design proposal for owned byte buffers and portable structured-data encoding.
 - Add immutable owned native byte buffers with a 1 MiB per-buffer and per-call aggregate limit, strict byte-array conversion helpers, and a fixed `bytes` NativeBridge ABI type; no borrowed memory or zero-copy access is exposed.
+- Verify the owned `bytes` ABI against repository-controlled C and Rust fixtures using fixed test-only adapters, explicit pointer/length boundaries, checked output lengths, binary/empty payloads, and the exact 1 MiB aggregate call limit.
 
 
 ## 1.4.0 — Smart diagnostic suggestions
