@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add a capability-gated native bridge for host-registered fixed-signature scalar functions; no dynamic library loading, arbitrary symbol lookup, or raw pointer access is exposed.
+- Add strict ABI argument/result validation, per-function capability checks, UTF-8 bounds, call limits, and normalized native adapter diagnostics.
+- Expose `native.call()` only when an embedding host injects a trusted bridge; add regression tests and standard-library documentation.
+
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
