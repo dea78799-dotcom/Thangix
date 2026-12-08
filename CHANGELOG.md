@@ -7,7 +7,8 @@
 - Verify the bridge against a compiled C shared-library fixture on Linux using a test-only adapter with fixed symbol bindings; keep dynamic loading out of the Thangix runtime.
 - Add an explicit NativeBridge close lifecycle: closure is idempotent, blocks new calls, preserves host ownership of adapters, and permits already-admitted calls to finish.
 - Expose `native.call()` only when an embedding host injects a trusted bridge; add regression tests and standard-library documentation.
-- Add a Phase E design proposal for owned byte buffers and portable structured-data encoding; keep the implemented NativeBridge scalar-only and defer new runtime types pending a separate review.
+- Add a Phase E design proposal for owned byte buffers and portable structured-data encoding.
+- Add immutable owned native byte buffers with a 1 MiB per-buffer and per-call aggregate limit, strict byte-array conversion helpers, and a fixed `bytes` NativeBridge ABI type; no borrowed memory or zero-copy access is exposed.
 
 
 ## 1.4.0 — Smart diagnostic suggestions
