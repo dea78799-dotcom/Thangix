@@ -4,12 +4,13 @@ Status: Phase E design baseline; Phase F immutable owned-buffer implementation i
 
 ## 1. Current boundary
 
-The implemented NativeBridge profile supports fixed-signature scalar values only:
+The implemented NativeBridge profile supports fixed-signature scalar values and immutable owned byte buffers:
 - Signed and unsigned 32-bit and 64-bit integers
 - Finite 32-bit and 64-bit floating-point numbers
 - Booleans
 - UTF-8 strings bounded to 65,536 bytes
 - Void results
+- Immutable owned `bytes` buffers, bounded to 1 MiB per buffer and 1 MiB aggregate input plus output per call
 
 The host owns native library loading, symbol resolution, ABI invocation, and adapter lifetime. Thangix source cannot supply library paths, symbols, pointers, or registrations. The bridge is not a sandbox.
 
@@ -21,13 +22,13 @@ This phase must not weaken those guarantees or make pointer values visible to Th
 2. Support structured values and binary payloads without exposing process memory.
 3. Make ownership, lifetime, size limits, encoding, and failure behavior explicit.
 4. Avoid compiler- and platform-dependent C struct layout as a language-level data format.
-5. Preserve the current scalar ABI as the only implemented profile until a separate implementation is reviewed and tested.
+5. Preserve the current scalar ABI and add binary interoperability only through the separately bounded owned-buffer profile.
 
 ## 3. Proposed value model
 
 ### 3.1 Owned byte buffers
 
-The first non-scalar value is an immutable, owned byte buffer. Phase F implements this bounded value and its language helpers; it does not implement structured records.
+The first non-scalar value is an immutable, owned byte buffer. Phase F implements this bounded value and its language helpers; Phase G verifies C and Rust interoperability through controlled test fixtures. Structured records remain unimplemented.
 - A buffer owns its bytes; it is never a view over arbitrary process memory.
 - Input is copied or otherwise transferred into bridge-owned storage before native invocation.
 - Output is copied into Thangix-owned storage before the native call returns.
@@ -107,9 +108,9 @@ Do not implement structured ABI values until all of the following are agreed and
 3. Aggregate memory accounting integrated with existing runtime limits.
 4. Host-side schema registration and capability enforcement.
 5. Cross-platform tests for encoding/decoding, bounds, invalid data, and lifecycle behavior.
-6. C and Rust fixture tests that use fixed, repository-controlled functions and symbols.
+6. C and Rust fixture tests that use fixed, repository-controlled functions and symbols; completed for the owned `bytes` profile by the test-only adapters documented in `NATIVE_BYTES_FFI_TESTING.md`.
 7. Security review confirming no pointer or arbitrary memory capability is exposed to Thangix source.
 
 ## 9. Recommended next step
 
-Keep PR #66's initial scalar contract intact. Phase F is implemented as a separate change with immutable owned buffers, explicit per-buffer and per-call limits, language helpers, regression tests, and documentation. Structured records remain deferred until a byte-for-byte schema encoding and its validation suite are separately specified. Do not combine this work with process, filesystem, PTY, Android, or terminal-host features.
+The scalar and owned-buffer ABI profiles are implemented and covered by language-level regression tests plus controlled C/Rust fixture tests. The next separate design gate is structured records: specify a byte-for-byte versioned wire format, malformed-input behavior, schema registration, and memory accounting before adding any runtime type or helper. Do not combine this work with process, filesystem, PTY, Android, or terminal-host features.
