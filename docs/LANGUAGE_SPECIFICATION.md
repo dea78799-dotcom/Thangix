@@ -272,6 +272,10 @@ Built-ins validate argument counts and types.
 
 The interpreter enforces an execution-step limit to stop programs that run indefinitely and a default maximum call depth of 40 for nested function and method calls. Exceeding either limit raises a Thangix runtime error (`E2007`). Call-depth accounting is restored when calls return or fail. These are resource guards, not a security sandbox.
 
+## Execution safety
+
+The interpreter enforces an execution-step limit, a maximum call depth of 40 for nested function and method calls, a maximum source size of 1,000,000 characters, a maximum of 100,000 items per array or dictionary, and a maximum string length of 1,000,000 characters. Numeric literals are limited to 1,234 digits, and runtime integers are limited to 4,096 bits. Collection and string limits also apply to built-in collection growth and relevant standard-library string, list, and JSON operations. Excessive parser nesting is reported as a syntax diagnostic; runtime recursion or memory exhaustion is converted to a runtime resource diagnostic (`E2007`). These are resource guards, not a security sandbox.
+
 ## Current exclusions
 
 User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.10.0. Built-in standard-module imports are supported.
