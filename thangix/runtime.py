@@ -358,7 +358,10 @@ class Interpreter:
                     raise RuntimeErrorThangix("Array index out of range", code="E2004") from None
                 collection[index] = value
                 try:
-                    self._validate_value(collection)
+                    if type(value) in (int, float):
+                        self._validate_number_result(value)
+                    elif value is not None and type(value) is not bool:
+                        self._validate_value(collection)
                 except RuntimeErrorThangix:
                     collection[index] = previous
                     raise
