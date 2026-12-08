@@ -46,6 +46,11 @@ class DiagnosticsTests(unittest.TestCase):
             Parser(tokens).parse()
         self.assertEqual(caught.exception.code, "E0101")
 
+    def test_unknown_standard_module_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import not_a_real_module")
+        self.assertEqual(caught.exception.code, "E2006")
+
     def test_runtime_error_has_statement_location(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("let value = 1\nprint(missing)")
@@ -57,6 +62,11 @@ class DiagnosticsTests(unittest.TestCase):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source(source)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
+
+    def test_runtime_loop_control_error_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("break")
+        self.assertEqual(caught.exception.code, "E2009")
 
     def test_runtime_division_error_has_explicit_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
