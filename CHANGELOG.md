@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5 — Standard-library diagnostic codes
+
+- Add E2011 for unknown standard-library functions and members.
+- Add E2012 for standard-library operation failures while retaining E2002 for invalid input types and E2006 for unknown modules.
+- Add regression tests for unknown functions, unknown members, invalid input types, and operation failures.
+- Update the README and package version.
+
 ## 1.0.4 — Runtime diagnostic consistency
 
 - Assign stable codes at runtime error producer sites for invalid control flow, missing struct members, missing dictionary keys, invalid operations, and unsupported internal nodes.
