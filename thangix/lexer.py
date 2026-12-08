@@ -59,7 +59,7 @@ class Lexer:
                     self.advance()
                     result.append(Token(ch, ch, line, col))
                 else:
-                    raise LexerError(f"Unexpected character {ch!r} at {line}:{col}")
+                    raise LexerError(f"Unexpected character {ch!r} at {line}:{col}", line, col, code="E0001")
         result.append(Token("EOF", None, self.line, self.column))
         return result
 
@@ -89,14 +89,14 @@ class Lexer:
         chars = []
         while self.peek() not in ('"', "\0"):
             if self.peek() == "\n":
-                raise LexerError(f"Unterminated string at {line}:{col}")
+                raise LexerError(f"Unterminated string at {line}:{col}", line, col, code="E0002")
             if self.peek() == "\\":
                 escape_line, escape_column = self.line, self.column
                 self.advance()
                 escaped = self.advance()
                 mapping = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
                 if escaped not in mapping:
-                    raise LexerError(f"Invalid escape sequence at {escape_line}:{escape_column}")
+                    raise LexerError(f"Invalid escape sequence at {escape_line}:{escape_column}", escape_line, escape_column, code="E0003")
                 chars.append(mapping[escaped])
             else:
                 chars.append(self.advance())
