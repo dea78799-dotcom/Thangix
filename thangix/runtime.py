@@ -206,11 +206,11 @@ class Interpreter:
                 self.execute_block(node.catch_branch, catch_environment)
         elif isinstance(node, ast.Break):
             if self.loop_depth == 0:
-                raise RuntimeErrorThangix("'break' can only be used inside a loop")
+                raise RuntimeErrorThangix("'break' can only be used inside a loop", code="E2009")
             raise BreakSignal()
         elif isinstance(node, ast.Continue):
             if self.loop_depth == 0:
-                raise RuntimeErrorThangix("'continue' can only be used inside a loop")
+                raise RuntimeErrorThangix("'continue' can only be used inside a loop", code="E2009")
             raise ContinueSignal()
         elif isinstance(node, ast.Let):
             self.env.define(node.name, self.evaluate(node.initializer))
@@ -359,7 +359,7 @@ class Interpreter:
             if op in ("<", "<=", ">", ">="):
                 if type(left) is not type(right) or type(left) not in (int, float, str):
                     raise RuntimeErrorThangix(
-                        f"Cannot compare {type(left).__name__} and {type(right).__name__}"
+                        f"Cannot compare {type(left).__name__} and {type(right).__name__}", code="E2002"
                     )
                 return {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}[op]
             if op == "==":
