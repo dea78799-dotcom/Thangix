@@ -251,10 +251,13 @@ class Interpreter:
             if node.name not in instance.fields:
                 raise RuntimeErrorThangix(f"Undefined property '{node.name}'", code="E2008")
             value = self.evaluate(node.value)
-            candidate = dict(instance.fields)
-            candidate[node.name] = value
-            self._validate_value(candidate)
+            previous = instance.fields[node.name]
             instance.fields[node.name] = value
+            try:
+                self._validate_value(instance.fields)
+            except RuntimeErrorThangix:
+                instance.fields[node.name] = previous
+                raise
         elif isinstance(node, ast.IndexAssign):
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
@@ -263,21 +266,31 @@ class Interpreter:
                 self.validate_dictionary_key(index)
                 if index not in collection and len(collection) >= MAX_COLLECTION_ITEMS:
                     raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
-                candidate = collection.copy()
-                candidate[index] = value
-                self._validate_value(candidate)
+                had_key = index in collection
+                previous = collection.get(index)
                 collection[index] = value
+                try:
+                    self._validate_value(collection)
+                except RuntimeErrorThangix:
+                    if had_key:
+                        collection[index] = previous
+                    else:
+                        del collection[index]
+                    raise
             else:
                 if not isinstance(collection, list):
                     raise RuntimeErrorThangix("Indexed assignment requires an array or dictionary", code="E2002")
                 self.validate_index(collection, index)
-                candidate = collection.copy()
                 try:
-                    candidate[index] = value
+                    previous = collection[index]
                 except IndexError:
                     raise RuntimeErrorThangix("Array index out of range", code="E2004") from None
-                self._validate_value(candidate)
                 collection[index] = value
+                try:
+                    self._validate_value(collection)
+                except RuntimeErrorThangix:
+                    collection[index] = previous
+                    raise
         elif isinstance(node, ast.ExpressionStatement):
             self.evaluate(node.expression)
         elif isinstance(node, ast.If):
