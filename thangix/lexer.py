@@ -3,6 +3,8 @@ import math
 
 MAX_NUMBER_DIGITS = 1234
 MAX_STRING_LENGTH = 1_000_000
+MAX_SOURCE_SIZE = 5_000_000
+MAX_TOKENS = 500_000
 
 KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
 
@@ -34,6 +36,13 @@ class Lexer:
         return ch
 
     def tokenize(self):
+        if len(self.source) > MAX_SOURCE_SIZE:
+            raise LexerError(
+                f"Source exceeds {MAX_SOURCE_SIZE} character limit",
+                1,
+                1,
+                code="E0006",
+            )
         result = []
         while self.peek() != "\0":
             ch = self.peek()
@@ -64,6 +73,13 @@ class Lexer:
                     result.append(Token(ch, ch, line, col))
                 else:
                     raise LexerError(f"Unexpected character {ch!r} at {line}:{col}", line, col, code="E0001")
+            if len(result) > MAX_TOKENS:
+                raise LexerError(
+                    f"Token count exceeds {MAX_TOKENS} token limit",
+                    self.line,
+                    self.column,
+                    code="E0007",
+                )
         result.append(Token("EOF", None, self.line, self.column))
         return result
 
