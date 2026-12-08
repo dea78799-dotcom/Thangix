@@ -2,7 +2,7 @@ from pathlib import Path
 import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
-from .native_bridge import NativeBuffer
+from .native_bridge import MAX_NATIVE_BUFFER_BYTES, NativeBuffer
 from .diagnostics import DiagnosticError, suggest_name
 
 MAX_CALL_DEPTH = 40
@@ -710,7 +710,7 @@ class Interpreter:
                 else:
                     pending.extend((item, depth + 1, False) for item in current.fields.values())
             elif type(current) is NativeBuffer:
-                if current.size > 1_048_576:
+                if current.size > MAX_NATIVE_BUFFER_BYTES:
                     raise RuntimeErrorThangix("Native buffer exceeds 1 MiB limit", code="E2007")
             elif type(current) is str:
                 cls._validate_string_size(current)
