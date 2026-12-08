@@ -85,13 +85,18 @@ and regular files with multiple hard links are rejected. New files are created w
 owner-only permissions. This prevents path-component replacement from redirecting an
 operation after its parent directory has been opened.
 
-On Windows and platforms without the required POSIX APIs, the interpreter uses the
-portable path-validation fallback. That fallback retains a time-of-check/time-of-use
-window if another process can concurrently replace filesystem entries. The POSIX path
-also does not defend against every form of hostile filesystem manipulation, such as
-mount-point changes or a process that can modify the opened file itself. Do not treat
-the file module as a security sandbox against a hostile process with write access to the
-same filesystem locations.
+On Windows, the interpreter opens the project root, data directory, and parent
+directories as handles with delete sharing disabled. It opens reparse points without
+following them, checks handle attributes and final paths, and rejects files with more
+than one hard link. The opened handles remain pinned until the operation completes.
+Local drive paths are supported; UNC/network paths fail closed. Platforms without the
+required native APIs use the portable path-validation fallback and retain a
+time-of-check/time-of-use limitation.
+
+These controls reduce path-redirection risks but do not make the file module a general
+security sandbox. They do not protect against every hostile filesystem or same-user
+process action, including changes made through already-open writable handles, unusual
+filesystem/filter-driver behavior, or hard-link creation after validation.
 - `file.exists(path)`: checks whether a regular file exists.
 - `file.read_text(path)`: reads UTF-8 text.
 - `file.write_text(path, text)`: creates or replaces a UTF-8 text file.
