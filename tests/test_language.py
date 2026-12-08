@@ -49,14 +49,10 @@ class ThangixTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0115")
 
     def test_integer_arithmetic_obeys_bit_limit(self):
-        source = "let value = 2\\nprint(value * value)"
-        from thangix.runtime import Interpreter
-        from thangix.lexer import Lexer
-        from thangix.parser import Parser
-        interpreter = Interpreter(output=lambda _value: None)
-        interpreter.max_call_depth = 40
-        program = Parser(Lexer(source).tokenize()).parse()
-        interpreter.run(program)
+        source = "let value = 2\\n" + "value = value * value\\n" * 12
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Integer size limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
 
     def test_string_concatenation_obeys_size_limit(self):
         source = 'let value = "x"\nwhile len(value) < 1000000 { value = value + value }'
