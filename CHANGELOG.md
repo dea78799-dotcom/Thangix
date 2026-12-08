@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — Runtime call-stack diagnostics
+
+- Add language-level stack traces for uncaught runtime errors across nested function and struct-method calls.
+- Show each call site with its source file, line, and column while preserving the original failing statement location and stable diagnostic code.
+- Preserve call stacks for uncaught `throw` values and report the original throw location.
+- Keep caught runtime errors isolated so their frames cannot leak into later failures.
+- Add regression tests for nested calls, caught-error isolation, top-level errors, and uncaught throws.
+
+
 ## 1.2.0 — CLI diagnostics
 
 - Add stable CLI diagnostic codes `E4001–E4005` for missing, inaccessible, unreadable, invalid UTF-8, and incorrectly named source files.
