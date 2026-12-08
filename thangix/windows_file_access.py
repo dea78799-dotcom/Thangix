@@ -3,9 +3,7 @@ import ntpath
 import os
 from pathlib import PureWindowsPath
 
-
-class FileAccessError(Exception):
-    pass
+from .file_access import FileAccessError
 
 
 _FILE_READ_DATA = 0x0001
