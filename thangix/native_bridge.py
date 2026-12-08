@@ -6,6 +6,7 @@ registers fixed function identifiers and implements the adapter invocation.
 import math
 import re
 import struct
+import threading
 
 
 MAX_NATIVE_ARGUMENTS = 32
@@ -126,12 +127,31 @@ class NativeBridge:
         self._functions = registry
         self._capabilities = granted
         self._calls = 0
+        self._closed = False
+        self._lock = threading.Lock()
+
+    @property
+    def closed(self):
+        with self._lock:
+            return self._closed
+
+    def close(self):
+        """Reject future calls without closing the host-owned adapter."""
+        with self._lock:
+            self._closed = True
 
     @property
     def registered_functions(self):
         return tuple(self._functions)
 
     def call(self, function_id, arguments):
+        with self._lock:
+            if self._closed:
+                raise NativeBridgeError(
+                    "Native bridge is closed",
+                    code="E3005",
+                    hint="Create a new bridge from a trusted host adapter before making native calls.",
+                )
         if type(function_id) is not str:
             raise NativeBridgeError("native.call() function ID must be a string", code="E3003")
         signature = self._functions.get(function_id)
@@ -151,13 +171,20 @@ class NativeBridge:
                 f"Native function expects {len(argument_types)} argument(s), got {len(arguments)}",
                 code="E3002",
             )
-        if self._calls >= MAX_NATIVE_CALLS_PER_BRIDGE:
-            raise NativeBridgeError("Native call limit exceeded", code="E3009")
         marshalled = [
             _validate_value(type_name, value, f"Argument {index + 1}")
             for index, (type_name, value) in enumerate(zip(argument_types, arguments))
         ]
-        self._calls += 1
+        with self._lock:
+            if self._closed:
+                raise NativeBridgeError(
+                    "Native bridge is closed",
+                    code="E3005",
+                    hint="Create a new bridge from a trusted host adapter before making native calls.",
+                )
+            if self._calls >= MAX_NATIVE_CALLS_PER_BRIDGE:
+                raise NativeBridgeError("Native call limit exceeded", code="E3009")
+            self._calls += 1
         try:
             result = self._adapter.invoke(function_id, tuple(marshalled))
         except Exception:
