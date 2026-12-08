@@ -6,7 +6,7 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 
-from .native_bridge import NativeBridgeError
+from .native_bridge import MAX_NATIVE_BUFFER_BYTES, NativeBridgeError, NativeBuffer
 
 
 MAX_COLLECTION_ITEMS = 100_000
@@ -307,8 +307,43 @@ class StandardModule:
         return self.function(name, arguments)
 
     def _call_native(self, name, arguments):
+        if name == "buffer_from_array":
+            _arity("native.buffer_from_array", arguments, 1)
+            _array("native.buffer_from_array", arguments[0])
+            values = arguments[0]
+            if len(values) > MAX_NATIVE_BUFFER_BYTES:
+                raise StandardLibraryError("native.buffer_from_array(): buffer exceeds 1 MiB limit", code="E3009", hint="Create a buffer containing no more than 1 MiB of bytes.")
+            for index, value in enumerate(values):
+                if type(value) is not int:
+                    raise StandardLibraryError(f"native.buffer_from_array(): item {index + 1} must be an integer", code="E3003", hint="Use integer byte values from 0 through 255; booleans are not accepted.")
+                if not 0 <= value <= 255:
+                    raise StandardLibraryError(f"native.buffer_from_array(): item {index + 1} is outside the byte range", code="E3004", hint="Every byte value must be between 0 and 255.")
+            return NativeBuffer(bytes(values))
+        if name == "buffer_length":
+            _arity("native.buffer_length", arguments, 1)
+            if type(arguments[0]) is not NativeBuffer:
+                raise StandardLibraryError("native.buffer_length() requires a native buffer", code="E3003", hint="Pass a value returned by native.buffer_from_array() or native.call().")
+            return arguments[0].size
+        if name == "buffer_get":
+            _arity("native.buffer_get", arguments, 2)
+            buffer, index = arguments
+            if type(buffer) is not NativeBuffer:
+                raise StandardLibraryError("native.buffer_get() requires a native buffer", code="E3003", hint="Pass a value returned by native.buffer_from_array() or native.call().")
+            if type(index) is not int:
+                raise StandardLibraryError("native.buffer_get() index must be an integer", code="E3003", hint="Pass an integer byte index.")
+            if not 0 <= index < buffer.size:
+                raise StandardLibraryError("native.buffer_get() index is out of range", code="E3004", hint="Use an index from 0 through buffer_length(buffer) - 1.")
+            return buffer.data[index]
+        if name == "buffer_to_array":
+            _arity("native.buffer_to_array", arguments, 1)
+            buffer = arguments[0]
+            if type(buffer) is not NativeBuffer:
+                raise StandardLibraryError("native.buffer_to_array() requires a native buffer", code="E3003", hint="Pass a value returned by native.buffer_from_array() or native.call().")
+            if buffer.size > MAX_COLLECTION_ITEMS:
+                raise StandardLibraryError("native.buffer_to_array(): result exceeds 100000 item limit", code="E3009", hint="Use native.buffer_get() for individual bytes in larger buffers.")
+            return list(buffer.data)
         if name != "call":
-            raise StandardLibraryError("Unknown native function; use native.call()", code="E3001", hint="Call only functions registered by the trusted embedding host.")
+            raise StandardLibraryError("Unknown native function; use native.call() or the documented buffer functions.", code="E3001", hint="Check the native module API.")
         _arity("native.call", arguments, 2)
         _string("native.call", arguments[0])
         _array("native.call", arguments[1])
