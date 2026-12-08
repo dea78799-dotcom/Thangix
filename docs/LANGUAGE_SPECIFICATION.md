@@ -109,7 +109,15 @@ while i < 3 {
     print(i)
     i = i + 1
 }
+
+let count = 0
+do {
+    count = count + 1
+    print(count)
+} while count < 3
 ```
+
+`do { ... } while condition` executes its body at least once. The condition is evaluated after each completed iteration. `continue` proceeds to the condition check, while `break` exits the loop immediately.
 
 Only `false`, `null`, numeric zero, and the empty string are false-like. Other values are true-like.
 
