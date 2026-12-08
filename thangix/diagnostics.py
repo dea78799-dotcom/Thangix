@@ -46,7 +46,7 @@ class DiagnosticError(Exception):
         if "division or modulo by zero" in text:
             return "E2003", "Check that the divisor is not zero before this operation."
         if "index out of range" in text or "index cannot be negative" in text or "dictionary key not found" in text:
-            return "E2004", "Check the collection length and use a valid non-negative index."
+            return "E2004", "Check that the collection is not empty and that the requested key or index exists."
         if "expects" in text and "argument" in text:
             return "E2005", "Pass the number of arguments required by this function or method."
         if "undefined property" in text or "undefined method" in text:
