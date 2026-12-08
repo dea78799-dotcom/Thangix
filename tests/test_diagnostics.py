@@ -116,7 +116,7 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_caret_ignores_combining_unicode_marks(self):
         error = RuntimeErrorThangix("failure", line=1, column=3)
-        rendered = format_diagnostic(error, "e\\u0301x")
+        rendered = format_diagnostic(error, "e\u0301x")
         self.assertTrue(rendered.splitlines()[-2].endswith("  ^"))
 
     def test_caret_is_clamped_to_source_line(self):
