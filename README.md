@@ -47,7 +47,7 @@ Thangix source files use the `.thx` extension.
 - Parentheses and operator precedence
 - Runtime execution-step limit
 - Frontend resource limits: 5 MB source files, 500,000 tokens, and 100,000 parsed statements
-- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`, `web`, and `gui` (host-adapter dependent)
+- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, `file`, `web`, and `gui` (host-adapter dependent)
 
 ## Standard library example
 
