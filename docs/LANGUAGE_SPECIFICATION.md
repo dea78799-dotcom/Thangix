@@ -247,10 +247,11 @@ print(math.sqrt(144))
 print(string.upper("hello"))
 ```
 
-The standard library modules currently available are `math`, `string`, `list`,
-`random`, `json`, `time`, `collections`, `system`, `io`, and `file`. Their complete APIs,
+The standard library modules currently available are `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, `file`, `web`, and `gui`. Their complete APIs,
 argument requirements, and behavior are documented in
 [`STANDARD_LIBRARY.md`](STANDARD_LIBRARY.md).
+
+The `web` and `gui` modules require an embedding host adapter and explicit capabilities; they are unavailable in the standalone CLI unless a host is supplied through the Python API. See [`HOST_BRIDGE.md`](HOST_BRIDGE.md) for the adapter contract.
 
 The runtime does not search the file system or network for imported modules. An unknown
 module name produces a runtime error. User-defined `.thx` modules and package installation
