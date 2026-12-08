@@ -214,6 +214,7 @@ class StandardLibraryTests(unittest.TestCase):
             ('import string\nstring.upper(1)', "E3003"),
             ('import math\nmath.sqrt()', "E3002"),
             ('import math\nmath.unknown()', "E3001"),
+            ('import math\nprint(math.unknown_member)', "E3001"),
             ('import json\njson.parse("{")', "E3006"),
             ('import random\nrandom.randint(5, 1)', "E3004"),
             ('import list\nlist.pop([])', "E3004"),
