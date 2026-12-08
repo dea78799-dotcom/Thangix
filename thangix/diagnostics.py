@@ -1,15 +1,19 @@
 import re
+import unicodedata
+
 
 class DiagnosticError(Exception):
     default_category = "runtime"
 
-    def __init__(self, message, line=None, column=None):
+    def __init__(self, message, line=None, column=None, code=None, hint=None):
         super().__init__(str(message))
         self.message = str(message)
         self.line = line
         self.column = column
         self.category = self.default_category
-        self.code, self.hint = self._classify(self.message, self.category)
+        inferred_code, inferred_hint = self._classify(self.message, self.category)
+        self.code = code or inferred_code
+        self.hint = hint or inferred_hint
         if self.line is None:
             match = re.search(r" at (\d+):(\d+)$", self.message)
             if match:
@@ -19,27 +23,54 @@ class DiagnosticError(Exception):
     def _classify(message, category):
         text = message.lower()
         if category == "lexer":
-            if "unexpected character" in text: return "E0001", "Remove the unsupported character or replace it with a valid Thangix token."
-            if "unterminated string" in text: return "E0002", "Close the string with a matching double quote."
-            if "invalid escape" in text: return "E0003", "Use only supported string escape sequences such as newline and tab."
+            if "unexpected character" in text:
+                return "E0001", "Remove the unsupported character or replace it with a valid Thangix token."
+            if "unterminated string" in text:
+                return "E0002", "Close the string with a matching double quote."
+            if "invalid escape" in text:
+                return "E0003", "Use only supported string escape sequences such as newline and tab."
             return "E0099", "Check the source text near the reported position."
         if category == "parser":
-            if "trusted standard module" in text or "file paths and external modules" in text: return "E0101", "Import a built-in standard module by its bare name, for example: import math."
-            if "expected expression" in text: return "E0102", "Add a valid value, variable, function call, or parenthesized expression."
-            if "expected" in text: return "E0103", "Check the required token and the surrounding punctuation."
+            if "trusted standard module" in text or "file paths and external modules" in text:
+                return "E0101", "Import a built-in standard module by its bare name, for example: import math."
+            if "expected expression" in text:
+                return "E0102", "Add a valid value, variable, function call, or parenthesized expression."
+            if "expected" in text:
+                return "E0103", "Check the required token and the surrounding punctuation."
             return "E0199", "Review the syntax near the reported position."
-        if "undefined variable" in text: return "E2001", "Declare the variable with let or check its spelling and scope."
-        if "division or modulo by zero" in text: return "E2003", "Check that the divisor is not zero before this operation."
-        if "index out of range" in text or "index cannot be negative" in text: return "E2004", "Check the collection length and use a valid non-negative index."
-        if "expects" in text and "argument" in text: return "E2005", "Pass the number of arguments required by this function or method."
-        if "unknown standard module" in text: return "E2006", "Use a module included in the Thangix standard library."
-        if "execution step limit" in text or "exceeds execution limit" in text: return "E2007", "Reduce repeated work or split the program into smaller operations."
-        if any(term in text for term in ("requires a number", "requires a string", "type", "cannot compare", "requires an array", "must be an integer")): return "E2002", "Check the value types passed to this operation."
+        if "undefined variable" in text:
+            return "E2001", "Declare the variable with let or check its spelling and scope."
+        if "division or modulo by zero" in text:
+            return "E2003", "Check that the divisor is not zero before this operation."
+        if "index out of range" in text or "index cannot be negative" in text:
+            return "E2004", "Check the collection length and use a valid non-negative index."
+        if "expects" in text and "argument" in text:
+            return "E2005", "Pass the number of arguments required by this function or method."
+        if "unknown standard module" in text:
+            return "E2006", "Use a module included in the Thangix standard library."
+        if "execution step limit" in text or "exceeds execution limit" in text:
+            return "E2007", "Reduce repeated work or split the program into smaller operations."
+        if any(term in text for term in ("requires a number", "requires a string", "type", "cannot compare", "requires an array", "must be an integer")):
+            return "E2002", "Check the value types passed to this operation."
         return "E2099", "Review the operation and the values used by this statement."
 
     def set_location(self, line, column):
         if self.line is None:
             self.line, self.column = line, column
+
+
+def _display_width(value):
+    width = 0
+    for character in value:
+        if character == "\t":
+            width += 4 - (width % 4)
+        elif unicodedata.combining(character):
+            continue
+        elif unicodedata.east_asian_width(character) in ("W", "F"):
+            width += 2
+        else:
+            width += 1
+    return width
 
 
 def format_diagnostic(error, source, source_name="<input>"):
@@ -50,7 +81,14 @@ def format_diagnostic(error, source, source_name="<input>"):
     output = [f"error[{error.code}]: {error.message}", f" --> {location}"]
     if error.line is not None and 1 <= error.line <= len(lines):
         line_text = lines[error.line - 1]
+        expanded_line = line_text.expandtabs(4)
+        prefix = line_text[:max(0, (error.column or 1) - 1)]
+        caret_column = _display_width(prefix.expandtabs(4))
         width = len(str(error.line))
-        output.extend([" " * (width + 1) + " |", f" {error.line:>{width}} | {line_text}", " " * (width + 1) + " | " + " " * max(0, (error.column or 1) - 1) + "^"])
+        output.extend([
+            " " * (width + 1) + " |",
+            f" {error.line:>{width}} | {expanded_line}",
+            " " * (width + 1) + " | " + " " * caret_column + "^",
+        ])
     output.append(f" hint: {error.hint}")
     return "\n".join(output)
