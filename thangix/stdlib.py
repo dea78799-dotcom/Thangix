@@ -256,7 +256,14 @@ class StandardModule:
 
     def _call_io(self, name, arguments):
         if name == "print":
-            self.output(" ".join(self.stringify(value) for value in arguments))
+            try:
+                self.output(" ".join(self.stringify(value) for value in arguments))
+            except OSError:
+                raise StandardLibraryError(
+                    "io.print(): output is unavailable",
+                    code="E3005",
+                    hint="Run the program in an environment that accepts standard output.",
+                ) from None
             return None
         if name in ("read_line", "read_number"):
             _arity(f"io.{name}", arguments, 0, 1)
