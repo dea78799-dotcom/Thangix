@@ -165,6 +165,16 @@ class Interpreter:
                 error.set_location(*self.last_location)
             raise error from None
 
+    def standard_library_error(self, error):
+        diagnostic = RuntimeErrorThangix(
+            str(error),
+            code=error.code,
+            hint=error.hint,
+        )
+        if self.current_location is not None:
+            diagnostic.set_location(*self.current_location)
+        return diagnostic
+
     def execute_block(self, block, environment):
         previous = self.env
         try:
@@ -195,7 +205,7 @@ class Interpreter:
             try:
                 self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root))
             except StandardLibraryError as error:
-                raise RuntimeErrorThangix(str(error), code="E2006") from None
+                raise RuntimeErrorThangix(str(error), code="E2006", hint=error.hint) from None
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
@@ -322,7 +332,7 @@ class Interpreter:
                 try:
                     return instance.get(node.name)
                 except StandardLibraryError as error:
-                    raise RuntimeErrorThangix(str(error)) from None
+                    raise self.standard_library_error(error) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
             if node.name not in instance.fields:
