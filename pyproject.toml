@@ -8,12 +8,10 @@ dynamic = ["version"]
 description = "An experimental general-purpose programming language and interpreter."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Proprietary" }
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: Other/Proprietary License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
