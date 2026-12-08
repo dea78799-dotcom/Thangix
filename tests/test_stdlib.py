@@ -159,7 +159,7 @@ class StandardLibraryTests(unittest.TestCase):
             except (OSError, NotImplementedError):
                 self.skipTest("symbolic links are unavailable on this platform")
             with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
-                self.execute('import file\\nfile.read_text("escape.txt")', file_root=directory)
+                self.execute('import file\nfile.read_text("escape.txt")', file_root=directory)
 
     def test_file_rejects_symlinked_data_directory(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -171,7 +171,7 @@ class StandardLibraryTests(unittest.TestCase):
             except (OSError, NotImplementedError):
                 self.skipTest("symbolic links are unavailable on this platform")
             with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic link"):
-                self.execute('import file\\nfile.exists("notes.txt")', file_root=directory)
+                self.execute('import file\nfile.exists("notes.txt")', file_root=directory)
 
     def test_file_read_enforces_size_limit(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -179,7 +179,7 @@ class StandardLibraryTests(unittest.TestCase):
             data.mkdir()
             (data / "large.txt").write_bytes(b"x" * 1_000_001)
             with self.assertRaisesRegex(RuntimeErrorThangix, "exceeds 1 MB limit"):
-                self.execute('import file\\nfile.read_text("large.txt")', file_root=directory)
+                self.execute('import file\nfile.read_text("large.txt")', file_root=directory)
 
     def test_file_read_missing_file(self):
         with tempfile.TemporaryDirectory() as directory:
