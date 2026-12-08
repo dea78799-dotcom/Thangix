@@ -6,6 +6,8 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 
+from .native_bridge import NativeBridgeError
+
 
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
@@ -272,11 +274,12 @@ MODULES = {
     }),
     "io": (None, {}),
     "file": (None, {}),
+    "native": (None, {}),
 }
 
 
 class StandardModule:
-    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None):
+    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None, native_bridge=None):
         if name not in MODULES:
             raise StandardLibraryError(f"Unknown standard module '{name}'", code="E3001", hint="Import a module listed in the Thangix standard-library documentation.")
         self.name = name
@@ -285,6 +288,7 @@ class StandardModule:
         self.output = output
         self.stringify = stringify
         self.file_root = Path(file_root or Path.cwd()).resolve()
+        self.native_bridge = native_bridge
 
     def get(self, name):
         if name in self.constants:
@@ -296,9 +300,28 @@ class StandardModule:
             return self._call_io(name, arguments)
         if self.name == "file":
             return self._call_file(name, arguments)
+        if self.name == "native":
+            return self._call_native(name, arguments)
         if self.function is None:
             raise StandardLibraryError(f"Module '{self.name}' has no functions", code="E3001", hint="Use one of the documented constants or functions for this module.")
         return self.function(name, arguments)
+
+    def _call_native(self, name, arguments):
+        if name != "call":
+            raise StandardLibraryError("Unknown native function; use native.call()", code="E3001", hint="Call only functions registered by the trusted embedding host.")
+        _arity("native.call", arguments, 2)
+        _string("native.call", arguments[0])
+        _array("native.call", arguments[1])
+        if self.native_bridge is None:
+            raise StandardLibraryError(
+                "native.call(): no trusted native bridge is configured",
+                code="E3005",
+                hint="Embed Thangix with a NativeBridge and explicitly granted capabilities.",
+            )
+        try:
+            return self.native_bridge.call(arguments[0], arguments[1])
+        except NativeBridgeError as error:
+            raise StandardLibraryError(str(error), code=error.code, hint=error.hint) from None
 
     def _call_io(self, name, arguments):
         if name == "print":
