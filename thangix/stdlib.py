@@ -8,7 +8,12 @@ import time
 
 
 class StandardLibraryError(Exception):
-    pass
+    def __init__(self, message, *, code="E3099", hint="Review the standard-library operation and its arguments."):
+        super().__init__(str(message))
+        self.code = code
+        self.hint = hint
+
+
 
 
 def _arity(name, args, minimum, maximum=None):
@@ -16,29 +21,31 @@ def _arity(name, args, minimum, maximum=None):
     if not minimum <= len(args) <= maximum:
         expected = str(minimum) if minimum == maximum else f"{minimum} to {maximum}"
         raise StandardLibraryError(
-            f"{name}() expects {expected} argument(s), got {len(args)}"
+            f"{name}() expects {expected} argument(s), got {len(args)}",
+            code="E3002",
+            hint=f"Pass {expected} argument(s) to {name}().",
         )
 
 
 def _number(name, value):
     if type(value) not in (int, float):
-        raise StandardLibraryError(f"{name}() requires a number")
+        raise StandardLibraryError(f"{name}() requires a number", code="E3003", hint="Pass an integer or floating-point number.")
 
 
 def _string(name, value):
     if type(value) is not str:
-        raise StandardLibraryError(f"{name}() requires a string")
+        raise StandardLibraryError(f"{name}() requires a string", code="E3003", hint="Pass a string value.")
 
 
 def _array(name, value):
     if type(value) is not list:
-        raise StandardLibraryError(f"{name}() requires an array")
+        raise StandardLibraryError(f"{name}() requires an array", code="E3003", hint="Pass an array value.")
 
 
 def _math(name, args):
     if name in ("pi", "e"):
         if args:
-            raise StandardLibraryError(f"math.{name} is a constant")
+            raise StandardLibraryError(f"math.{name} is a constant", code="E3001", hint="Read this constant without calling it.")
         return getattr(math, name)
     arities = {
         "sqrt": 1, "floor": 1, "ceil": 1, "abs": 1,
@@ -46,7 +53,7 @@ def _math(name, args):
         "pow": 2,
     }
     if name not in arities:
-        raise StandardLibraryError(f"Unknown math function '{name}'")
+        raise StandardLibraryError(f"Unknown math function '{name}'", code="E3001", hint="Check the math module API for supported functions.")
     expected = arities[name]
     if isinstance(expected, tuple):
         _arity(f"math.{name}", args, *expected)
@@ -55,14 +62,16 @@ def _math(name, args):
     for value in args:
         _number(f"math.{name}", value)
     if name == "round" and len(args) == 2 and type(args[1]) is not int:
-        raise StandardLibraryError("math.round() digits must be an integer")
+        raise StandardLibraryError("math.round() digits must be an integer", code="E3003", hint="Pass an integer as the optional digits argument.")
     try:
         return getattr(math, name)(*args) if name in ("sqrt", "floor", "ceil") else {
             "abs": abs, "round": round, "min": min, "max": max, "pow": pow
         }[name](*args)
     except (ValueError, OverflowError, ZeroDivisionError, TypeError):
         raise StandardLibraryError(
-            f"math.{name}(): invalid operation for the supplied arguments"
+            f"math.{name}(): invalid operation for the supplied arguments",
+            code="E3004",
+            hint="Check the mathematical domain and the values supplied.",
         ) from None
 
 
@@ -73,7 +82,7 @@ def _string_module(name, args):
         "replace": 3, "join": 2,
     }
     if name not in arities:
-        raise StandardLibraryError(f"Unknown string function '{name}'")
+        raise StandardLibraryError(f"Unknown string function '{name}'", code="E3001", hint="Check the string module API for supported functions.")
     expected = arities[name]
     _arity(f"string.{name}", args, *expected) if isinstance(expected, tuple) else _arity(f"string.{name}", args, expected)
     if name == "join":
@@ -81,7 +90,7 @@ def _string_module(name, args):
         _string("string.join", separator)
         _array("string.join", values)
         if any(type(item) is not str for item in values):
-            raise StandardLibraryError("string.join() array items must be strings")
+            raise StandardLibraryError("string.join() array items must be strings", code="E3003", hint="Provide an array containing only strings.")
         return separator.join(values)
     _string(f"string.{name}", args[0])
     value = args[0]
@@ -92,7 +101,7 @@ def _string_module(name, args):
         if len(args) == 1: return value.split()
         _string("string.split", args[1])
         if not args[1]:
-            raise StandardLibraryError("string.split() separator cannot be empty")
+            raise StandardLibraryError("string.split() separator cannot be empty", code="E3004", hint="Provide a non-empty separator or omit it.")
         return value.split(args[1])
     if name in ("contains", "starts_with", "ends_with"):
         _string(f"string.{name}", args[1])
@@ -104,7 +113,7 @@ def _string_module(name, args):
     _string("string.replace", old)
     _string("string.replace", new)
     if not old:
-        raise StandardLibraryError("string.replace() search string cannot be empty")
+        raise StandardLibraryError("string.replace() search string cannot be empty", code="E3004", hint="Provide a non-empty search string.")
     return value.replace(old, new)
 
 
@@ -112,7 +121,7 @@ def _list(name, args):
     arities = {"len": 1, "push": 2, "pop": 1, "sort": 1, "reverse": 1,
                "contains": 2, "index_of": 2, "copy": 1}
     if name not in arities:
-        raise StandardLibraryError(f"Unknown list function '{name}'")
+        raise StandardLibraryError(f"Unknown list function '{name}'", code="E3001", hint="Check the list module API for supported functions.")
     _arity(f"list.{name}", args, arities[name])
     values = args[0]
     _array(f"list.{name}", values)
@@ -121,11 +130,11 @@ def _list(name, args):
         values.append(args[1])
         return len(values)
     if name == "pop":
-        if not values: raise StandardLibraryError("list.pop() cannot pop an empty array")
+        if not values: raise StandardLibraryError("list.pop() cannot pop an empty array", code="E3004", hint="Check that the array contains at least one item before calling pop().")
         return values.pop()
     if name == "sort":
         try: values.sort()
-        except TypeError: raise StandardLibraryError("list.sort() requires comparable items") from None
+        except TypeError: raise StandardLibraryError("list.sort() requires comparable items", code="E3004", hint="Use an array whose items can be compared with each other.") from None
         return values
     if name == "reverse":
         values.reverse()
@@ -141,16 +150,16 @@ def _random(name, args):
     if name == "randint":
         _arity("random.randint", args, 2)
         if any(type(v) is not int for v in args):
-            raise StandardLibraryError("random.randint() requires integer bounds")
+            raise StandardLibraryError("random.randint() requires integer bounds", code="E3003", hint="Pass two integer bounds.")
         if args[0] > args[1]:
-            raise StandardLibraryError("random.randint() minimum exceeds maximum")
+            raise StandardLibraryError("random.randint() minimum exceeds maximum", code="E3004", hint="Ensure the minimum bound is less than or equal to the maximum.")
         return random.randint(*args)
     if name == "choice":
         _arity("random.choice", args, 1)
         _array("random.choice", args[0])
-        if not args[0]: raise StandardLibraryError("random.choice() requires a non-empty array")
+        if not args[0]: raise StandardLibraryError("random.choice() requires a non-empty array", code="E3004", hint="Pass an array containing at least one item.")
         return random.choice(args[0])
-    raise StandardLibraryError(f"Unknown random function '{name}'")
+    raise StandardLibraryError(f"Unknown random function '{name}'", code="E3001", hint="Check the random module API for supported functions.")
 
 
 def _reject_json_constant(value):
@@ -161,7 +170,7 @@ def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
         try: return json.dumps(args[0], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        except (TypeError, ValueError, RecursionError): raise StandardLibraryError("json.stringify() received an unsupported value") from None
+        except (TypeError, ValueError, RecursionError): raise StandardLibraryError("json.stringify() received an unsupported value", code="E3006", hint="Serialize only JSON-compatible values and avoid circular references.") from None
     if name == "parse":
         _arity("json.parse", args, 1)
         _string("json.parse", args[0])
@@ -175,8 +184,8 @@ def _json(name, args):
                 detail = f"line {error.lineno}, column {error.colno}"
             else:
                 detail = f"invalid constant {error}"
-            raise StandardLibraryError(f"json.parse(): invalid JSON ({detail})") from None
-    raise StandardLibraryError(f"Unknown json function '{name}'")
+            raise StandardLibraryError(f"json.parse(): invalid JSON ({detail})", code="E3006", hint="Check the JSON syntax, quotation marks, commas, and nesting.") from None
+    raise StandardLibraryError(f"Unknown json function '{name}'", code="E3001", hint="Use json.parse() or json.stringify().")
 
 
 def _time(name, args):
@@ -184,7 +193,7 @@ def _time(name, args):
     if name == "unix": return int(time.time())
     if name == "unix_ms": return int(time.time() * 1000)
     if name == "iso": return datetime.datetime.now(datetime.timezone.utc).isoformat()
-    raise StandardLibraryError(f"Unknown time function '{name}'")
+    raise StandardLibraryError(f"Unknown time function '{name}'", code="E3001", hint="Check the time module API for supported functions.")
 
 
 def _collections(name, args):
@@ -199,7 +208,7 @@ def _collections(name, args):
         _arity("collections.count", args, 2)
         _array("collections.count", args[0])
         return args[0].count(args[1])
-    raise StandardLibraryError(f"Unknown collections function '{name}'")
+    raise StandardLibraryError(f"Unknown collections function '{name}'", code="E3001", hint="Check the collections module API for supported functions.")
 
 
 MODULES = {
@@ -223,7 +232,7 @@ MODULES = {
 class StandardModule:
     def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None):
         if name not in MODULES:
-            raise StandardLibraryError(f"Unknown standard module '{name}'")
+            raise StandardLibraryError(f"Unknown standard module '{name}'", code="E3001", hint="Import a module listed in the Thangix standard-library documentation.")
         self.name = name
         self.function, self.constants = MODULES[name]
         self.input_fn = input_fn
@@ -234,7 +243,7 @@ class StandardModule:
     def get(self, name):
         if name in self.constants:
             return self.constants[name]
-        raise StandardLibraryError(f"Module '{self.name}' has no member '{name}'")
+        raise StandardLibraryError(f"Module '{self.name}' has no member '{name}'", code="E3001", hint="Check the module name and its documented members.")
 
     def call(self, name, arguments):
         if self.name == "io":
@@ -242,7 +251,7 @@ class StandardModule:
         if self.name == "file":
             return self._call_file(name, arguments)
         if self.function is None:
-            raise StandardLibraryError(f"Module '{self.name}' has no functions")
+            raise StandardLibraryError(f"Module '{self.name}' has no functions", code="E3001", hint="Use one of the documented constants or functions for this module.")
         return self.function(name, arguments)
 
     def _call_io(self, name, arguments):
@@ -256,24 +265,24 @@ class StandardModule:
             try:
                 value = self.input_fn(prompt)
             except (EOFError, OSError):
-                raise StandardLibraryError(f"io.{name}(): input is unavailable") from None
+                raise StandardLibraryError(f"io.{name}(): input is unavailable", code="E3005", hint="Run the program in an environment that provides standard input.") from None
             _string(f"io.{name} input", value)
             if name == "read_line":
                 return value
             try:
                 return int(value) if value.strip().lstrip("+-").isdigit() else float(value)
             except ValueError:
-                raise StandardLibraryError("io.read_number(): input is not a valid number") from None
-        raise StandardLibraryError(f"Unknown io function '{name}'")
+                raise StandardLibraryError("io.read_number(): input is not a valid number", code="E3005", hint="Enter a valid integer or decimal number.") from None
+        raise StandardLibraryError(f"Unknown io function '{name}'", code="E3001", hint="Use io.print(), io.read_line(), or io.read_number().")
 
     def _file_path(self, value):
         _string("file path", value)
         relative = Path(value)
         if relative.is_absolute() or ".." in relative.parts:
-            raise StandardLibraryError("file path must stay inside the Thangix data directory")
+            raise StandardLibraryError("file path must stay inside the Thangix data directory", code="E3007", hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.")
         root = self.file_root / ".thangix_data"
         if root.is_symlink():
-            raise StandardLibraryError("Thangix data directory cannot be a symbolic link")
+            raise StandardLibraryError("Thangix data directory cannot be a symbolic link", code="E3007", hint="Use a normal .thangix_data directory, not a symbolic link.")
         try:
             root.mkdir(parents=True, exist_ok=True)
             root = root.resolve()
@@ -282,7 +291,9 @@ class StandardModule:
                 candidate = candidate / part
                 if candidate.is_symlink():
                     raise StandardLibraryError(
-                        "symbolic links are not allowed in file paths"
+                        "symbolic links are not allowed in file paths",
+                        code="E3007",
+                        hint="Use a regular file path inside .thangix_data without symbolic links.",
                     )
             target = candidate.resolve()
             target.relative_to(root)
@@ -301,33 +312,33 @@ class StandardModule:
             target = self._file_path(arguments[0])
             try:
                 if not target.is_file():
-                    raise StandardLibraryError("file.read_text(): file does not exist")
+                    raise StandardLibraryError("file.read_text(): file does not exist", code="E3008", hint="Create the file with file.write_text() or check its name.")
                 with target.open("rb") as stream:
                     content = stream.read(1_000_001)
                 if len(content) > 1_000_000:
-                    raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit")
+                    raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit", code="E3009", hint="Use a text file no larger than 1 MB.")
                 return content.decode("utf-8")
             except (OSError, UnicodeDecodeError):
-                raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file") from None
+                raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file", code="E3008", hint="Check that the file exists, is readable, and contains valid UTF-8 text.") from None
         if name in ("write_text", "append_text"):
             _arity(f"file.{name}", arguments, 2)
             target = self._file_path(arguments[0])
             _string(f"file.{name}", arguments[1])
             encoded_size = len(arguments[1].encode("utf-8"))
             if encoded_size > 1_000_000:
-                raise StandardLibraryError(f"file.{name}(): text exceeds 1 MB limit")
+                raise StandardLibraryError(f"file.{name}(): text exceeds 1 MB limit", code="E3009", hint="Write no more than 1 MB of UTF-8 text per file.")
             try:
                 if target.exists() and not target.is_file():
-                    raise StandardLibraryError(f"file.{name}(): target is not a file")
+                    raise StandardLibraryError(f"file.{name}(): target is not a file", code="E3008", hint="Choose a regular file name inside .thangix_data.")
                 if name == "append_text":
                     existing_size = target.stat().st_size if target.exists() else 0
                     if existing_size + encoded_size > 1_000_000:
-                        raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit")
+                        raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit", code="E3009", hint="Keep the resulting file at or below 1 MB.")
                     with target.open("a", encoding="utf-8") as stream:
                         stream.write(arguments[1])
                 else:
                     target.write_text(arguments[1], encoding="utf-8")
                 return len(arguments[1])
             except OSError:
-                raise StandardLibraryError(f"file.{name}(): unable to write file") from None
-        raise StandardLibraryError(f"Unknown file function '{name}'")
+                raise StandardLibraryError(f"file.{name}(): unable to write file", code="E3008", hint="Check the file path and available write permissions.") from None
+        raise StandardLibraryError(f"Unknown file function '{name}'", code="E3001", hint="Use one of the documented file functions.")
