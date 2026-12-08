@@ -1,7 +1,7 @@
 import unittest
 
 from thangix.cli import run_source
-from thangix.diagnostics import format_diagnostic
+from thangix.diagnostics import DiagnosticError, format_diagnostic
 from thangix.lexer import Lexer, LexerError
 from thangix.parser import ParseError, Parser
 from thangix.runtime import RuntimeErrorThangix
@@ -60,6 +60,26 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("main.thx:2:7", rendered)
         self.assertIn("print(missing)", rendered)
         self.assertIn("^", rendered)
+        self.assertIn("hint:", rendered)
+
+    def test_explicit_code_is_independent_of_message_text(self):
+        error = DiagnosticError("New wording", code="E7777", hint="Check the input.")
+        self.assertEqual(error.code, "E7777")
+        self.assertEqual(error.hint, "Check the input.")
+
+    def test_explicit_code_overrides_legacy_classification(self):
+        error = RuntimeErrorThangix("Undefined variable 'x'", code="E2998")
+        self.assertEqual(error.code, "E2998")
+
+    def test_location_is_not_overwritten(self):
+        error = RuntimeErrorThangix("failure", line=3, column=5)
+        error.set_location(8, 2)
+        self.assertEqual((error.line, error.column), (3, 5))
+
+    def test_out_of_range_source_location_does_not_crash_formatter(self):
+        error = RuntimeErrorThangix("failure", line=99, column=500)
+        rendered = format_diagnostic(error, "print(1)")
+        self.assertIn("<input>:99:500", rendered)
         self.assertIn("hint:", rendered)
 
     def test_legacy_exception_message_is_preserved(self):
