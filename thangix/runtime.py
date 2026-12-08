@@ -114,6 +114,9 @@ class BoundMethod:
         local.define("self", self.instance)
         for name, value in zip(self.declaration.parameters, arguments):
             local.define(name, value)
+        if interpreter.call_depth >= interpreter.max_call_depth:
+            raise RuntimeErrorThangix("Function call depth limit exceeded", code="E2007")
+        interpreter.call_depth += 1
         previous_loop_depth = interpreter.loop_depth
         interpreter.loop_depth = 0
         try:
@@ -126,6 +129,7 @@ class BoundMethod:
             return None
         finally:
             interpreter.loop_depth = previous_loop_depth
+            interpreter.call_depth -= 1
 
 
 class Interpreter:
