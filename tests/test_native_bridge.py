@@ -193,7 +193,7 @@ class NativeBridgeTests(unittest.TestCase):
         bridge, adapter = self.make_bridge()
         bridge.close()
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute('import native\\nnative.call("math.add_i32", [1, 2])', bridge)
+            self.execute('import native\nnative.call("math.add_i32", [1, 2])', bridge)
         self.assertEqual(caught.exception.code, "E3005")
         self.assertEqual(adapter.calls, [])
 
