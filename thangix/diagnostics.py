@@ -48,7 +48,14 @@ class DiagnosticError(Exception):
             return "E2004", "Check the collection length and use a valid non-negative index."
         if "expects" in text and "argument" in text:
             return "E2005", "Pass the number of arguments required by this function or method."
+        if "undefined property" in text or "undefined method" in text:
+            return "E2008", "Check that the property or method exists on this struct."
+        if "can only be used inside a loop" in text or "can only be used inside a function" in text:
+            return "E2009", "Move this control-flow statement into the required function or loop."
+        if "uncaught throw" in text:
+            return "E2010", "Catch the thrown value with a try/catch block or remove the throw."
         if "unknown standard module" in text:
+            return "E2006", "Import a module listed in the Thangix standard library."
             return "E2006", "Use a module included in the Thangix standard library."
         if "execution step limit" in text or "exceeds execution limit" in text:
             return "E2007", "Reduce repeated work or split the program into smaller operations."
