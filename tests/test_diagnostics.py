@@ -51,6 +51,21 @@ class DiagnosticsTests(unittest.TestCase):
             run_source("import not_a_real_module")
         self.assertEqual(caught.exception.code, "E2006")
 
+    def test_unknown_standard_library_member_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import math\nmath.not_a_function()")
+        self.assertEqual(caught.exception.code, "E2011")
+
+    def test_standard_library_invalid_input_has_type_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import math\nmath.sqrt("bad")')
+        self.assertEqual(caught.exception.code, "E2002")
+
+    def test_standard_library_operation_failure_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import json\njson.parse("{")')
+        self.assertEqual(caught.exception.code, "E2012")
+
     def test_runtime_error_has_statement_location(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("let value = 1\nprint(missing)")
@@ -87,6 +102,18 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("print(missing)", rendered)
         self.assertIn("^", rendered)
         self.assertIn("hint:", rendered)
+
+    def test_tab_indentation_aligns_diagnostic_caret(self):
+        error = RuntimeErrorThangix("failure", line=1, column=2)
+        rendered = format_diagnostic(error, "\tprint(1)")
+        self.assertIn(" 1 |         print(1)", rendered)
+        self.assertIn(" |         ^", rendered)
+
+    def test_wide_unicode_aligns_diagnostic_caret(self):
+        error = RuntimeErrorThangix("failure", line=1, column=3)
+        rendered = format_diagnostic(error, "变量 = 1")
+        self.assertIn(" 1 | 变量 = 1", rendered)
+        self.assertIn(" |     ^", rendered)
 
     def test_explicit_code_is_independent_of_message_text(self):
         error = DiagnosticError("New wording", code="E7777", hint="Check the input.")
