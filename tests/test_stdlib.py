@@ -17,6 +17,38 @@ class StandardLibraryTests(unittest.TestCase):
         self.assertEqual(self.execute("import math\nprint(math.sqrt(81))\nprint(math.pi > 3.0)"), ["9.0", "true"])
 
 
+    def test_math_extended_functions_and_constants(self):
+        self.assertEqual(
+            self.execute(
+                "import math\n"
+                "print(math.sin(math.pi / 2))\n"
+                "print(math.cos(0))\n"
+                "print(math.log(8, 2))\n"
+                "print(math.degrees(math.pi))\n"
+                "print(math.atan2(1, 0) > 1.5)\n"
+                "print(math.is_finite(math.exp(2)))\n"
+                "print(math.tau > 6.28)\n"
+                "print(math.trunc(-2.9))"
+            ),
+            ["1.0", "1.0", "3.0", "180.0", "true", "true", "true", "-2"],
+        )
+
+    def test_math_extended_domain_errors_are_normalized(self):
+        cases = (
+            "import math\nmath.asin(2)",
+            "import math\nmath.acos(-2)",
+            "import math\nmath.log(0)",
+            "import math\nmath.exp(10000)",
+            "import math\nmath.pow(-1, 0.5)",
+        )
+        for source in cases:
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(
+                    RuntimeErrorThangix,
+                    "invalid operation for the supplied arguments",
+                ):
+                    self.execute(source)
+
     def test_math_domain_errors_are_normalized(self):
         cases = (
             "import math\nmath.sqrt(-1)",
