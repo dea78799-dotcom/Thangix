@@ -3,7 +3,7 @@ from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError
 
-MAX_CALL_DEPTH = 100
+MAX_CALL_DEPTH = 40
 
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
