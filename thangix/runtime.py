@@ -563,16 +563,49 @@ class Interpreter:
 
     @staticmethod
     def stringify(value):
-        if value is True: return "true"
-        if value is False: return "false"
-        if value is None: return "null"
-        if isinstance(value, list):
-            return "[" + ", ".join(Interpreter.stringify(item) for item in value) + "]"
-        if isinstance(value, dict):
-            items = (f"{key!r}: {Interpreter.stringify(item)}" for key, item in value.items())
-            return "{" + ", ".join(items) + "}"
-        if isinstance(value, ThangixInstance):
-            return f"<{value.struct_type.name} instance>"
-        if isinstance(value, ThangixStruct):
-            return f"<struct {value.name}>"
-        return str(value)
+        active = set()
+        total_length = 0
+
+        def render(current, depth):
+            nonlocal total_length
+            if depth > 100:
+                raise RuntimeErrorThangix("Value nesting exceeds 100 level limit", code="E2007")
+
+            if isinstance(current, (list, dict)):
+                identity = id(current)
+                if identity in active:
+                    raise RuntimeErrorThangix("Cannot stringify a cyclic value", code="E2007")
+                active.add(identity)
+                try:
+                    if isinstance(current, list):
+                        parts = ["[", *[render(item, depth + 1) for item in current], "]"]
+                        separator = ", "
+                        body = separator.join(parts[1:-1])
+                        result = "[" + body + "]"
+                    else:
+                        items = (
+                            f"{key!r}: {render(item, depth + 1)}"
+                            for key, item in current.items()
+                        )
+                        result = "{" + ", ".join(items) + "}"
+                finally:
+                    active.remove(identity)
+            elif current is True:
+                result = "true"
+            elif current is False:
+                result = "false"
+            elif current is None:
+                result = "null"
+            elif isinstance(current, ThangixInstance):
+                result = f"<{current.struct_type.name} instance>"
+            elif isinstance(current, ThangixStruct):
+                result = f"<struct {current.name}>"
+            else:
+                result = str(current)
+
+            total_length += len(result)
+            if total_length > MAX_STRING_LENGTH:
+                raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+            return result
+
+        return render(value, 0)
