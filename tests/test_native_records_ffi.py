@@ -85,7 +85,7 @@ def _compile_fixture(source_name, compiler_args, library_name, skip_message):
     return temporary, ctypes.CDLL(str(library_path))
 
 
-class _ThxrFixtureTests(unittest.TestCase):
+class _ThxrFixtureTests:
     @classmethod
     def setUpClass(cls):
         cls._temporary, library = _compile_fixture(
@@ -124,7 +124,7 @@ class _ThxrFixtureTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, "E3005")
 
 
-class NativeBridgeCThxrFixtureTests(_ThxrFixtureTests):
+class NativeBridgeCThxrFixtureTests(_ThxrFixtureTests, unittest.TestCase):
     source_name = "native_record_fixture.c"
     compiler_args = ("cc", "-std=c99", "-Wall", "-Wextra", "-Werror",
                      "-shared", "-fPIC")
@@ -132,7 +132,7 @@ class NativeBridgeCThxrFixtureTests(_ThxrFixtureTests):
     skip_message = "C THXR fixture requires Linux and cc"
 
 
-class NativeBridgeRustThxrFixtureTests(_ThxrFixtureTests):
+class NativeBridgeRustThxrFixtureTests(_ThxrFixtureTests, unittest.TestCase):
     source_name = "native_record_fixture.rs"
     compiler_args = ("rustc", "--edition=2021", "--crate-type", "cdylib")
     library_name = "libthangix_thxr_rust.so"
