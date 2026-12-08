@@ -49,6 +49,8 @@ class If: condition: object; then_branch: Block; else_branch: object
 @dataclass
 class While: condition: object; body: Block
 @dataclass
+class DoWhile: condition: object; body: Block
+@dataclass
 class For: name: str; iterable: object; body: Block
 @dataclass
 class Break: pass
@@ -213,6 +215,13 @@ class Parser:
             self.skip_newlines()
             else_branch = self.block() if self.match("else") else None
             return If(condition, then_branch, else_branch)
+        if self.match("do"):
+            self.skip_newlines()
+            body = self.block()
+            self.skip_newlines()
+            self.consume("while", "Expected 'while' after do-while body")
+            condition = self.expression()
+            return DoWhile(condition, body)
         if self.match("while"):
             condition = self.expression()
             self.skip_newlines()
