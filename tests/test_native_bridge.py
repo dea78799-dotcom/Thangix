@@ -509,6 +509,33 @@ class NativeBridgeTests(unittest.TestCase):
             bridge.call("packet.transform", [source])
         self.assertEqual(caught.exception.code, "E3009")
 
+    def test_record_inputs_are_budgeted_before_any_marshalling(self):
+        schema = self.make_record_schema(limit=700_000)
+        registry = RecordSchemaRegistry((schema,))
+        signature = NativeRecordType(41, 1)
+        record = decode_record(schema, encode_record(schema, (b"x" * 600_000, 1)))
+        class CountingAdapter:
+            def __init__(self):
+                self.called = False
+            def invoke(self, _function_id, _arguments):
+                self.called = True
+                return None
+        adapter = CountingAdapter()
+        bridge = NativeBridge(
+            adapter,
+            {"packet.combine": {
+                "arguments": (signature, signature),
+                "result": "void",
+                "capability": "native.records",
+            }},
+            ("native.records",),
+            registry,
+        )
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("packet.combine", [record, record])
+        self.assertEqual(caught.exception.code, "E3009")
+        self.assertFalse(adapter.called)
+
     def test_record_schema_registry_rejects_invalid_entries(self):
         with self.assertRaises(TypeError):
             RecordSchemaRegistry((object(),))
