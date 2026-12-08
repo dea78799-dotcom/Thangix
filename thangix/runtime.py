@@ -1,4 +1,5 @@
 from pathlib import Path
+import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError
@@ -8,6 +9,7 @@ MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
 MAX_TOTAL_VALUE_ITEMS = 100_000
 MAX_TOTAL_VALUE_STRING_LENGTH = 1_000_000
+MAX_INTEGER_BITS = 4096
 
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
@@ -169,6 +171,16 @@ class Interpreter:
                 error.set_location(*self.last_location)
             raise error from None
 
+    def standard_library_error(self, error):
+        diagnostic = RuntimeErrorThangix(
+            str(error),
+            code=error.code,
+            hint=error.hint,
+        )
+        if self.current_location is not None:
+            diagnostic.set_location(*self.current_location)
+        return diagnostic
+
     def execute_block(self, block, environment):
         previous = self.env
         try:
@@ -199,7 +211,7 @@ class Interpreter:
             try:
                 self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root))
             except StandardLibraryError as error:
-                raise RuntimeErrorThangix(str(error), code="E2006") from None
+                raise RuntimeErrorThangix(str(error), code="E2006", hint=error.hint) from None
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
@@ -313,6 +325,8 @@ class Interpreter:
         if isinstance(node, ast.Literal):
             if type(node.value) is str:
                 self._validate_string_size(node.value)
+            elif type(node.value) in (int, float):
+                self._validate_number_result(node.value)
             return node.value
         if isinstance(node, ast.ArrayLiteral):
             if len(node.elements) > MAX_COLLECTION_ITEMS:
@@ -350,7 +364,7 @@ class Interpreter:
                 try:
                     return instance.get(node.name)
                 except StandardLibraryError as error:
-                    raise RuntimeErrorThangix(str(error)) from None
+                    raise self.standard_library_error(error) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
             if node.name not in instance.fields:
@@ -367,7 +381,7 @@ class Interpreter:
                     self._validate_value(result)
                     return result
                 except StandardLibraryError as error:
-                    raise RuntimeErrorThangix(str(error)) from None
+                    raise self.standard_library_error(error) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have methods", code="E2002")
             method = instance.struct_type.methods.get(node.name)
@@ -378,7 +392,7 @@ class Interpreter:
             value = self.evaluate(node.right)
             if node.operator == "-":
                 self.require_number(value, "Unary '-'")
-                return -value
+                return self._validate_number_result(-value)
             if node.operator == "!":
                 return not self.truthy(value)
         if isinstance(node, ast.Binary):
@@ -395,13 +409,26 @@ class Interpreter:
                         raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
                     return left + right
                 self.require_numbers(left, right, op)
-                return left + right
+                if type(left) is int and type(right) is int and max(left.bit_length(), right.bit_length()) > MAX_INTEGER_BITS:
+                    raise RuntimeErrorThangix("Integer exceeds 4096-bit limit", code="E2007")
+                return self._validate_number_result(left + right)
             if op in ("-", "*", "/", "%"):
                 self.require_numbers(left, right, op)
-                if op == "-": return left - right
-                if op == "*": return left * right
-                if right == 0: raise RuntimeErrorThangix("Division or modulo by zero", code="E2003")
-                return left / right if op == "/" else left % right
+                if type(left) is int and type(right) is int:
+                    if max(left.bit_length(), right.bit_length()) > MAX_INTEGER_BITS:
+                        raise RuntimeErrorThangix("Integer exceeds 4096-bit limit", code="E2007")
+                    if op == "*" and left and right and left.bit_length() + right.bit_length() > MAX_INTEGER_BITS + 1:
+                        raise RuntimeErrorThangix("Integer multiplication exceeds 4096-bit limit", code="E2007")
+                if right == 0:
+                    raise RuntimeErrorThangix("Division or modulo by zero", code="E2003")
+                try:
+                    if op == "-": result = left - right
+                    elif op == "*": result = left * right
+                    elif op == "/": result = left / right
+                    else: result = left % right
+                except OverflowError:
+                    raise RuntimeErrorThangix("Numeric result exceeds supported range", code="E2007") from None
+                return self._validate_number_result(result)
             if op in ("<", "<=", ">", ">="):
                 if type(left) is not type(right) or type(left) not in (int, float, str):
                     raise RuntimeErrorThangix(
@@ -452,7 +479,8 @@ class Interpreter:
                     if type(value) is not str:
                         raise RuntimeErrorThangix("to_number() requires a string or number", code="E2002")
                     try:
-                        return float(value) if any(ch in value for ch in ".eE") else int(value)
+                        result = float(value) if any(ch in value for ch in ".eE") else int(value)
+                        return self._validate_number_result(result)
                     except ValueError:
                         raise RuntimeErrorThangix("to_number() cannot convert this string", code="E2002") from None
                 if type(value) is not str:
@@ -509,6 +537,15 @@ class Interpreter:
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function", code="E2001")
             return function.call(self, arguments)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}", code="E2099")
+
+    @staticmethod
+    def _validate_number_result(value):
+        if type(value) is int:
+            if value.bit_length() > MAX_INTEGER_BITS:
+                raise RuntimeErrorThangix("Integer exceeds 4096-bit limit", code="E2007")
+        elif type(value) is float and not math.isfinite(value):
+            raise RuntimeErrorThangix("Numeric result must be finite", code="E2007")
+        return value
 
     @staticmethod
     def _validate_string_size(value):
@@ -605,16 +642,58 @@ class Interpreter:
 
     @staticmethod
     def stringify(value):
-        if value is True: return "true"
-        if value is False: return "false"
-        if value is None: return "null"
-        if isinstance(value, list):
-            return "[" + ", ".join(Interpreter.stringify(item) for item in value) + "]"
-        if isinstance(value, dict):
-            items = (f"{key!r}: {Interpreter.stringify(item)}" for key, item in value.items())
-            return "{" + ", ".join(items) + "}"
-        if isinstance(value, ThangixInstance):
-            return f"<{value.struct_type.name} instance>"
-        if isinstance(value, ThangixStruct):
-            return f"<struct {value.name}>"
-        return str(value)
+        active = set()
+
+        def render(current, depth):
+            if depth > 100:
+                raise RuntimeErrorThangix("Value nesting exceeds 100 level limit", code="E2007")
+
+            if isinstance(current, (list, dict)):
+                identity = id(current)
+                if identity in active:
+                    raise RuntimeErrorThangix("Cannot stringify a cyclic value", code="E2007")
+                active.add(identity)
+                try:
+                    if isinstance(current, list):
+                        parts = []
+                        length = 2
+                        for item in current:
+                            rendered = render(item, depth + 1)
+                            addition = len(rendered) + (2 if parts else 0)
+                            if length + addition > MAX_STRING_LENGTH:
+                                raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+                            parts.append(rendered)
+                            length += addition
+                        return "[" + ", ".join(parts) + "]"
+
+                    parts = []
+                    length = 2
+                    for key, item in current.items():
+                        rendered = f"{key!r}: {render(item, depth + 1)}"
+                        addition = len(rendered) + (2 if parts else 0)
+                        if length + addition > MAX_STRING_LENGTH:
+                            raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+                        parts.append(rendered)
+                        length += addition
+                    return "{" + ", ".join(parts) + "}"
+                finally:
+                    active.remove(identity)
+
+            if current is True:
+                result = "true"
+            elif current is False:
+                result = "false"
+            elif current is None:
+                result = "null"
+            elif isinstance(current, ThangixInstance):
+                result = f"<{current.struct_type.name} instance>"
+            elif isinstance(current, ThangixStruct):
+                result = f"<struct {current.name}>"
+            else:
+                result = str(current)
+
+            if len(result) > MAX_STRING_LENGTH:
+                raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+            return result
+
+        return render(value, 0)
