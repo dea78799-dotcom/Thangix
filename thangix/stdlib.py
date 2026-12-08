@@ -24,7 +24,7 @@ class StandardLibraryError(Exception):
         if "cannot pop an empty array" in text:
             return "E2004"
         if any(term in text for term in (
-            "file path", "symbolic link", "data directory", "file does not exist",
+            "file path must stay", "symbolic link", "data directory", "file does not exist",
             "file exceeds", "unable to read", "unable to write", "input is unavailable",
         )):
             return "E2012"
