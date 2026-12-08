@@ -11,7 +11,7 @@ class DiagnosticError(Exception):
         self.category = self.default_category
         self.code, self.hint = self._classify(self.message, self.category)
         if self.line is None:
-            match = re.search(r" at (\\d+):(\\d+)$", self.message)
+            match = re.search(r" at (\d+):(\d+)$", self.message)
             if match:
                 self.line, self.column = int(match.group(1)), int(match.group(2))
 
@@ -21,7 +21,7 @@ class DiagnosticError(Exception):
         if category == "lexer":
             if "unexpected character" in text: return "E0001", "Remove the unsupported character or replace it with a valid Thangix token."
             if "unterminated string" in text: return "E0002", "Close the string with a matching double quote."
-            if "invalid escape" in text: return "E0003", "Use only the supported string escape sequences: \\n, \\t, \\" and \\\\."
+            if "invalid escape" in text: return "E0003", "Use only supported string escape sequences such as newline and tab."
             return "E0099", "Check the source text near the reported position."
         if category == "parser":
             if "trusted standard module" in text or "file paths and external modules" in text: return "E0101", "Import a built-in standard module by its bare name, for example: import math."
@@ -53,4 +53,4 @@ def format_diagnostic(error, source, source_name="<input>"):
         width = len(str(error.line))
         output.extend([" " * (width + 1) + " |", f" {error.line:>{width}} | {line_text}", " " * (width + 1) + " | " + " " * max(0, (error.column or 1) - 1) + "^"])
     output.append(f" hint: {error.hint}")
-    return "\\n".join(output)
+    return "\n".join(output)
