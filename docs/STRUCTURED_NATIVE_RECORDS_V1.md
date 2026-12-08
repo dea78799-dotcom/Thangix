@@ -205,3 +205,5 @@ Phase J adds a host-only immutable registry and schema-bound NativeBridge signat
 - The registry and signature descriptors are host APIs only. Thangix source syntax, imports, runtime values, and standard-library APIs are unchanged; source programs cannot construct, register, enumerate, or pass structured records through this phase.
 
 Phase J does not add native loading, symbol lookup, JNI, callbacks, pointers, zero-copy, dynamic schemas, schema migrations, or platform-specific adapters. C/Rust fixture verification of record bytes remains a separate follow-up gate.
+
+- Regression coverage is in `tests/test_native_bridge.py`: exact schema lookup, immutable registry, missing registry/version, host-side record round-trip, wrong-schema rejection before adapter invocation, malformed output rejection, and aggregate input/output preflight.
