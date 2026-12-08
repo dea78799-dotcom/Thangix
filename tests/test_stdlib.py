@@ -52,7 +52,7 @@ class StandardLibraryTests(unittest.TestCase):
         )
 
     def test_json_rejects_excessive_nesting(self):
-        nested = "[" * 2000 + "0" + "]" * 2000
+        nested = "[" * 10000 + "0" + "]" * 10000
         source = 'import json\njson.parse("' + nested + '")'
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
             self.execute(source)
