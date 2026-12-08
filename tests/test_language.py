@@ -49,7 +49,7 @@ class ThangixTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0115")
 
     def test_integer_arithmetic_obeys_bit_limit(self):
-        source = "let value = 2\\n" + "value = value * value\\n" * 12
+        source = "let value = 2\n" + "value = value * value\n" * 12
         with self.assertRaisesRegex(RuntimeErrorThangix, "Integer size limit") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
