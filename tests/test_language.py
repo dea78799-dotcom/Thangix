@@ -49,19 +49,19 @@ class ThangixTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0115")
 
     def test_string_concatenation_obeys_size_limit(self):
-        source = 'let value = "x"\\nwhile len(value) < 1000000 { value = value + value }'
+        source = 'let value = "x"\nwhile len(value) < 1000000 { value = value + value }'
         with self.assertRaisesRegex(RuntimeErrorThangix, "String length limit") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
     def test_array_growth_obeys_item_limit(self):
-        source = "let values = range(100000)\\npush(values, 1)"
+        source = "let values = range(100000)\npush(values, 1)"
         with self.assertRaisesRegex(RuntimeErrorThangix, "Array item limit") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
     def test_standard_list_growth_obeys_item_limit(self):
-        source = "import list\\nlet values = range(100000)\\nlist.push(values, 1)"
+        source = "import list\nlet values = range(100000)\nlist.push(values, 1)"
         with self.assertRaisesRegex(RuntimeErrorThangix, "item limit") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
