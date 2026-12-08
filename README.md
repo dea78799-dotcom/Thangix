@@ -46,6 +46,7 @@ Thangix source files use the `.thx` extension.
 - Line comments: `//`
 - Parentheses and operator precedence
 - Runtime execution-step limit
+- Frontend resource limits: 5 MB source files, 500,000 tokens, and 100,000 parsed statements
 - Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`
 
 ## Standard library example
@@ -76,7 +77,9 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | Code | Meaning |
 |---|---|
 | E0001–E0003 | Lexer errors: invalid character, unterminated string, invalid escape |
+| E0004–E0007 | Lexer resource limits: numeric literal digits, string length, source size, token count |
 | E0101–E0114 | Parser errors: unsafe imports, syntax expectations, duplicate declarations, invalid assignment |
+| E0105 | Parser statement-count limit |
 | E2001 | Undefined variable or non-callable identifier |
 | E2002 | Invalid type or value for an operation |
 | E2003 | Division or modulo by zero |
@@ -103,6 +106,7 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E4003 | Source file could not be read or resolved |
 | E4004 | Source file is not valid UTF-8 |
 | E4005 | Invalid source file extension |
+| E4006 | Source file exceeds the input-size limit |
 
 ## Example
 
