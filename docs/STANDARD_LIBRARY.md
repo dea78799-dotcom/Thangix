@@ -56,7 +56,7 @@ with normal dictionary indexing, including nested objects and arrays.
 - `time.iso()`: current UTC date and time in ISO 8601 format.
 
 ### collections
-- `collections.unique(array)`: returns first-occurrence unique values.
+- `collections.unique(array)`: returns first-occurrence unique values while preserving order.
 - `collections.count(array, value)`: counts matching values.
 
 ### system
@@ -67,7 +67,7 @@ with normal dictionary indexing, including nested objects and arrays.
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
 - `io.read_line([prompt])`: reads one line of text.
-- `io.read_number([prompt])`: reads an integer or floating-point number.
+- `io.read_number([prompt])`: reads an integer or finite floating-point number; rejects NaN and infinity.
 
 ### file
 File operations are restricted to the `.thangix_data` directory beside the executed
