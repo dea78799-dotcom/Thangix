@@ -24,6 +24,7 @@ class StandardLibraryTests(unittest.TestCase):
             "\\\\?\\UNC\\server\\share",
             "\\\\.\\C:",
             "\\\\?\\GLOBALROOT",
+            "\\\\?\\Device\\HarddiskVolume1",
             "\\\\?\\Volume{12345678-1234-1234-1234-123456789abc}",
         ):
             with self.subTest(drive=drive):
