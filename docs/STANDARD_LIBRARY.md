@@ -96,13 +96,24 @@ The host registration defines a fixed ABI signature and required capability for 
 function ID. Supported scalar types are `i32`, `u32`, `i64`, `u64`, `f32`,
 `f64`, `bool`, `string`, and `void` results. Booleans are not accepted as integers.
 Strings are UTF-8 and limited to 65536 bytes per argument or result. Calls are limited
-to 32 arguments and 100000 calls per bridge instance. Unsupported pointers, callbacks,
-variadic functions, arbitrary library paths, and arbitrary symbol lookup are not exposed.
+to 32 arguments and 100000 attempted calls per bridge instance. Unsupported pointers,
+callbacks, variadic functions, arbitrary library paths, and arbitrary symbol lookup are
+not exposed.
 
-A missing bridge, missing capability, unknown function ID, invalid signature value, or
-host failure produces a structured standard-library diagnostic. Native functions run
-with the authority of the trusted host process; this bridge is not a sandbox. Only inject
-adapters and registrations that the embedding application explicitly trusts.
+The host controls the adapter's lifetime. `NativeBridge.close()` is idempotent and
+prevents new calls; it does not close or destroy the adapter or any library owned by the
+host. Calls admitted before closure may finish. The embedding host must keep the adapter
+and its native resources alive until those in-flight calls finish, then release them using
+its own lifecycle policy. A closed bridge cannot be reopened; create a new bridge with a
+trusted adapter to resume native calls. Concurrent call admission and closure are
+synchronized, but the host adapter must provide its own thread-safety if calls can run
+concurrently.
+
+A missing bridge, closed bridge, missing capability, unknown function ID, invalid
+signature value, or host failure produces a structured standard-library diagnostic.
+Native functions run with the authority of the trusted host process; this bridge is not
+a sandbox. Only inject adapters and registrations that the embedding application
+explicitly trusts.
 
 ## Errors and behavior
 
