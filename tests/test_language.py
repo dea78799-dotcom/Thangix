@@ -66,6 +66,21 @@ class ThangixTests(unittest.TestCase):
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
+    def test_string_split_result_obeys_item_limit(self):
+        from thangix.runtime import RuntimeErrorThangix
+        value = ",".join(["x"] * 100_001)
+        source = 'import string\\nstring.split("' + value + '", ",")'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "exceeds execution limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_json_parse_result_obeys_item_limit(self):
+        value = "[" + ",".join(["0"] * 100_001) + "]"
+        source = 'import json\\njson.parse("' + value + '")'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "exceeds execution limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
     def test_oversized_array_literal_is_rejected_before_allocation(self):
         source = "let values = [" + ",".join(["0"] * 100_001) + "]"
         with self.assertRaisesRegex(RuntimeErrorThangix, "Collection item limit") as caught:
