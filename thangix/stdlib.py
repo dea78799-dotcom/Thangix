@@ -264,7 +264,109 @@ def _time(name, args):
     raise StandardLibraryError(f"Unknown time function '{name}'", code="E3001", hint="Check the time module API for supported functions.")
 
 
+def _dict(name, args):
+    arities = {
+        "size": 1, "has": 2, "get": (2, 3), "set": 3,
+        "remove": 2, "keys": 1, "values": 1, "entries": 1, "merge": 2,
+    }
+    if name not in arities:
+        raise StandardLibraryError(f"Unknown dict function '{name}'", code="E3001", hint="Check the dict module API for supported functions.")
+    expected = arities[name]
+    if isinstance(expected, tuple):
+        _arity(f"dict.{name}", args, *expected)
+    else:
+        _arity(f"dict.{name}", args, expected)
+
+    def require_object(value):
+        if type(value) is not dict:
+            raise StandardLibraryError(f"dict.{name}() requires a dictionary", code="E3003", hint="Pass a dictionary value, such as an object returned by json.parse().")
+        if len(value) > MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError(f"dict.{name}() dictionary exceeds 100000 item limit", code="E3009", hint="Keep dictionaries at or below 100000 items.")
+
+    def require_key(value):
+        if type(value) is not str:
+            raise StandardLibraryError(f"dict.{name}() key must be a string", code="E3003", hint="Pass a string dictionary key.")
+
+    if name == "merge":
+        left, right = args
+        require_object(left)
+        require_object(right)
+        if any(type(key) is not str for key in left) or any(type(key) is not str for key in right):
+            raise StandardLibraryError("dict.merge() requires string keys", code="E3003", hint="Use string keys in both dictionaries.")
+        result = left.copy()
+        result.update(right)
+        if len(result) > MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("dict.merge() result exceeds 100000 item limit", code="E3009", hint="Keep the merged dictionary at or below 100000 items.")
+        return result
+
+    obj = args[0]
+    require_object(obj)
+    if name == "size":
+        return len(obj)
+    if name == "keys":
+        return list(obj.keys())
+    if name == "values":
+        return list(obj.values())
+    if name == "entries":
+        return [[key, value] for key, value in obj.items()]
+    key = args[1]
+    require_key(key)
+    if name == "has":
+        return key in obj
+    if name == "get":
+        return obj.get(key, args[2] if len(args) == 3 else None)
+    if name == "set":
+        if key not in obj and len(obj) >= MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("dict.set() dictionary exceeds 100000 item limit", code="E3009", hint="Keep dictionaries at or below 100000 items.")
+        obj[key] = args[2]
+        return args[2]
+    if name == "remove":
+        return obj.pop(key, None) is not None if key in obj else False
+
+
 def _collections(name, args):
+    if name == "flatten":
+        _arity("collections.flatten", args, 1)
+        _array("collections.flatten", args[0])
+        result = []
+        active = {id(args[0])}
+        stack = [(iter(args[0]), id(args[0]))]
+        try:
+            while stack:
+                iterator, parent_id = stack[-1]
+                try:
+                    item = next(iterator)
+                except StopIteration:
+                    stack.pop()
+                    active.remove(parent_id)
+                    continue
+                if type(item) is list:
+                    item_id = id(item)
+                    if item_id in active:
+                        raise StandardLibraryError("collections.flatten() cannot process cyclic arrays", code="E3004", hint="Remove circular references before flattening arrays.")
+                    active.add(item_id)
+                    stack.append((iter(item), item_id))
+                else:
+                    if len(result) >= MAX_COLLECTION_ITEMS:
+                        raise StandardLibraryError("collections.flatten() result exceeds 100000 item limit", code="E3009", hint="Keep the flattened array at or below 100000 items.")
+                    result.append(item)
+        except RecursionError:
+            raise StandardLibraryError("collections.flatten() could not traverse the supplied arrays", code="E3004", hint="Avoid excessively nested arrays.") from None
+        return result
+    if name == "frequency":
+        _arity("collections.frequency", args, 1)
+        _array("collections.frequency", args[0])
+        result = {}
+        try:
+            for item in args[0]:
+                try:
+                    hash(item)
+                except TypeError:
+                    raise StandardLibraryError("collections.frequency() items must be hashable scalar values", code="E3003", hint="Use numbers, strings, booleans, or null; nested arrays and dictionaries are not supported.") from None
+                result[item] = result.get(item, 0) + 1
+        except RecursionError:
+            raise StandardLibraryError("collections.frequency() could not compare recursively nested values", code="E3004", hint="Avoid cyclic or excessively nested values.") from None
+        return result
     if name == "unique":
         _arity("collections.unique", args, 1)
         _array("collections.unique", args[0])
@@ -312,6 +414,7 @@ MODULES = {
     "json": (_json, {}),
     "time": (_time, {}),
     "collections": (_collections, {}),
+    "dict": (_dict, {}),
     "system": (None, {
         "name": platform.system(),
         "version": platform.python_version(),
