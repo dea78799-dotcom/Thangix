@@ -536,6 +536,99 @@ class NativeBridgeTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E3009")
         self.assertFalse(adapter.called)
 
+    def test_mixed_record_and_bytes_inputs_share_preflight_budget(self):
+        schema = self.make_record_schema(limit=700_000)
+        registry = RecordSchemaRegistry((schema,))
+        signature = NativeRecordType(41, 1)
+        record = decode_record(schema, encode_record(schema, (b"r" * 600_000, 1)))
+
+        class CountingAdapter:
+            def __init__(self):
+                self.called = False
+
+            def invoke(self, _function_id, _arguments):
+                self.called = True
+                return None
+
+        adapter = CountingAdapter()
+        bridge = NativeBridge(
+            adapter,
+            {"packet.combine": {
+                "arguments": (signature, "bytes"),
+                "result": "void",
+                "capability": "native.records",
+            }},
+            ("native.records",),
+            registry,
+        )
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("packet.combine", [record, NativeBuffer(b"b" * 500_000)])
+        self.assertEqual(caught.exception.code, "E3009")
+        self.assertFalse(adapter.called)
+
+    def test_record_input_and_bytes_output_share_aggregate_budget(self):
+        schema = self.make_record_schema(limit=700_000)
+        registry = RecordSchemaRegistry((schema,))
+        signature = NativeRecordType(41, 1)
+        record = decode_record(schema, encode_record(schema, (b"r" * 600_000, 1)))
+
+        class BytesOutputAdapter:
+            def invoke(self, _function_id, _arguments):
+                return NativeBuffer(b"o" * 500_000)
+
+        bridge = NativeBridge(
+            BytesOutputAdapter(),
+            {"packet.transform": {
+                "arguments": (signature,),
+                "result": "bytes",
+                "capability": "native.records",
+            }},
+            ("native.records",),
+            registry,
+        )
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("packet.transform", [record])
+        self.assertEqual(caught.exception.code, "E3009")
+
+    def test_bytes_input_and_record_output_share_aggregate_budget(self):
+        schema = self.make_record_schema(limit=700_000)
+        registry = RecordSchemaRegistry((schema,))
+        signature = NativeRecordType(41, 1)
+
+        class RecordOutputAdapter:
+            def invoke(self, _function_id, _arguments):
+                return encode_record(schema, (b"o" * 500_000, 2))
+
+        bridge = NativeBridge(
+            RecordOutputAdapter(),
+            {"packet.transform": {
+                "arguments": ("bytes",),
+                "result": signature,
+                "capability": "native.records",
+            }},
+            ("native.records",),
+            registry,
+        )
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("packet.transform", [NativeBuffer(b"i" * 600_000)])
+        self.assertEqual(caught.exception.code, "E3009")
+
+    def test_native_buffer_copies_non_contiguous_memoryview(self):
+        source = bytearray(b"abcdefgh")
+        view = memoryview(source)[::2]
+        buffer = NativeBuffer(view)
+        source[0] = ord("z")
+        self.assertEqual(buffer.data, b"aceg")
+        self.assertEqual(buffer.size, 4)
+
+    def test_adapter_failure_releases_call_slot_and_close_completes(self):
+        bridge, _ = self.make_bridge(adapter=BrokenNativeAdapter())
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("math.add_i32", [1, 2])
+        self.assertEqual(caught.exception.code, "E3005")
+        bridge.close()
+        self.assertTrue(bridge.closed)
+
     def test_record_schema_registry_rejects_invalid_entries(self):
         with self.assertRaises(TypeError):
             RecordSchemaRegistry((object(),))
