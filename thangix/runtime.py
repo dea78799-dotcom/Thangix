@@ -9,6 +9,7 @@ MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
 MAX_TOTAL_VALUE_ITEMS = 100_000
 MAX_TOTAL_VALUE_STRING_LENGTH = 1_000_000
+MAX_VALUE_NESTING_DEPTH = 100
 MAX_INTEGER_BITS = 4096
 
 class RuntimeErrorThangix(DiagnosticError):
@@ -569,55 +570,71 @@ class Interpreter:
 
     @classmethod
     def _validate_value(cls, value, additional_items=()):
-        pending = [value, *additional_items]
-        seen = set()
+        pending = [(value, 1, False), *((item, 2, False) for item in additional_items)]
+        active = set()
+        seen_depth = {}
+        counted_containers = set()
+        seen_strings = set()
         total_items = 0
         total_string_length = 0
+
         while pending:
-            current = pending.pop()
-            if type(current) is str:
-                cls._validate_string_size(current)
-                total_string_length += len(current)
-                if total_string_length > MAX_TOTAL_VALUE_STRING_LENGTH:
+            current, depth, exiting = pending.pop()
+            if isinstance(current, (list, dict, ThangixInstance)):
+                identity = id(current)
+                if exiting:
+                    active.remove(identity)
+                    continue
+                if depth > MAX_VALUE_NESTING_DEPTH:
                     raise RuntimeErrorThangix(
-                        "Nested value graph exceeds 1000000 total string character limit",
+                        "Nested value graph nesting exceeds 100 levels (100 level nesting depth limit)",
                         code="E2007",
                     )
+                if identity in active:
+                    continue
+                if seen_depth.get(identity, -1) >= depth:
+                    continue
+                seen_depth[identity] = depth
+                active.add(identity)
+                pending.append((current, depth, True))
+
+                if identity not in counted_containers:
+                    counted_containers.add(identity)
+                    if isinstance(current, (list, dict)):
+                        if len(current) > MAX_COLLECTION_ITEMS:
+                            kind = "Array" if isinstance(current, list) else "Dictionary"
+                            raise RuntimeErrorThangix(f"{kind} exceeds 100000 item limit", code="E2007")
+                        total_items += len(current)
+                        if current is value:
+                            total_items += len(additional_items)
+                    else:
+                        total_items += len(current.fields)
+                    if total_items > MAX_TOTAL_VALUE_ITEMS:
+                        raise RuntimeErrorThangix(
+                            "Nested value graph exceeds 100000 item limit (total collection item limit)",
+                            code="E2007",
+                        )
+
+                if isinstance(current, list):
+                    pending.extend((item, depth + 1, False) for item in current)
+                elif isinstance(current, dict):
+                    pending.extend((item, depth + 1, False) for item in current.keys())
+                    pending.extend((item, depth + 1, False) for item in current.values())
+                else:
+                    pending.extend((item, depth + 1, False) for item in current.fields.values())
+            elif type(current) is str:
+                cls._validate_string_size(current)
+                identity = id(current)
+                if identity not in seen_strings:
+                    seen_strings.add(identity)
+                    total_string_length += len(current)
+                    if total_string_length > MAX_TOTAL_VALUE_STRING_LENGTH:
+                        raise RuntimeErrorThangix(
+                            "Nested value graph exceeds 1000000 total string character limit",
+                            code="E2007",
+                        )
             elif type(current) in (int, float):
                 cls._validate_number_result(current)
-            elif isinstance(current, (list, dict)):
-                identity = id(current)
-                if identity in seen:
-                    continue
-                seen.add(identity)
-                if len(current) > MAX_COLLECTION_ITEMS:
-                    kind = "Array" if isinstance(current, list) else "Dictionary"
-                    raise RuntimeErrorThangix(f"{kind} exceeds 100000 item limit", code="E2007")
-                total_items += len(current)
-                if current is value:
-                    total_items += len(additional_items)
-                if total_items > MAX_TOTAL_VALUE_ITEMS:
-                    raise RuntimeErrorThangix(
-                        "Nested value graph exceeds 100000 item limit (total collection item limit)",
-                        code="E2007",
-                    )
-                if isinstance(current, list):
-                    pending.extend(current)
-                else:
-                    pending.extend(current.keys())
-                    pending.extend(current.values())
-            elif isinstance(current, ThangixInstance):
-                identity = id(current)
-                if identity in seen:
-                    continue
-                seen.add(identity)
-                total_items += len(current.fields)
-                if total_items > MAX_TOTAL_VALUE_ITEMS:
-                    raise RuntimeErrorThangix(
-                        "Nested value graph exceeds 100000 item limit (total collection item limit)",
-                        code="E2007",
-                    )
-                pending.extend(current.fields.values())
 
     @staticmethod
     def require_builtin_arity(name, arguments, expected):
