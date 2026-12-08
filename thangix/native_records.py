@@ -153,7 +153,10 @@ def _append_value(payload, field, value):
         minimum, maximum = _INTEGER_RANGES[kind]
         if not minimum <= value <= maximum:
             raise NativeRecordError(f"field '{field.name}' is outside the {kind} range")
-        payload.extend(struct.pack(_FIXED_FORMATS[kind], value))
+        encoded = struct.pack(_FIXED_FORMATS[kind], value)
+        if len(payload) + len(encoded) > MAX_RECORD_BYTES:
+            raise NativeRecordError("encoded record exceeds the 1 MiB limit")
+        payload.extend(encoded)
         return
     if kind in ("f32", "f64"):
         if type(value) is not float or not math.isfinite(value):
@@ -170,6 +173,8 @@ def _append_value(payload, field, value):
     if kind == "bool":
         if type(value) is not bool:
             raise NativeRecordError(f"field '{field.name}' must be a boolean")
+        if len(payload) + 1 > MAX_RECORD_BYTES:
+            raise NativeRecordError("encoded record exceeds the 1 MiB limit")
         payload.append(1 if value else 0)
         return
     if kind == "string":
@@ -181,7 +186,7 @@ def _append_value(payload, field, value):
             raise NativeRecordError(f"field '{field.name}' is not valid UTF-8 text") from None
         if len(encoded) > field.max_length:
             raise NativeRecordError(f"field '{field.name}' exceeds its UTF-8 byte limit")
-        if THXR_HEADER_SIZE + len(payload) + 4 + len(encoded) > MAX_RECORD_BYTES:
+        if len(payload) + 4 + len(encoded) > MAX_RECORD_BYTES:
             raise NativeRecordError("encoded record exceeds the 1 MiB limit")
         payload.extend(struct.pack("<I", len(encoded)))
         payload.extend(encoded)
@@ -191,7 +196,7 @@ def _append_value(payload, field, value):
             raise NativeRecordError(f"field '{field.name}' must be immutable bytes")
         if len(value) > field.max_length:
             raise NativeRecordError(f"field '{field.name}' exceeds its byte limit")
-        if THXR_HEADER_SIZE + len(payload) + 4 + len(value) > MAX_RECORD_BYTES:
+        if len(payload) + 4 + len(value) > MAX_RECORD_BYTES:
             raise NativeRecordError("encoded record exceeds the 1 MiB limit")
         payload.extend(struct.pack("<I", len(value)))
         payload.extend(value)
@@ -207,21 +212,21 @@ def encode_record(schema, values):
         raise TypeError("record values must be a tuple or list")
     if len(values) != len(schema.fields):
         raise NativeRecordError("record value count does not match schema")
-    payload = bytearray()
+    encoded = bytearray(THXR_HEADER_SIZE)
     for field, value in zip(schema.fields, values):
-        _append_value(payload, field, value)
-        if THXR_HEADER_SIZE + len(payload) > MAX_RECORD_BYTES:
-            raise NativeRecordError("encoded record exceeds the 1 MiB limit")
-    encoded = bytearray(_HEADER.pack(
+        _append_value(encoded, field, value)
+    payload_length = len(encoded) - THXR_HEADER_SIZE
+    _HEADER.pack_into(
+        encoded,
+        0,
         THXR_MAGIC,
         THXR_FORMAT_MAJOR,
         THXR_FORMAT_MINOR,
         schema.schema_id,
         schema.version,
         len(schema.fields),
-        len(payload),
-    ))
-    encoded.extend(payload)
+        payload_length,
+    )
     return NativeBuffer(encoded)
 
 
