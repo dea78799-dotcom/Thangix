@@ -18,6 +18,10 @@ not native loading functionality exposed by the Thangix language.
   `NativeBridge`. The 512 KiB input plus 512 KiB output test reaches the exact aggregate
   limit.
 
+## Running the fixture tests
+
+Run the focused suite with `python -m unittest discover -s tests -p "test_native_bridge_bytes_ffi.py"`.
+
 ## Coverage
 
 Both fixture suites cover binary data containing embedded NUL and high-bit bytes, empty
