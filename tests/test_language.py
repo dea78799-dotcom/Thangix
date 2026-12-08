@@ -35,6 +35,23 @@ class ThangixTests(unittest.TestCase):
         source = 'fn factorial(n) { if n <= 1 { return 1 } return n * factorial(n - 1) }\nprint(factorial(5))'
         self.assertEqual(self.execute(source), ["120"])
 
+    def test_recursive_function_respects_call_depth_limit(self):
+        source = (
+            'fn recurse(n) { return recurse(n + 1) }\n'
+            'fn add(a, b) { return a + b }\n'
+            'try { recurse(0) } catch (error) { print("caught") }\n'
+            'print(add(2, 3))'
+        )
+        self.assertEqual(self.execute(source), ["caught", "5"])
+
+    def test_recursive_method_respects_call_depth_limit(self):
+        source = (
+            'struct Runner { fn recurse(n) { return self.recurse(n + 1) } }\n'
+            'let runner = Runner()\n'
+            'try { runner.recurse(0) } catch (error) { print("caught") }'
+        )
+        self.assertEqual(self.execute(source), ["caught"])
+
     def test_function_without_return(self):
         self.assertEqual(self.execute('fn announce() { print("ready") }\nannounce()'), ["ready"])
 
