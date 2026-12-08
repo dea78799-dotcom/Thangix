@@ -132,6 +132,60 @@ class DiagnosticsTests(unittest.TestCase):
             run_source("print(missing)")
         self.assertEqual(caught.exception.stack_trace, [])
 
+    def test_undefined_variable_suggests_visible_identifier(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("let score = 10\nprint(socre)")
+        self.assertEqual(caught.exception.code, "E2001")
+        self.assertEqual(caught.exception.suggestion, "score")
+        rendered = format_diagnostic(caught.exception, "let score = 10\nprint(socre)")
+        self.assertIn("Did you mean 'score'?", rendered)
+
+    def test_local_variable_suggestion_uses_enclosing_scopes(self):
+        source = "fn calculate() { let amount = 5; print(amout) }\ncalculate()"
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source)
+        self.assertEqual(caught.exception.suggestion, "amount")
+
+    def test_unknown_builtin_call_suggests_builtin_name(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('pritn("hello")')
+        self.assertEqual(caught.exception.suggestion, "print")
+
+    def test_undefined_assignment_suggests_visible_identifier(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("let total = 1\ntotla = 2")
+        self.assertEqual(caught.exception.suggestion, "total")
+
+    def test_undefined_struct_property_suggests_existing_field(self):
+        source = "struct Item { name }\nlet item = Item()\nprint(item.nmae)"
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source)
+        self.assertEqual(caught.exception.code, "E2008")
+        self.assertEqual(caught.exception.suggestion, "name")
+
+    def test_undefined_struct_method_suggests_existing_method(self):
+        source = (
+            "struct Worker {\n"
+            "  fn execute() {}\n"
+            "}\n"
+            "let worker = Worker()\n"
+            "worker.exectue()"
+        )
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source)
+        self.assertEqual(caught.exception.code, "E2008")
+        self.assertEqual(caught.exception.suggestion, "execute")
+
+    def test_unrelated_identifier_does_not_receive_false_suggestion(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("let score = 10\nprint(unknown_xyz)")
+        self.assertIsNone(caught.exception.suggestion)
+
+    def test_ambiguous_identifier_does_not_receive_false_suggestion(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("let cat = 1\nlet car = 2\nprint(ca)")
+        self.assertIsNone(caught.exception.suggestion)
+
     def test_runtime_division_error_has_explicit_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("print(10 / 0)")

@@ -1,11 +1,43 @@
+import difflib
 import re
 import unicodedata
+
+
+def suggest_name(name, candidates, *, cutoff=0.72):
+    """Return one unambiguous, close identifier match or None."""
+    if not isinstance(name, str) or not name or len(name) > 128:
+        return None
+
+    choices = []
+    seen = {name}
+    for candidate in candidates:
+        if (
+            isinstance(candidate, str)
+            and candidate not in seen
+            and candidate
+            and len(candidate) <= 128
+            and abs(len(candidate) - len(name)) <= max(2, len(name) // 2)
+        ):
+            seen.add(candidate)
+            choices.append(candidate)
+            if len(choices) >= 512:
+                break
+
+    matches = difflib.get_close_matches(name, choices, n=2, cutoff=cutoff)
+    if not matches:
+        return None
+    if len(matches) > 1:
+        best = difflib.SequenceMatcher(None, name, matches[0]).ratio()
+        second = difflib.SequenceMatcher(None, name, matches[1]).ratio()
+        if best - second < 0.08:
+            return None
+    return matches[0]
 
 
 class DiagnosticError(Exception):
     default_category = "runtime"
 
-    def __init__(self, message, line=None, column=None, *, code=None, hint=None):
+    def __init__(self, message, line=None, column=None, *, code=None, hint=None, suggestion=None):
         super().__init__(str(message))
         self.message = str(message)
         self.line = line
@@ -16,6 +48,7 @@ class DiagnosticError(Exception):
         classified_code, classified_hint = self._classify(self.message, self.category)
         self.code = code or classified_code
         self.hint = hint or classified_hint
+        self.suggestion = suggestion
 
         if self.line is None:
             match = re.search(r" at (\d+):(\d+)$", self.message)
@@ -120,4 +153,6 @@ def format_diagnostic(error, source, source_name="<input>"):
             output.append(f"  at {name} ({frame_location})")
 
     output.append(f" hint: {error.hint}")
+    if error.suggestion:
+        output.append(f" help: Did you mean '{error.suggestion}'?")
     return "\n".join(output)
