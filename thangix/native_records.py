@@ -168,7 +168,10 @@ def _append_value(payload, field, value):
         rounded = struct.unpack(_FIXED_FORMATS[kind], encoded)[0]
         if not math.isfinite(rounded):
             raise NativeRecordError(f"field '{field.name}' is outside the {kind} range")
-        payload.extend(b"\\x00" * len(encoded) if rounded == 0.0 else encoded)
+        encoded = bytes(len(encoded)) if rounded == 0.0 else encoded
+        if len(payload) + len(encoded) > MAX_RECORD_BYTES:
+            raise NativeRecordError("encoded record exceeds the 1 MiB limit")
+        payload.extend(encoded)
         return
     if kind == "bool":
         if type(value) is not bool:
