@@ -118,7 +118,12 @@ def _final_path(api, handle):
 
 
 def _normalized(path):
-    return ntpath.normcase(ntpath.normpath(path))
+    value = path
+    if value.startswith("\\\\?\\UNC\\"):
+        value = "\\\\" + value[8:]
+    elif value.startswith("\\\\?\\"):
+        value = value[4:]
+    return ntpath.normcase(ntpath.normpath(value))
 
 
 def _same_path(actual, expected):
