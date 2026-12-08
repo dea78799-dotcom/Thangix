@@ -381,6 +381,20 @@ class Interpreter:
                         break
             finally:
                 self.loop_depth -= 1
+        elif isinstance(node, ast.DoWhile):
+            self.loop_depth += 1
+            try:
+                while True:
+                    try:
+                        self.execute_block(node.body, Environment(self.env))
+                    except ContinueSignal:
+                        pass
+                    except BreakSignal:
+                        break
+                    if not self.truthy(self.evaluate(node.condition)):
+                        break
+            finally:
+                self.loop_depth -= 1
         elif isinstance(node, ast.For):
             iterable = self.evaluate(node.iterable)
             if not isinstance(iterable, (list, str, dict)):
