@@ -70,6 +70,64 @@ while pass < {iterations} {{
 print(total)
 """,
     ),
+    BenchmarkWorkload(
+        "array_index_iteration",
+        "Repeated array access using indexed while-loop traversal",
+        """let values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+let pass = 0
+let total = 0
+while pass < {iterations} {{
+    let index = 0
+    while index < 10 {{
+        total = total + values[index]
+        index = index + 1
+    }}
+    pass = pass + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "array_nested_index_iteration",
+        "Nested loops with two-dimensional array indexing",
+        """let matrix = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]
+let pass = 0
+let total = 0
+while pass < {iterations} {{
+    let row = 0
+    while row < 2 {{
+        let column = 0
+        while column < 5 {{
+            total = total + matrix[row][column]
+            column = column + 1
+        }}
+        row = row + 1
+    }}
+    pass = pass + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "array_loop_control",
+        "Nested loop control without array reads",
+        """let pass = 0
+let completed = 0
+while pass < {iterations} {{
+    let row = 0
+    while row < 2 {{
+        let column = 0
+        while column < 5 {{
+            column = column + 1
+        }}
+        row = row + 1
+    }}
+    completed = completed + 1
+    pass = pass + 1
+}}
+print(completed)
+""",
+    ),
 )
 
 
@@ -157,6 +215,7 @@ def run_benchmarks(warmup=2, repeats=7, scale=1, profile=False):
             "name": workload.name,
             "description": workload.description,
             "interpreter_steps": steps,
+            "execute_ms_per_1000_steps": execute_stats["median_ms"] * 1000 / steps,
             "parse": parse_stats,
             "execute": execute_stats,
             "end_to_end": end_to_end_stats,
@@ -189,6 +248,8 @@ def run_benchmarks(warmup=2, repeats=7, scale=1, profile=False):
         "notes": [
             "Times are local measurements, not cross-machine performance claims.",
             "Parse, execution-only, and end-to-end timings are reported separately.",
+            "Execution time per 1000 interpreter steps is a diagnostic normalization, not a per-operation cost.",
+            "Diagnostic array workloads compare loop control, indexed access, and nested indexing; their source operations are not otherwise identical.",
             "Use the same machine, Python build, power mode, and configuration when comparing revisions.",
             "Optional cProfile data is collected separately and must not be compared as benchmark timing.",
         ],
