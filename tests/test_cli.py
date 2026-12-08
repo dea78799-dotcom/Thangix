@@ -48,7 +48,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_invalid_utf8_has_cli_diagnostic(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "invalid.thx"
-            path.write_bytes(b"print(\\xff)")
+            path.write_bytes(b"print(\xff)")
             result, _, stderr = self.invoke([str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E4004]", stderr)
@@ -63,7 +63,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_runtime_error_uses_shared_diagnostic_formatter(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "broken.thx"
-            path.write_text("print(missing)\\n", encoding="utf-8")
+            path.write_text("print(missing)\n", encoding="utf-8")
             result, _, stderr = self.invoke([str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E2001]", stderr)
@@ -74,10 +74,10 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_valid_source_file_runs_successfully(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hello.thx"
-            path.write_text('print("hello")\\n', encoding="utf-8")
+            path.write_text('print("hello")\n', encoding="utf-8")
             result, stdout, stderr = self.invoke([str(path)])
         self.assertEqual(result, 0)
-        self.assertEqual(stdout, "hello\\n")
+        self.assertEqual(stdout, "hello\n")
         self.assertEqual(stderr, "")
 
 
