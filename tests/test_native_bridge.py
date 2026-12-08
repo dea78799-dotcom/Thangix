@@ -5,6 +5,14 @@ import unittest
 from thangix.cli import run_source
 from thangix.native_bridge import MAX_NATIVE_BUFFER_BYTES, NativeBridge, NativeBridgeError, NativeBuffer
 from thangix.runtime import RuntimeErrorThangix
+from thangix.native_records import (
+    NativeRecordType,
+    RecordField,
+    RecordSchema,
+    RecordSchemaRegistry,
+    decode_record,
+    encode_record,
+)
 
 
 class FakeNativeAdapter:
@@ -358,6 +366,156 @@ class NativeBridgeTests(unittest.TestCase):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             self.execute('import native\nnative.load("libc.so")', bridge)
         self.assertEqual(caught.exception.code, "E3001")
+
+    def make_record_schema(self, schema_id=41, version=1, limit=128):
+        return RecordSchema(
+            schema_id,
+            version,
+            "test.packet",
+            (RecordField("payload", "bytes", limit), RecordField("sequence", "u32")),
+        )
+
+    def test_record_schema_registry_is_immutable_and_version_exact(self):
+        schema = self.make_record_schema()
+        registry = RecordSchemaRegistry((schema,))
+        self.assertIs(registry.resolve(41, 1), schema)
+        with self.assertRaises(ValueError):
+            registry.resolve(41, 2)
+        with self.assertRaises(ValueError):
+            RecordSchemaRegistry((schema, schema))
+        with self.assertRaises(AttributeError):
+            registry._schemas = {}
+
+    def test_record_signature_requires_registered_schema(self):
+        schema = self.make_record_schema()
+        functions = {
+            "packet.echo": {
+                "arguments": (NativeRecordType(41, 1),),
+                "result": NativeRecordType(41, 1),
+                "capability": "native.records",
+            }
+        }
+        with self.assertRaises(ValueError):
+            NativeBridge(FakeNativeAdapter(), functions, ("native.records",))
+        with self.assertRaises(ValueError):
+            NativeBridge(
+                FakeNativeAdapter(),
+                functions,
+                ("native.records",),
+                RecordSchemaRegistry(()),
+            )
+
+    def test_native_bridge_round_trips_schema_bound_records(self):
+        schema = self.make_record_schema()
+        registry = RecordSchemaRegistry((schema,))
+
+        class RecordAdapter:
+            def __init__(self):
+                self.received = None
+
+            def invoke(self, function_id, arguments):
+                self.received = (function_id, arguments)
+                return arguments[0]
+
+        adapter = RecordAdapter()
+        signature = NativeRecordType(41, 1)
+        bridge = NativeBridge(
+            adapter,
+            {
+                "packet.echo": {
+                    "arguments": (signature,),
+                    "result": signature,
+                    "capability": "native.records",
+                }
+            },
+            ("native.records",),
+            registry,
+        )
+        original = decode_record(schema, encode_record(schema, (b"binary\\x00payload", 17)))
+        result = bridge.call("packet.echo", [original])
+        self.assertEqual(result.schema, schema)
+        self.assertEqual(result.items(), original.items())
+        self.assertEqual(adapter.received[0], "packet.echo")
+        self.assertIs(type(adapter.received[1][0]), NativeBuffer)
+        self.assertEqual(decode_record(schema, adapter.received[1][0]).items(), original.items())
+
+    def test_native_bridge_rejects_record_from_another_schema_before_adapter(self):
+        expected = self.make_record_schema(41, 1)
+        other = self.make_record_schema(42, 1)
+        class CountingAdapter:
+            def __init__(self):
+                self.called = False
+            def invoke(self, _function_id, _arguments):
+                self.called = True
+                return None
+        adapter = CountingAdapter()
+        signature = NativeRecordType(41, 1)
+        bridge = NativeBridge(
+            adapter,
+            {"packet.consume": {
+                "arguments": (signature,),
+                "result": "void",
+                "capability": "native.records",
+            }},
+            ("native.records",),
+            RecordSchemaRegistry((expected, other)),
+        )
+        wrong = decode_record(other, encode_record(other, (b"x", 1)))
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("packet.consume", [wrong])
+        self.assertEqual(caught.exception.code, "E3003")
+        self.assertFalse(adapter.called)
+
+    def test_native_bridge_rejects_malformed_record_result(self):
+        schema = self.make_record_schema()
+        registry = RecordSchemaRegistry((schema,))
+        signature = NativeRecordType(41, 1)
+        class MalformedAdapter:
+            def invoke(self, _function_id, _arguments):
+                return NativeBuffer(b"not a THXR record")
+        bridge = NativeBridge(
+            MalformedAdapter(),
+            {"packet.get": {
+                "arguments": (),
+                "result": signature,
+                "capability": "native.records",
+            }},
+            ("native.records",),
+            registry,
+        )
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("packet.get", [])
+        self.assertEqual(caught.exception.code, "E3101")
+
+    def test_native_bridge_record_input_output_share_aggregate_budget(self):
+        schema = self.make_record_schema(limit=700_000)
+        registry = RecordSchemaRegistry((schema,))
+        signature = NativeRecordType(41, 1)
+        source = decode_record(schema, encode_record(schema, (b"a" * 600_000, 1)))
+        class OversizedAdapter:
+            def invoke(self, _function_id, _arguments):
+                return encode_record(schema, (b"b" * 500_000, 2))
+        bridge = NativeBridge(
+            OversizedAdapter(),
+            {"packet.transform": {
+                "arguments": (signature,),
+                "result": signature,
+                "capability": "native.records",
+            }},
+            ("native.records",),
+            registry,
+        )
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("packet.transform", [source])
+        self.assertEqual(caught.exception.code, "E3009")
+
+    def test_record_schema_registry_rejects_invalid_entries(self):
+        with self.assertRaises(TypeError):
+            RecordSchemaRegistry((object(),))
+        with self.assertRaises(ValueError):
+            NativeRecordType(0, 1)
+        with self.assertRaises(ValueError):
+            NativeRecordType(41, 0)
 
 
 if __name__ == "__main__":
