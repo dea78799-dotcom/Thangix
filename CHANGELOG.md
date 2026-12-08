@@ -17,6 +17,7 @@
 - Expand NativeBridge stability regression coverage for mixed record/bytes aggregate-budget preflight, record/bytes input-output budget combinations, immutable copying from non-contiguous memoryviews, and active-call cleanup after adapter failures.
 - Document the NativeBridge release-readiness gates, preserve the legacy scalar bridge contract, and align README/standard-library diagnostics for native host failures, resource limits, and THXR codec errors.
 
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
@@ -26,6 +27,7 @@
 - Display suggestions separately from stable diagnostic codes and existing hints.
 - Add regression coverage for positive, unrelated, and ambiguous matches.
 
+
 ## 1.3.0 — Runtime call-stack diagnostics
 
 - Add language-level stack traces for uncaught runtime errors across nested function and struct-method calls.
@@ -34,6 +36,7 @@
 - Keep caught runtime errors isolated so their frames cannot leak into later failures.
 - Add regression tests for nested calls, caught-error isolation, top-level errors, and uncaught throws.
 
+
 ## 1.2.0 — CLI diagnostics
 
 - Add stable CLI diagnostic codes `E4001–E4005` for missing, inaccessible, unreadable, invalid UTF-8, and incorrectly named source files.
@@ -41,6 +44,7 @@
 - Reuse `run_source()` in the CLI to keep command-line and embedded execution behavior consistent.
 - Add `--version` and disable ambiguous abbreviated CLI options.
 - Add CLI regression tests for file loading, diagnostic output, version reporting, and successful execution.
+
 
 ## 1.1.0 — Standard-library diagnostics
 
@@ -51,6 +55,7 @@
 - Preserve the latest input, collection, runtime-size, and cross-platform file-path hardening from main.
 - Document the standard-library diagnostic code family.
 
+
 ## 1.0.4 — Runtime diagnostic consistency
 
 - Assign stable codes at runtime error producer sites for invalid control flow, missing struct members, missing dictionary keys, invalid operations, and unsupported internal nodes.
@@ -58,11 +63,13 @@
 - Make parser expression/property-name errors carry explicit codes and token locations.
 - Update diagnostic documentation to describe the completed code families.
 
+
 ## 1.0.3 — Diagnostic source rendering
 
 - Align CLI diagnostic carets with tab expansion, combining marks, and East Asian wide characters.
 - Clamp caret placement to the visible source line while preserving the reported source column.
 - Add regression tests for tabs, Unicode width, combining marks, and long columns.
+
 
 ## 1.0.2 — Diagnostics hardening
 
@@ -70,8 +77,9 @@
 - Preserve legacy error classification for existing lexer, parser, and runtime call sites.
 - Preserve exception classes and human-readable exception messages.
 - Guard diagnostic source excerpts against out-of-range line and column values.
-- Expand regression tests for explicit codes, location preservation, and formatter boundaries.
+- Expand diagnostics regression tests for explicit codes, location preservation, and formatter boundaries.
 - Update the package version and documentation to 1.0.2.
+
 
 ## 1.0.0
 
