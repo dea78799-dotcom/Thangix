@@ -1,6 +1,6 @@
 # Native Integration Foundation — Design
 
-Status: proposal only. This document defines a safe, incremental direction for native interoperability. It does not claim that native calls are implemented.
+Status: architecture proposal with Phase B implementation proposed in PR #66 (open, unmerged). The current `main` branch does not yet contain the native bridge. PR #66 implements the language-side host adapter contract but does not load shared libraries or complete platform-native FFI.
 
 ## 1. Current repository baseline
 
@@ -101,10 +101,11 @@ The host's registration table—not the Thangix program—defines the actual lib
 - Define the adapter protocol and test doubles.
 - Keep the feature unavailable by default.
 
-### Phase B — language-side bridge
-- Add a dedicated native bridge interface and a built-in module only after the contract is stable.
-- Add strict argument/result marshalling, opaque handles, per-call capability checks, and stable diagnostics.
-- Add unit tests for type confusion, forged handles, missing capabilities, adapter failures, oversized values, and invalid results.
+### Phase B — language-side bridge — proposed in PR #66
+- Add a dedicated native bridge interface and built-in `native` module.
+- Add strict scalar argument/result marshalling, per-function capability checks, and stable diagnostics.
+- Add regression tests for type confusion, missing capabilities, adapter failures, oversized values, unsupported ABI types, and invalid results.
+- The first iteration uses host-registered function IDs; the trusted host owns the symbol table and ABI invocation. It is not yet merged into `main`.
 
 ### Phase C — native smoke fixture
 - Build a tiny test-only C shared library exporting a few fixed-signature scalar functions.
