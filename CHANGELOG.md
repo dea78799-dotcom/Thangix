@@ -9,6 +9,11 @@
 - Add `E2011` for unknown standard-library functions and members.
 - Add `E2012` for standard-library operation failures while retaining `E2002` for invalid input types.
 - Add regression tests for standard-library diagnostic classification.
+- Assign stable diagnostic codes and actionable hints at the StandardLibraryError boundary.
+- Preserve standard-library diagnostic codes and hints when converting errors into runtime diagnostics.
+- Audit all ten standard modules for unknown APIs, invalid arguments, arity errors, and operation failures.
+- Add cross-module regression tests covering E2002, E2004, E2005, E2011, and E2012.
+- Document standard-library diagnostic codes in the API reference.
 
 ## 1.0.3 — Diagnostic source rendering
 
