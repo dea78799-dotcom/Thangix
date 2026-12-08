@@ -306,8 +306,34 @@ class ThangixAndroidHost(
         val id = requiredString(p, "window")
         val state = windows.remove(id) ?: error("Unknown GUI window")
         state.dialog.dismiss()
-        state.widgets.values.filterIsInstance<WebView>().forEach { it.destroy() }
+        state.widgets.values.filterIsInstance<WebView>().forEach { releaseWebView(it) }
         return true
+    }
+
+    /** Release all native UI resources when the owning Activity is destroyed. */
+    fun closeAll() {
+        onUiThread {
+            windows.values.toList().forEach { state ->
+                state.dialog.dismiss()
+                state.widgets.values.filterIsInstance<WebView>().forEach { releaseWebView(it) }
+            }
+            windows.clear()
+            webApps.values.toList().forEach { state ->
+                state.dialog?.dismiss()
+                state.views.toList().forEach { releaseWebView(it) }
+            }
+            webApps.clear()
+        }
+    }
+
+    private fun releaseWebView(view: WebView) {
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.stopLoading()
+        view.destroy()
+        webApps.values.forEach { it.views.remove(view) }
+        windows.values.forEach { state ->
+            state.widgets.entries.removeAll { it.value === view }
+        }
     }
 
     private fun nextEvent(operation: String, p: JSONObject): JSONObject? {
