@@ -96,10 +96,10 @@ def _string_module(name, args):
         if any(type(item) is not str for item in values):
             raise StandardLibraryError("string.join() array items must be strings", code="E3003", hint="Provide an array containing only strings.")
         if len(values) > MAX_COLLECTION_ITEMS:
-            raise StandardLibraryError("string.join() array exceeds 100000 item limit")
+            raise StandardLibraryError("string.join() array exceeds 100000 item limit", code="E3009", hint="Pass no more than 100000 strings to string.join().")
         result_length = max(0, len(values) - 1) * len(separator) + sum(map(len, values))
         if result_length > MAX_STRING_LENGTH:
-            raise StandardLibraryError("string.join() result exceeds 1000000 character limit")
+            raise StandardLibraryError("string.join() result exceeds 1000000 character limit", code="E3009", hint="Keep the joined string at or below 1000000 characters.")
         return separator.join(values)
     _string(f"string.{name}", args[0])
     value = args[0]
@@ -114,7 +114,7 @@ def _string_module(name, args):
             if not args[1]:
                 raise StandardLibraryError("string.split() separator cannot be empty", code="E3004", hint="Provide a non-empty separator or omit it.")
             if value.count(args[1]) >= MAX_COLLECTION_ITEMS:
-                raise StandardLibraryError("string.split() result exceeds 100000 item limit")
+                raise StandardLibraryError("string.split() result exceeds 100000 item limit", code="E3009", hint="Split the text into no more than 100000 items.")
             result = value.split(args[1])
         if len(result) > MAX_COLLECTION_ITEMS:
             raise StandardLibraryError("string.split() result exceeds 100000 item limit")
@@ -132,7 +132,7 @@ def _string_module(name, args):
         raise StandardLibraryError("string.replace() search string cannot be empty", code="E3004", hint="Provide a non-empty search string.")
     result_length = len(value) + max(0, value.count(old)) * (len(new) - len(old))
     if result_length > MAX_STRING_LENGTH:
-        raise StandardLibraryError("string.replace() result exceeds 1000000 character limit")
+        raise StandardLibraryError("string.replace() result exceeds 1000000 character limit", code="E3009", hint="Keep the replacement result at or below 1000000 characters.")
     return value.replace(old, new)
 
 
@@ -147,7 +147,7 @@ def _list(name, args):
     if name == "len": return len(values)
     if name == "push":
         if len(values) >= MAX_COLLECTION_ITEMS:
-            raise StandardLibraryError("list.push() array exceeds 100000 item limit")
+            raise StandardLibraryError("list.push() array exceeds 100000 item limit", code="E3009", hint="Keep arrays at or below 100000 items.")
         values.append(args[1])
         return len(values)
     if name == "pop":
@@ -364,7 +364,7 @@ class StandardModule:
         except StandardLibraryError:
             raise
         except (OSError, ValueError):
-            raise StandardLibraryError("file path must stay inside the Thangix data directory") from None
+            raise StandardLibraryError("file path must stay inside the Thangix data directory", code="E3007", hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.") from None
         return target
 
     def _call_file(self, name, arguments):
