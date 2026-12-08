@@ -164,6 +164,39 @@ class NativeBridgeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             NativeBridge(FakeNativeAdapter(), functions, ())
 
+    def test_close_is_idempotent_and_rejects_future_calls(self):
+        bridge, adapter = self.make_bridge()
+        self.assertFalse(bridge.closed)
+        bridge.close()
+        bridge.close()
+        self.assertTrue(bridge.closed)
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("math.add_i32", [1, 2])
+        self.assertEqual(caught.exception.code, "E3005")
+        self.assertEqual(adapter.calls, [])
+
+    def test_close_does_not_close_host_owned_adapter(self):
+        class HostOwnedAdapter(FakeNativeAdapter):
+            def __init__(self):
+                super().__init__()
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
+        adapter = HostOwnedAdapter()
+        bridge, _ = self.make_bridge(adapter=adapter)
+        bridge.close()
+        self.assertFalse(adapter.closed)
+
+    def test_closed_bridge_is_reported_through_language_diagnostics(self):
+        bridge, adapter = self.make_bridge()
+        bridge.close()
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import native\\nnative.call("math.add_i32", [1, 2])', bridge)
+        self.assertEqual(caught.exception.code, "E3005")
+        self.assertEqual(adapter.calls, [])
+
     def test_unknown_native_module_member_is_rejected(self):
         bridge, _ = self.make_bridge()
         with self.assertRaises(RuntimeErrorThangix) as caught:
