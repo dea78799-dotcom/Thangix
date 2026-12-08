@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add `do { ... } while condition` loops that execute the body at least once.
+- Add `switch` / `case` / `default` multi-branch selection with single selector evaluation and first-match behavior.\n- Keep boolean matching distinct from numeric matching and reject non-scalar switch values.\n- Add parser diagnostics and regression tests for switch branch structure and runtime semantics.\n- Add `do { ... } while condition` loops that execute the body at least once.
 - Preserve `break`, `continue`, nested-loop behavior, and condition evaluation after each iteration.
 - Add regression tests and a runnable loop example.
 
