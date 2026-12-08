@@ -12,6 +12,50 @@ class RuntimeContractTests(unittest.TestCase):
         Interpreter(output=output.append, max_steps=max_steps).run(program)
         return output
 
+    def test_reused_interpreter_preserves_globals_and_resets_step_budget(self):
+        interpreter = Interpreter(output=lambda _value: None, max_steps=5)
+        first = Parser(Lexer("let value = 1").tokenize()).parse()
+        second = Parser(Lexer("value = value + 1").tokenize()).parse()
+
+        interpreter.run(first)
+        self.assertEqual(interpreter.steps, 3)
+        interpreter.run(second)
+
+        self.assertEqual(interpreter.env.get("value"), 2)
+        self.assertEqual(interpreter.steps, 5)
+
+    def test_reused_interpreter_recovers_after_runtime_error(self):
+        interpreter = Interpreter(output=lambda _value: None, max_steps=8)
+        failing = Parser(Lexer("let value = 10\nprint(missing)").tokenize()).parse()
+        succeeding = Parser(Lexer("value = value + 5").tokenize()).parse()
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'missing'"):
+            interpreter.run(failing)
+
+        interpreter.run(succeeding)
+
+        self.assertEqual(interpreter.env.get("value"), 15)
+        self.assertEqual(interpreter.steps, 5)
+        self.assertEqual(interpreter.loop_depth, 0)
+        self.assertEqual(interpreter.call_depth, 0)
+        self.assertIsNone(interpreter.current_location)
+        self.assertEqual(interpreter.last_location, (1, 1))
+
+    def test_reused_interpreter_recovers_after_execution_limit(self):
+        interpreter = Interpreter(output=lambda _value: None, max_steps=5)
+        infinite = Parser(Lexer("while true {}").tokenize()).parse()
+        succeeding = Parser(Lexer("let recovered = true").tokenize()).parse()
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded"):
+            interpreter.run(infinite)
+
+        interpreter.run(succeeding)
+
+        self.assertIs(interpreter.env.get("recovered"), True)
+        self.assertEqual(interpreter.steps, 3)
+        self.assertEqual(interpreter.loop_depth, 0)
+        self.assertEqual(interpreter.call_depth, 0)
+
     def test_nested_function_captures_enclosing_local_scope(self):
         source = (
             "fn outer(value) {\n"
