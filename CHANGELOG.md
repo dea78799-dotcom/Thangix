@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `do { ... } while condition` loops that execute the body at least once.
+- Preserve `break`, `continue`, nested-loop behavior, and condition evaluation after each iteration.
+- Add regression tests and a runnable loop example.
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
