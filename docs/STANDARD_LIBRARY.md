@@ -71,8 +71,15 @@ with normal dictionary indexing, including nested objects and arrays.
 
 ### file
 File operations are restricted to the `.thangix_data` directory beside the executed
-source file. Paths must be relative; absolute paths and parent-directory traversal are
-rejected. The API does not expose file deletion or unrestricted system access.
+source file. Paths must be relative; absolute paths, parent-directory traversal, and
+symbolic links in the data directory or requested path are rejected. The API does not
+expose file deletion or unrestricted system access.
+
+The path checks protect against ordinary path traversal and pre-existing symbolic links.
+They are not a race-free security boundary against another process that can concurrently
+replace directories or files between validation and the operating-system file operation.
+Do not use the file module as a sandbox against a hostile process with write access to the
+same filesystem locations.
 - `file.exists(path)`: checks whether a regular file exists.
 - `file.read_text(path)`: reads UTF-8 text.
 - `file.write_text(path, text)`: creates or replaces a UTF-8 text file.
