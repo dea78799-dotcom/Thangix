@@ -113,7 +113,11 @@ class ThangixAndroidHost(
             val id = requiredString(p, "app")
             val state = webApps.remove(id) ?: error("Unknown web application")
             state.dialog?.dismiss()
-            state.views.forEach { it.destroy() }
+            state.views.forEach { view ->
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.stopLoading()
+                view.destroy()
+            }
             state.views.clear()
             true
         }
@@ -265,10 +269,11 @@ class ThangixAndroidHost(
         } else ""
         val additions = csp + style + script
         val html = state.html
-        val headEnd = Regex("</head\\\\s*>", RegexOption.IGNORE_CASE)
-        val match = headEnd.find(html)
+        val headStart = Regex("<head(?:\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+        val match = headStart.find(html)
         return if (match != null) {
-            html.substring(0, match.range.first) + additions + html.substring(match.range.first)
+            val insertAt = match.range.last + 1
+            html.substring(0, insertAt) + additions + html.substring(insertAt)
         } else {
             "<!doctype html><html><head>" + additions + "</head><body>" + html + "</body></html>"
         }
