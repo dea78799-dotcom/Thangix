@@ -21,6 +21,10 @@ user-defined modules, and package installation are not supported yet.
 - `math.round(number[, digits])`
 - `math.min(number, ...)`, `math.max(number, ...)`
 - `math.pow(base, exponent)`
+- `math.sin(radians)`, `math.cos(radians)`, `math.tan(radians)`
+- `math.asin(value)`, `math.acos(value)`, `math.atan(value)` (results are in radians)
+- `math.log(value[, base])`, `math.exp(value)`
+- `math.radians(degrees)`, `math.degrees(radians)`
 
 ### string
 - `string.upper(text)`, `string.lower(text)`, `string.trim(text)`
