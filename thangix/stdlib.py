@@ -4,7 +4,10 @@ import math
 import platform
 from pathlib import Path, PureWindowsPath
 from .file_access import FileAccessError, secure_file_access_supported, secure_file_call
-from .windows_file_access import secure_file_access_supported as windows_file_access_supported, secure_file_call as secure_windows_file_call
+from .windows_file_access import (
+    secure_file_access_supported as windows_file_access_supported,
+    secure_file_call as secure_windows_file_call,
+)
 import random
 import time
 
@@ -446,6 +449,8 @@ class StandardModule:
                     "symbolic links" in message
                     or "hard-linked files" in message
                     or "file path must name a file" in message
+                    or "file path must name a regular file" in message
+                    or "requires a local drive path" in message
                     or "resolved outside" in message
                     or "file path component" in message
                 ):
