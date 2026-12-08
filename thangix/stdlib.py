@@ -7,6 +7,10 @@ import random
 import time
 
 
+MAX_COLLECTION_ITEMS = 100_000
+MAX_STRING_LENGTH = 1_000_000
+
+
 class StandardLibraryError(Exception):
     pass
 
@@ -28,11 +32,15 @@ def _number(name, value):
 def _string(name, value):
     if type(value) is not str:
         raise StandardLibraryError(f"{name}() requires a string")
+    if len(value) > MAX_STRING_LENGTH:
+        raise StandardLibraryError(f"{name}() string exceeds the 1 MB limit")
 
 
 def _array(name, value):
     if type(value) is not list:
         raise StandardLibraryError(f"{name}() requires an array")
+    if len(value) > MAX_COLLECTION_ITEMS:
+        raise StandardLibraryError(f"{name}() array exceeds the item limit")
 
 
 def _math(name, args):
@@ -82,6 +90,8 @@ def _string_module(name, args):
         _array("string.join", values)
         if any(type(item) is not str for item in values):
             raise StandardLibraryError("string.join() array items must be strings")
+        if sum(map(len, values)) + max(0, len(values) - 1) * len(separator) > MAX_STRING_LENGTH:
+            raise StandardLibraryError("string.join() result exceeds the 1 MB limit")
         return separator.join(values)
     _string(f"string.{name}", args[0])
     value = args[0]
@@ -93,6 +103,8 @@ def _string_module(name, args):
         _string("string.split", args[1])
         if not args[1]:
             raise StandardLibraryError("string.split() separator cannot be empty")
+        if value.count(args[1]) + 1 > MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("string.split() result exceeds the item limit")
         return value.split(args[1])
     if name in ("contains", "starts_with", "ends_with"):
         _string(f"string.{name}", args[1])
@@ -118,6 +130,8 @@ def _list(name, args):
     _array(f"list.{name}", values)
     if name == "len": return len(values)
     if name == "push":
+        if len(values) >= MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("list.push() array exceeds the item limit")
         values.append(args[1])
         return len(values)
     if name == "pop":
@@ -160,16 +174,34 @@ def _reject_json_constant(value):
 def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
-        try: return json.dumps(args[0], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        except (TypeError, ValueError, RecursionError): raise StandardLibraryError("json.stringify() received an unsupported value") from None
+        try:
+            result = json.dumps(args[0], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            if len(result) > MAX_STRING_LENGTH:
+                raise StandardLibraryError("json.stringify() result exceeds the 1 MB limit")
+            return result
+        except (TypeError, ValueError, RecursionError):
+            raise StandardLibraryError("json.stringify() received an unsupported value") from None
     if name == "parse":
         _arity("json.parse", args, 1)
         _string("json.parse", args[0])
         try:
-            return json.loads(
+            result = json.loads(
                 args[0],
                 parse_constant=_reject_json_constant,
             )
+            pending = [(result, 0)]
+            while pending:
+                value, depth = pending.pop()
+                if depth > 100:
+                    raise StandardLibraryError("json.parse() nesting depth exceeds the limit")
+                if isinstance(value, (list, dict)):
+                    if len(value) > MAX_COLLECTION_ITEMS:
+                        raise StandardLibraryError("json.parse() collection exceeds the item limit")
+                    children = value.values() if isinstance(value, dict) else value
+                    pending.extend((item, depth + 1) for item in children)
+                elif type(value) is str and len(value) > MAX_STRING_LENGTH:
+                    raise StandardLibraryError("json.parse() string exceeds the 1 MB limit")
+            return result
         except (json.JSONDecodeError, ValueError, RecursionError) as error:
             if isinstance(error, json.JSONDecodeError):
                 detail = f"line {error.lineno}, column {error.colno}"
