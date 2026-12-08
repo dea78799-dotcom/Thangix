@@ -34,7 +34,7 @@ Thangix source files use the `.thx` extension.
 - Iteration: `for` / `in`
 - Loop control: `break` / `continue`
 - Integer sequence generation: `range()`
-- Loops: `while`
+- Loops: `while` / `do ... while`
 - Output: `print(...)`
 - Structs and objects: `struct`, fields, methods, and `self`
 - User-defined functions: `fn`
