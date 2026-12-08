@@ -79,7 +79,7 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
 
     def test_stringification_rejects_oversized_output(self):
-        source = "import io\\nlet first = io.read_line()\\nlet second = io.read_line()\\nprint([first, second])"
+        source = "import io\nlet first = io.read_line()\nlet second = io.read_line()\nprint([first, second])"
         inputs = iter(["x" * 600_001, "y" * 600_001])
         with self.assertRaisesRegex(RuntimeErrorThangix, "Stringified value exceeds 1000000") as caught:
             self.execute(source, input_fn=lambda _prompt: next(inputs))
