@@ -6,6 +6,9 @@
 - Add regression coverage for runtime error-code families and EOF-terminated strings.
 - Make parser expression/property-name errors carry explicit codes and token locations.
 - Update diagnostic documentation to describe the completed code families.
+- Add `E2011` for unknown standard-library functions and members.
+- Add `E2012` for standard-library operation failures while retaining `E2002` for invalid input types.
+- Add regression tests for standard-library diagnostic classification.
 
 ## 1.0.3 — Diagnostic source rendering
 
