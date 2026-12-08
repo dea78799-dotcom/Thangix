@@ -321,7 +321,10 @@ def _dict(name, args):
         obj[key] = args[2]
         return args[2]
     if name == "remove":
-        return obj.pop(key, None) is not None if key in obj else False
+        existed = key in obj
+        if existed:
+            del obj[key]
+        return existed
 
 
 def _collections(name, args):
