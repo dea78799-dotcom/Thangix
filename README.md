@@ -47,7 +47,7 @@ Thangix source files use the `.thx` extension.
 - Parentheses and operator precedence
 - Runtime execution-step limit
 - Frontend resource limits: 5 MB source files, 500,000 tokens, and 100,000 parsed statements
-- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`
+- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`, `web`, and `gui` (host-adapter dependent)
 
 ## Standard library example
 
@@ -63,7 +63,7 @@ print(math.sqrt(81))
 print(string.upper("hello"))
 ```
 
-See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and examples. File operations are sandboxed to `.thangix_data` beside the executed source file.
+See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and examples. See [docs/HOST_BRIDGE.md](docs/HOST_BRIDGE.md) for the capability-checked Android/Web host integration contract. File operations are sandboxed to `.thangix_data` beside the executed source file.
 
 ## Import security
 
