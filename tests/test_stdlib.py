@@ -189,15 +189,15 @@ class StandardLibraryTests(unittest.TestCase):
 
     def test_standard_library_errors_have_stable_codes_hints_and_locations(self):
         cases = (
-            ('import math\\nmath.sqrt(-1)', "E3004"),
-            ('import string\\nstring.upper(1)', "E3003"),
-            ('import math\\nmath.sqrt()', "E3002"),
-            ('import math\\nmath.unknown()', "E3001"),
-            ('import json\\njson.parse("{")', "E3006"),
-            ('import random\\nrandom.randint(5, 1)', "E3004"),
-            ('import list\\nlist.pop([])', "E3004"),
-            ('import file\\nfile.read_text("../outside.txt")', "E3007"),
-            ('import file\\nfile.read_text("missing.txt")', "E3008"),
+            ('import math\nmath.sqrt(-1)', "E3004"),
+            ('import string\nstring.upper(1)', "E3003"),
+            ('import math\nmath.sqrt()', "E3002"),
+            ('import math\nmath.unknown()', "E3001"),
+            ('import json\njson.parse("{")', "E3006"),
+            ('import random\nrandom.randint(5, 1)', "E3004"),
+            ('import list\nlist.pop([])', "E3004"),
+            ('import file\nfile.read_text("../outside.txt")', "E3007"),
+            ('import file\nfile.read_text("missing.txt")', "E3008"),
         )
         for source, expected_code in cases:
             with self.subTest(source=source):
@@ -212,7 +212,7 @@ class StandardLibraryTests(unittest.TestCase):
         def unavailable(_prompt):
             raise EOFError
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute('import io\\nio.read_line()', input_fn=unavailable)
+            self.execute('import io\nio.read_line()', input_fn=unavailable)
         self.assertEqual(caught.exception.code, "E3005")
         self.assertTrue(caught.exception.hint)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
@@ -223,7 +223,7 @@ class StandardLibraryTests(unittest.TestCase):
             data.mkdir()
             (data / "large.txt").write_bytes(b"x" * 1_000_001)
             with self.assertRaises(RuntimeErrorThangix) as caught:
-                self.execute('import file\\nfile.read_text("large.txt")', file_root=directory)
+                self.execute('import file\nfile.read_text("large.txt")', file_root=directory)
         self.assertEqual(caught.exception.code, "E3009")
         self.assertTrue(caught.exception.hint)
 
