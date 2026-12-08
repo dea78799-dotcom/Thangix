@@ -52,6 +52,24 @@ class ThangixTests(unittest.TestCase):
         )
         self.assertEqual(self.execute(source), ["caught"])
 
+    def test_range_rejects_oversized_collection(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "100000 item limit"):
+            self.execute("range(100001)")
+
+    def test_push_rejects_oversized_array(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "100000 item limit"):
+            self.execute("push(range(100000), 1)")
+
+    def test_string_concatenation_rejects_oversized_result(self):
+        source = 'let value = "' + ("a" * 500001) + '" + "' + ("b" * 500000) + '"'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
+            self.execute(source)
+
+    def test_string_literal_rejects_oversized_value(self):
+        source = 'print("' + ("x" * 1_000_001) + '")'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
+            self.execute(source)
+
     def test_function_without_return(self):
         self.assertEqual(self.execute('fn announce() { print("ready") }\nannounce()'), ["ready"])
 
