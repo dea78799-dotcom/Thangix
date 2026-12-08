@@ -77,7 +77,7 @@ class HostBridgeTests(unittest.TestCase):
         bridge, _ = self.make_bridge(("web.content",))
         with self.assertRaises(RuntimeErrorThangix) as caught:
             self.execute(
-                'import web\\nlet page = web.create("App")\\nweb.set_html(page, "<script>run()</script>")',
+                'import web\nlet page = web.create("App")\nweb.set_html(page, "<script>run()</script>")',
                 bridge,
             )
         self.assertEqual(caught.exception.code, "E3005")
