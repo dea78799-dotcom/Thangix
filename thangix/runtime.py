@@ -573,16 +573,58 @@ class Interpreter:
 
     @staticmethod
     def stringify(value):
-        if value is True: return "true"
-        if value is False: return "false"
-        if value is None: return "null"
-        if isinstance(value, list):
-            return "[" + ", ".join(Interpreter.stringify(item) for item in value) + "]"
-        if isinstance(value, dict):
-            items = (f"{key!r}: {Interpreter.stringify(item)}" for key, item in value.items())
-            return "{" + ", ".join(items) + "}"
-        if isinstance(value, ThangixInstance):
-            return f"<{value.struct_type.name} instance>"
-        if isinstance(value, ThangixStruct):
-            return f"<struct {value.name}>"
-        return str(value)
+        active = set()
+
+        def render(current, depth):
+            if depth > 100:
+                raise RuntimeErrorThangix("Value nesting exceeds 100 level limit", code="E2007")
+
+            if isinstance(current, (list, dict)):
+                identity = id(current)
+                if identity in active:
+                    raise RuntimeErrorThangix("Cannot stringify a cyclic value", code="E2007")
+                active.add(identity)
+                try:
+                    if isinstance(current, list):
+                        parts = []
+                        length = 2
+                        for item in current:
+                            rendered = render(item, depth + 1)
+                            addition = len(rendered) + (2 if parts else 0)
+                            if length + addition > MAX_STRING_LENGTH:
+                                raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+                            parts.append(rendered)
+                            length += addition
+                        return "[" + ", ".join(parts) + "]"
+
+                    parts = []
+                    length = 2
+                    for key, item in current.items():
+                        rendered = f"{key!r}: {render(item, depth + 1)}"
+                        addition = len(rendered) + (2 if parts else 0)
+                        if length + addition > MAX_STRING_LENGTH:
+                            raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+                        parts.append(rendered)
+                        length += addition
+                    return "{" + ", ".join(parts) + "}"
+                finally:
+                    active.remove(identity)
+
+            if current is True:
+                result = "true"
+            elif current is False:
+                result = "false"
+            elif current is None:
+                result = "null"
+            elif isinstance(current, ThangixInstance):
+                result = f"<{current.struct_type.name} instance>"
+            elif isinstance(current, ThangixStruct):
+                result = f"<struct {current.name}>"
+            else:
+                result = str(current)
+
+            if len(result) > MAX_STRING_LENGTH:
+                raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+            return result
+
+        return render(value, 0)
