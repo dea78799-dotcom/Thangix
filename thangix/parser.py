@@ -51,6 +51,8 @@ class While: condition: object; body: Block
 @dataclass
 class DoWhile: condition: object; body: Block
 @dataclass
+class Switch: value: object; cases: list; default: object
+@dataclass
 class For: name: str; iterable: object; body: Block
 @dataclass
 class Break: pass
@@ -215,6 +217,37 @@ class Parser:
             self.skip_newlines()
             else_branch = self.block() if self.match("else") else None
             return If(condition, then_branch, else_branch)
+        if self.match("switch"):
+            value = self.expression()
+            self.skip_newlines()
+            self.consume("{", "Expected '{' after switch value")
+            cases, default = [], None
+            self.skip_newlines()
+            while not self.check("}") and not self.check("EOF"):
+                if self.match("case"):
+                    if default is not None:
+                        raise ParseError("A 'case' branch cannot appear after 'default'", code="E0115")
+                    case_value = self.expression()
+                    self.skip_newlines()
+                    cases.append((case_value, self.block()))
+                elif self.match("default"):
+                    if default is not None:
+                        raise ParseError("A switch statement can contain only one 'default' branch", code="E0115")
+                    self.skip_newlines()
+                    default = self.block()
+                else:
+                    token = self.peek()
+                    raise ParseError(
+                        "Expected 'case' or 'default' in switch body",
+                        token.line,
+                        token.column,
+                        code="E0115",
+                    )
+                self.skip_newlines()
+            self.consume("}", "Expected '}' after switch body")
+            if not cases and default is None:
+                raise ParseError("A switch statement requires at least one 'case' or 'default' branch", code="E0115")
+            return Switch(value, cases, default)
         if self.match("do"):
             self.skip_newlines()
             body = self.block()
