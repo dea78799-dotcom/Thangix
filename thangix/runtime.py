@@ -1,4 +1,5 @@
 from pathlib import Path
+import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError
@@ -6,6 +7,7 @@ from .diagnostics import DiagnosticError
 MAX_CALL_DEPTH = 40
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
+MAX_INTEGER_BITS = 4096
 
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
@@ -313,6 +315,8 @@ class Interpreter:
         if isinstance(node, ast.Literal):
             if type(node.value) is str:
                 self._validate_string_size(node.value)
+            elif type(node.value) in (int, float):
+                self._validate_number_result(node.value)
             return node.value
         if isinstance(node, ast.ArrayLiteral):
             if len(node.elements) > MAX_COLLECTION_ITEMS:
@@ -376,7 +380,7 @@ class Interpreter:
             value = self.evaluate(node.right)
             if node.operator == "-":
                 self.require_number(value, "Unary '-'")
-                return -value
+                return self._validate_number_result(-value)
             if node.operator == "!":
                 return not self.truthy(value)
         if isinstance(node, ast.Binary):
@@ -393,13 +397,26 @@ class Interpreter:
                         raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
                     return left + right
                 self.require_numbers(left, right, op)
-                return left + right
+                if type(left) is int and type(right) is int and max(left.bit_length(), right.bit_length()) > MAX_INTEGER_BITS:
+                    raise RuntimeErrorThangix("Integer exceeds 4096-bit limit", code="E2007")
+                return self._validate_number_result(left + right)
             if op in ("-", "*", "/", "%"):
                 self.require_numbers(left, right, op)
-                if op == "-": return left - right
-                if op == "*": return left * right
-                if right == 0: raise RuntimeErrorThangix("Division or modulo by zero", code="E2003")
-                return left / right if op == "/" else left % right
+                if type(left) is int and type(right) is int:
+                    if max(left.bit_length(), right.bit_length()) > MAX_INTEGER_BITS:
+                        raise RuntimeErrorThangix("Integer exceeds 4096-bit limit", code="E2007")
+                    if op == "*" and left and right and left.bit_length() + right.bit_length() > MAX_INTEGER_BITS + 1:
+                        raise RuntimeErrorThangix("Integer multiplication exceeds 4096-bit limit", code="E2007")
+                if right == 0:
+                    raise RuntimeErrorThangix("Division or modulo by zero", code="E2003")
+                try:
+                    if op == "-": result = left - right
+                    elif op == "*": result = left * right
+                    elif op == "/": result = left / right
+                    else: result = left % right
+                except OverflowError:
+                    raise RuntimeErrorThangix("Numeric result exceeds supported range", code="E2007") from None
+                return self._validate_number_result(result)
             if op in ("<", "<=", ">", ">="):
                 if type(left) is not type(right) or type(left) not in (int, float, str):
                     raise RuntimeErrorThangix(
@@ -450,7 +467,8 @@ class Interpreter:
                     if type(value) is not str:
                         raise RuntimeErrorThangix("to_number() requires a string or number", code="E2002")
                     try:
-                        return float(value) if any(ch in value for ch in ".eE") else int(value)
+                        result = float(value) if any(ch in value for ch in ".eE") else int(value)
+                        return self._validate_number_result(result)
                     except ValueError:
                         raise RuntimeErrorThangix("to_number() cannot convert this string", code="E2002") from None
                 if type(value) is not str:
@@ -507,6 +525,15 @@ class Interpreter:
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function", code="E2001")
             return function.call(self, arguments)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}", code="E2099")
+
+    @staticmethod
+    def _validate_number_result(value):
+        if type(value) is int:
+            if value.bit_length() > MAX_INTEGER_BITS:
+                raise RuntimeErrorThangix("Integer exceeds 4096-bit limit", code="E2007")
+        elif type(value) is float and not math.isfinite(value):
+            raise RuntimeErrorThangix("Numeric result must be finite", code="E2007")
+        return value
 
     @staticmethod
     def _validate_string_size(value):
