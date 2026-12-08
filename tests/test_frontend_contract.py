@@ -77,6 +77,17 @@ class LexerContractTests(unittest.TestCase):
             self.tokenize("let value = @ 1")
 
 
+
+    def test_oversized_integer_literal_is_rejected(self):
+        with self.assertRaisesRegex(LexerError, "1234 digit limit") as caught:
+            self.tokenize("9" * 1235)
+        self.assertEqual(caught.exception.code, "E0004")
+
+    def test_non_finite_decimal_literal_is_rejected(self):
+        with self.assertRaisesRegex(LexerError, "outside the supported range") as caught:
+            self.tokenize("9" * 309 + ".0")
+        self.assertEqual(caught.exception.code, "E0004")
+
 class ParserContractTests(unittest.TestCase):
     def parse_one(self, source):
         program = Parser(Lexer(source).tokenize()).parse()
