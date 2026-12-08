@@ -121,6 +121,15 @@ class StandardLibraryTests(unittest.TestCase):
             ["2", "true", "9", "3", "true", '["a", "c"]', "[1, 3]", '[["a", 1], ["c", 3]]'],
         )
 
+    def test_dict_remove_returns_true_for_null_values(self):
+        self.assertEqual(
+            self.execute(
+                'import dict\nimport json\nlet data = json.parse("{\\"empty\\":null}")\n'
+                'print(dict.remove(data, "empty"))\nprint(dict.has(data, "empty"))'
+            ),
+            ["true", "false"],
+        )
+
     def test_dict_merge_returns_new_dictionary(self):
         self.assertEqual(
             self.execute(
