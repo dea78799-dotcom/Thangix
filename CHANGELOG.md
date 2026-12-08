@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.4 — Runtime diagnostic consistency
+
+- Assign stable codes at runtime error producer sites for invalid control flow, missing struct members, missing dictionary keys, invalid operations, and unsupported internal nodes.
+- Add regression coverage for runtime error-code families and EOF-terminated strings.
+- Make parser expression/property-name errors carry explicit codes and token locations.
+- Update diagnostic documentation to describe the completed code families.
+
 ## 1.0.3 — Diagnostic source rendering
 
 - Align CLI diagnostic carets with tab expansion, combining marks, and East Asian wide characters.

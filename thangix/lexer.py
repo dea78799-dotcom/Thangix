@@ -101,6 +101,6 @@ class Lexer:
             else:
                 chars.append(self.advance())
         if self.peek() != '"':
-            raise LexerError(f"Unterminated string at {line}:{col}")
+            raise LexerError(f"Unterminated string at {line}:{col}", line, col, code="E0002")
         self.advance()
         return Token("STRING", "".join(chars), line, col)
