@@ -60,8 +60,10 @@ def _math(name, args):
         return getattr(math, name)(*args) if name in ("sqrt", "floor", "ceil") else {
             "abs": abs, "round": round, "min": min, "max": max, "pow": pow
         }[name](*args)
-    except (ValueError, OverflowError) as error:
-        raise StandardLibraryError(f"math.{name}(): {error}") from None
+    except (ValueError, OverflowError, ZeroDivisionError, TypeError):
+        raise StandardLibraryError(
+            f"math.{name}(): invalid operation for the supplied arguments"
+        ) from None
 
 
 def _string_module(name, args):
