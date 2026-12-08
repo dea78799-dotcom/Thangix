@@ -12,6 +12,68 @@ class RuntimeContractTests(unittest.TestCase):
         Interpreter(output=output.append, max_steps=max_steps).run(program)
         return output
 
+    def test_globals_functions_and_structs_persist_across_runs(self):
+        output = []
+        interpreter = Interpreter(output=output.append)
+        first = Parser(Lexer(
+            "let base = 10\n"
+            "fn add(value) { return base + value }\n"
+            "struct Counter { value fn increment() { "
+            "self.value = self.value + base; return self.value } }\n"
+            "let counter = Counter()\n"
+            "counter.value = 1"
+        ).tokenize()).parse()
+        second = Parser(Lexer(
+            "base = 20\n"
+            "print(add(2))\n"
+            "print(counter.increment())"
+        ).tokenize()).parse()
+
+        interpreter.run(first)
+        interpreter.run(second)
+
+        self.assertEqual(output, ["22", "21"])
+        self.assertEqual(interpreter.env.get("base"), 20)
+        self.assertEqual(interpreter.env.get("counter").fields["value"], 21)
+
+    def test_imported_module_persists_across_runs(self):
+        output = []
+        interpreter = Interpreter(output=output.append)
+        first = Parser(Lexer("import io").tokenize()).parse()
+        second = Parser(Lexer('io.print("module retained")').tokenize()).parse()
+
+        interpreter.run(first)
+        interpreter.run(second)
+
+        self.assertEqual(output, ["module retained"])
+
+    def test_block_scope_does_not_leak_between_runs(self):
+        interpreter = Interpreter(output=lambda _value: None)
+        first = Parser(Lexer("if true { let local_value = 7 }").tokenize()).parse()
+        second = Parser(Lexer("print(local_value)").tokenize()).parse()
+
+        interpreter.run(first)
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'local_value'"):
+            interpreter.run(second)
+
+    def test_failed_nested_block_restores_global_environment(self):
+        interpreter = Interpreter(output=lambda _value: None)
+        global_environment = interpreter.env
+        failing = Parser(Lexer(
+            "if true { let temporary = 1; print(missing) }"
+        ).tokenize()).parse()
+        succeeding = Parser(Lexer("let recovered = 9").tokenize()).parse()
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'missing'"):
+            interpreter.run(failing)
+
+        self.assertIs(interpreter.env, global_environment)
+        interpreter.run(succeeding)
+        self.assertIs(interpreter.env, global_environment)
+        self.assertEqual(interpreter.env.get("recovered"), 9)
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'temporary'"):
+            interpreter.env.get("temporary")
+
     def test_nested_function_captures_enclosing_local_scope(self):
         source = (
             "fn outer(value) {\n"
