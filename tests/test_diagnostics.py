@@ -68,6 +68,32 @@ class DiagnosticsTests(unittest.TestCase):
             run_source("fn add(a, b) { return a + b }\nadd(1)")
         self.assertEqual(caught.exception.code, "E2005")
 
+
+    def test_runtime_error_families_have_explicit_codes(self):
+        cases = (
+            ("import unknown_module", "E2006"),
+            ("break", "E2009"),
+            ("continue", "E2009"),
+            ("return 1", "E2009"),
+            ('throw "failure"', "E2010"),
+            ('let values = {"ok": 1}\\nprint(values["missing"])', "E2004"),
+            ("struct Item { let name }\\nlet item = Item()\\nprint(item.missing)", "E2008"),
+            ("struct Item {}\\nlet item = Item()\\nitem.missing()", "E2008"),
+            ("let value = 1\\nvalue()", "E2001"),
+            ("for item in 1 { print(item) }", "E2002"),
+            ("pop([])", "E2004"),
+        )
+        for source, expected_code in cases:
+            with self.subTest(source=source):
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    run_source(source)
+                self.assertEqual(caught.exception.code, expected_code)
+
+    def test_lexer_eof_unterminated_string_has_explicit_code(self):
+        with self.assertRaises(LexerError) as caught:
+            Lexer('print("unfinished)').tokenize()
+        self.assertEqual(caught.exception.code, "E0002")
+
     def test_format_includes_excerpt_and_hint(self):
         error = RuntimeErrorThangix("Undefined variable 'score'")
         error.set_location(2, 7)
