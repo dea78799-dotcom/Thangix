@@ -114,39 +114,39 @@ directory and bounded text operations.
 
 ### web
 
-The \`web\` module builds local web content for a trusted host WebView adapter. It does not start a web server or provide unrestricted network navigation.
+The `web` module builds local web content for a trusted host WebView adapter. It does not start a web server or provide unrestricted network navigation.
 
-- \`web.create(title)\`: creates a local web application and returns an opaque handle.
-- \`web.set_html(app, html)\`: sets the HTML document.
-- \`web.set_css(app, css)\`: sets the page stylesheet.
-- \`web.set_javascript(app, source)\`: sets page JavaScript; requires the separate \`web.script\` capability.
-- \`web.show(app)\`: asks the host to display the page.
-- \`web.next_event(app)\`: retrieves the next available page event, or \`null\`.
+- `web.create(title)`: creates a local web application and returns an opaque handle.
+- `web.set_html(app, html)`: sets the HTML document.
+- `web.set_css(app, css)`: sets the page stylesheet.
+- `web.set_javascript(app, source)`: sets page JavaScript; requires the separate `web.script` capability.
+- `web.show(app)`: asks the host to display the page.
+- `web.next_event(app)`: retrieves the next available page event, or `null`.
 
 ### gui
 
-The \`gui\` module creates native host windows and controls. Actual rendering requires a platform adapter.
+The `gui` module creates native host windows and controls. Actual rendering requires a platform adapter.
 
-- \`gui.create_window(title, width, height)\`: creates a window and returns an opaque handle. Dimensions must be 1-4096.
-- \`gui.label(window, id, text)\`: adds a label.
-- \`gui.button(window, id, label)\`: adds a button.
-- \`gui.text_input(window, id, placeholder)\`: adds a text input.
-- \`gui.webview(window, id, app)\`: embeds a \`web\` application in the GUI window.
-- \`gui.set_text(window, id, text)\`: updates a supported text control.
-- \`gui.set_enabled(window, id, enabled)\`: enables or disables a control.
-- \`gui.show(window)\`, \`gui.close(window)\`: displays or closes a window.
-- \`gui.next_event(window)\`: retrieves an available event, or \`null\`.
-- \`gui.wait_event(window, timeout_ms)\`: waits for an event for at most 30000 milliseconds.
+- `gui.create_window(title, width, height)`: creates a window and returns an opaque handle. Dimensions must be 1-4096.
+- `gui.label(window, id, text)`: adds a label.
+- `gui.button(window, id, label)`: adds a button.
+- `gui.text_input(window, id, placeholder)`: adds a text input.
+- `gui.webview(window, id, app)`: embeds a `web` application in the GUI window.
+- `gui.set_text(window, id, text)`: updates a supported text control.
+- `gui.set_enabled(window, id, enabled)`: enables or disables a control.
+- `gui.show(window)`, `gui.close(window)`: displays or closes a window.
+- `gui.next_event(window)`: retrieves an available event, or `null`.
+- `gui.wait_event(window, timeout_ms)`: waits for an event for at most 30000 milliseconds.
 
 Widget IDs are 1-64 character ASCII identifiers beginning with a letter. Events are returned as bounded JSON-compatible values. The host adapter defines the exact event fields supported by its platform.
 
 ## Host integration and permissions
 
-The \`web\` and \`gui\` modules are available to the interpreter, but they do not create a GUI by themselves. An embedding application must supply a trusted Python \`HostBridge\` adapter and explicitly grant the required capabilities:
+The `web` and `gui` modules are available to the interpreter, but they do not create a GUI by themselves. An embedding application must supply a trusted Python `HostBridge` adapter and explicitly grant the required capabilities:
 
-- \`web.content\`: create, update, show, close, and receive events from local web content.
-- \`web.script\`: execute page JavaScript; this is separate from the content capability.
-- \`gui.window\`: create windows and controls, display them, and receive UI events.
+- `web.content`: create, update, show, close, and receive events from local web content.
+- `web.script`: execute page JavaScript; this is separate from the content capability.
+- `gui.window`: create windows and controls, display them, and receive UI events.
 
 The bridge exposes a fixed operation allowlist, validates opaque handles and host-returned values, and rejects ungranted capabilities. It does not expose arbitrary Python imports, shell execution, filesystem access, or arbitrary host method calls.
 
