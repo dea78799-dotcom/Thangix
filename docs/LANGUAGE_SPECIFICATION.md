@@ -95,7 +95,28 @@ print(len(user))
 - `len(dictionary)` returns the number of key-value pairs.
 - Dictionary values are mutable; dictionaries returned by `json.parse()` support the same indexing.
 
-## Conditions and loops
+## Conditions, selection, and loops
+
+Use `switch` when one value must be compared against several alternatives. The selector is evaluated once; case expressions are checked in order; only the first matching case executes. Numeric integers and floats compare as numbers, while booleans remain distinct from numbers. Switch values and case values must be scalar numbers, strings, booleans, or `null`.
+
+```thangix
+let state = "loading"
+
+switch state {
+    case "ready" {
+        print("Start")
+    }
+    case "loading" {
+        print("Please wait")
+    }
+    default {
+        print("Unknown state")
+    }
+}
+```
+
+A switch can omit `default`; in that case no block runs when no case matches. At most one `default` is allowed, and it must be the final branch.
+
 
 ```thangix
 if score >= 100 {
