@@ -3,6 +3,11 @@ import json
 import math
 import platform
 from pathlib import Path, PureWindowsPath
+from .file_access import FileAccessError, secure_file_access_supported, secure_file_call
+from .windows_file_access import (
+    secure_file_access_supported as windows_file_access_supported,
+    secure_file_call as secure_windows_file_call,
+)
 import random
 import time
 
@@ -370,39 +375,152 @@ class StandardModule:
     def _call_file(self, name, arguments):
         if name == "exists":
             _arity("file.exists", arguments, 1)
-            return self._file_path(arguments[0]).is_file()
-        if name == "read_text":
+        elif name == "read_text":
             _arity("file.read_text", arguments, 1)
-            target = self._file_path(arguments[0])
+        elif name in ("write_text", "append_text"):
+            _arity(f"file.{name}", arguments, 2)
+            _string(f"file.{name}", arguments[1])
+            if len(arguments[1].encode("utf-8")) > MAX_STRING_LENGTH:
+                raise StandardLibraryError(
+                    f"file.{name}(): text exceeds 1 MB limit",
+                    code="E3009",
+                    hint="Write no more than 1 MB of UTF-8 text per file.",
+                )
+        else:
+            raise StandardLibraryError(
+                f"Unknown file function '{name}'",
+                code="E3001",
+                hint="Use one of the documented file functions.",
+            )
+
+        value = arguments[0]
+        _string("file path", value)
+        relative = Path(value)
+        windows_relative = PureWindowsPath(value)
+        if (
+            relative.is_absolute()
+            or windows_relative.is_absolute()
+            or bool(windows_relative.drive)
+            or ".." in relative.parts
+            or ".." in windows_relative.parts
+            or "\x00" in value
+        ):
+            raise StandardLibraryError(
+                "file path must stay inside the Thangix data directory",
+                code="E3007",
+                hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.",
+            )
+
+        if windows_file_access_supported() or secure_file_access_supported():
+            try:
+                text = arguments[1] if name in ("write_text", "append_text") else None
+                return (
+                    secure_windows_file_call(self.file_root, name, value, text)
+                    if windows_file_access_supported()
+                    else secure_file_call(self.file_root, name, value, text)
+                )
+            except FileAccessError as error:
+                message = str(error)
+                if message in ("file does not exist", "directory does not exist") and name == "read_text":
+                    raise StandardLibraryError(
+                        "file.read_text(): file does not exist",
+                        code="E3008",
+                        hint="Create the file with file.write_text() or check its name.",
+                    ) from None
+                if message == "file exceeds 1 MB limit":
+                    raise StandardLibraryError(
+                        f"file.{name}(): file exceeds 1 MB limit",
+                        code="E3009",
+                        hint="Keep the resulting file at or below 1 MB.",
+                    ) from None
+                if message == "unable to read UTF-8 text file":
+                    raise StandardLibraryError(
+                        "file.read_text(): unable to read UTF-8 text file",
+                        code="E3008",
+                        hint="Check that the file exists, is readable, and contains valid UTF-8 text.",
+                    ) from None
+                if message == "file target is not a regular file":
+                    raise StandardLibraryError(
+                        f"file.{name}(): target is not a file",
+                        code="E3008",
+                        hint="Choose a regular file name inside .thangix_data.",
+                    ) from None
+                if (
+                    "symbolic links" in message
+                    or "hard-linked files" in message
+                    or "file path must name a file" in message
+                    or "file path must name a regular file" in message
+                    or "requires a local drive path" in message
+                    or "resolved outside" in message
+                    or "file path component" in message
+                ):
+                    raise StandardLibraryError(
+                        message,
+                        code="E3007",
+                        hint="Use a regular file path inside .thangix_data without symbolic links or hard links.",
+                    ) from None
+                raise StandardLibraryError(
+                    message,
+                    code="E3008",
+                    hint="Check the file path and available read/write permissions.",
+                ) from None
+            except (OSError, UnicodeEncodeError, ValueError):
+                raise StandardLibraryError(
+                    f"file.{name}(): unable to access file",
+                    code="E3008",
+                    hint="Check the file path and available read/write permissions.",
+                ) from None
+
+        target = self._file_path(value)
+        if name == "exists":
+            return target.is_file()
+        if name == "read_text":
             try:
                 if not target.is_file():
-                    raise StandardLibraryError("file.read_text(): file does not exist", code="E3008", hint="Create the file with file.write_text() or check its name.")
+                    raise StandardLibraryError(
+                        "file.read_text(): file does not exist",
+                        code="E3008",
+                        hint="Create the file with file.write_text() or check its name.",
+                    )
                 with target.open("rb") as stream:
-                    content = stream.read(1_000_001)
-                if len(content) > 1_000_000:
-                    raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit", code="E3009", hint="Use a text file no larger than 1 MB.")
+                    content = stream.read(MAX_STRING_LENGTH + 1)
+                if len(content) > MAX_STRING_LENGTH:
+                    raise StandardLibraryError(
+                        "file.read_text(): file exceeds 1 MB limit",
+                        code="E3009",
+                        hint="Use a text file no larger than 1 MB.",
+                    )
                 return content.decode("utf-8")
             except (OSError, UnicodeDecodeError):
-                raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file", code="E3008", hint="Check that the file exists, is readable, and contains valid UTF-8 text.") from None
-        if name in ("write_text", "append_text"):
-            _arity(f"file.{name}", arguments, 2)
-            target = self._file_path(arguments[0])
-            _string(f"file.{name}", arguments[1])
-            encoded_size = len(arguments[1].encode("utf-8"))
-            if encoded_size > 1_000_000:
-                raise StandardLibraryError(f"file.{name}(): text exceeds 1 MB limit", code="E3009", hint="Write no more than 1 MB of UTF-8 text per file.")
-            try:
-                if target.exists() and not target.is_file():
-                    raise StandardLibraryError(f"file.{name}(): target is not a file", code="E3008", hint="Choose a regular file name inside .thangix_data.")
-                if name == "append_text":
-                    existing_size = target.stat().st_size if target.exists() else 0
-                    if existing_size + encoded_size > 1_000_000:
-                        raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit", code="E3009", hint="Keep the resulting file at or below 1 MB.")
-                    with target.open("a", encoding="utf-8") as stream:
-                        stream.write(arguments[1])
-                else:
-                    target.write_text(arguments[1], encoding="utf-8")
-                return len(arguments[1])
-            except OSError:
-                raise StandardLibraryError(f"file.{name}(): unable to write file", code="E3008", hint="Check the file path and available write permissions.") from None
-        raise StandardLibraryError(f"Unknown file function '{name}'", code="E3001", hint="Use one of the documented file functions.")
+                raise StandardLibraryError(
+                    "file.read_text(): unable to read UTF-8 text file",
+                    code="E3008",
+                    hint="Check that the file exists, is readable, and contains valid UTF-8 text.",
+                ) from None
+
+        try:
+            if target.exists() and not target.is_file():
+                raise StandardLibraryError(
+                    f"file.{name}(): target is not a file",
+                    code="E3008",
+                    hint="Choose a regular file name inside .thangix_data.",
+                )
+            if name == "append_text":
+                existing_size = target.stat().st_size if target.exists() else 0
+                if existing_size + len(arguments[1].encode("utf-8")) > MAX_STRING_LENGTH:
+                    raise StandardLibraryError(
+                        "file.append_text(): file exceeds 1 MB limit",
+                        code="E3009",
+                        hint="Keep the resulting file at or below 1 MB.",
+                    )
+                with target.open("a", encoding="utf-8") as stream:
+                    stream.write(arguments[1])
+            else:
+                target.write_text(arguments[1], encoding="utf-8")
+            return len(arguments[1])
+        except OSError:
+            raise StandardLibraryError(
+                f"file.{name}(): unable to write file",
+                code="E3008",
+                hint="Check the file path and available write permissions.",
+            ) from None
