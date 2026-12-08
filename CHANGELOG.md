@@ -5,6 +5,7 @@
 - Add a capability-gated native bridge for host-registered fixed-signature scalar functions; no dynamic library loading, arbitrary symbol lookup, or raw pointer access is exposed.
 - Add strict ABI argument/result validation, per-function capability checks, UTF-8 bounds, call limits, and normalized native adapter diagnostics.
 - Verify the bridge against a compiled C shared-library fixture on Linux using a test-only adapter with fixed symbol bindings; keep dynamic loading out of the Thangix runtime.
+- Add an explicit NativeBridge close lifecycle: closure is idempotent, blocks new calls, preserves host ownership of adapters, and permits already-admitted calls to finish.
 - Expose `native.call()` only when an embedding host injects a trusted bridge; add regression tests and standard-library documentation.
 
 
