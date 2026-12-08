@@ -132,7 +132,7 @@ class NativeBridge:
     The host owns the registry and adapter. Thangix source cannot register symbols.
     """
 
-    def __init__(self, adapter, functions, capabilities=()):
+    def __init__(self, adapter, functions, capabilities=(), schema_registry=None):
         if adapter is None or not callable(getattr(adapter, "invoke", None)):
             raise ValueError("adapter must provide invoke(function_id, arguments)")
         if type(functions) is not dict or not functions:
@@ -144,6 +144,30 @@ class NativeBridge:
         if any(type(item) is not str or not _IDENTIFIER.fullmatch(item) for item in granted):
             raise ValueError("invalid native capability name")
 
+        from .native_records import NativeRecordType, RecordSchemaRegistry
+
+        if schema_registry is not None and type(schema_registry) is not RecordSchemaRegistry:
+            raise ValueError("schema_registry must be a trusted RecordSchemaRegistry")
+        has_record_types = any(
+            type(item) is NativeRecordType
+            for definition in functions.values()
+            if type(definition) is dict
+            for item in (
+                tuple(definition.get("arguments", ()))
+                + (definition.get("result"),)
+            )
+        )
+        if has_record_types and schema_registry is None:
+            raise ValueError("record signatures require a host RecordSchemaRegistry")
+
+        def normalize_type(type_spec, *, allow_void):
+            if type(type_spec) is NativeRecordType:
+                if schema_registry is None:
+                    raise ValueError("record signatures require a host RecordSchemaRegistry")
+                schema_registry.resolve(type_spec.schema_id, type_spec.version)
+                return type_spec
+            return _validate_type(type_spec, allow_void=allow_void)
+
         registry = {}
         for function_id, definition in functions.items():
             _validate_identifier(function_id, "function ID")
@@ -152,14 +176,15 @@ class NativeBridge:
             argument_types = definition["arguments"]
             if type(argument_types) not in (tuple, list) or len(argument_types) > MAX_NATIVE_ARGUMENTS:
                 raise ValueError("native function argument signature is invalid")
-            normalized_arguments = tuple(_validate_type(item, allow_void=False) for item in argument_types)
-            result_type = _validate_type(definition["result"], allow_void=True)
+            normalized_arguments = tuple(normalize_type(item, allow_void=False) for item in argument_types)
+            result_type = normalize_type(definition["result"], allow_void=True)
             capability = _validate_identifier(definition["capability"], "capability")
             registry[function_id] = (normalized_arguments, result_type, capability)
 
         self._adapter = adapter
         self._functions = registry
         self._capabilities = granted
+        self._schema_registry = schema_registry
         self._calls = 0
         self._closed = False
         self._condition = threading.Condition()
@@ -208,16 +233,39 @@ class NativeBridge:
                 f"Native function expects {len(argument_types)} argument(s), got {len(arguments)}",
                 code="E3002",
             )
+        from .native_records import (
+            NativeRecord,
+            NativeRecordType,
+            NativeRecordError,
+            decode_record,
+            encode_record,
+        )
+
         input_bytes = 0
-        for type_name, value in zip(argument_types, arguments):
-            if type_name == "bytes" and type(value) is NativeBuffer:
+        marshalled = []
+        for index, (type_spec, value) in enumerate(zip(argument_types, arguments)):
+            label = f"Argument {index + 1}"
+            if type(type_spec) is NativeRecordType:
+                schema = self._schema_registry.resolve(type_spec.schema_id, type_spec.version)
+                if type(value) is not NativeRecord or value.schema is not schema:
+                    raise NativeBridgeError(
+                        f"{label} must be a decoded record matching its registered schema version",
+                        code="E3003",
+                    )
+                try:
+                    buffer = encode_record(schema, value.values)
+                except NativeRecordError as error:
+                    raise NativeBridgeError(str(error), code=error.code) from None
+                input_bytes += buffer.size
+                if input_bytes > MAX_NATIVE_CALL_BYTES:
+                    raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
+                marshalled.append(buffer)
+                continue
+            if type_spec == "bytes" and type(value) is NativeBuffer:
                 input_bytes += value.size
                 if input_bytes > MAX_NATIVE_CALL_BYTES:
                     raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
-        marshalled = [
-            _validate_value(type_name, value, f"Argument {index + 1}")
-            for index, (type_name, value) in enumerate(zip(argument_types, arguments))
-        ]
+            marshalled.append(_validate_value(type_spec, value, label))
         with self._condition:
             if self._closed:
                 raise NativeBridgeError(
@@ -238,6 +286,16 @@ class NativeBridge:
                     code="E3005",
                     hint="Check the trusted host adapter and native library availability.",
                 ) from None
+            if type(result_type) is NativeRecordType:
+                if type(result) is not NativeBuffer:
+                    raise NativeBridgeError("Native record result must be an owned NativeBuffer", code="E3003")
+                if input_bytes + result.size > MAX_NATIVE_CALL_BYTES:
+                    raise NativeBridgeError("Native call input and output exceed the 1 MiB aggregate byte limit", code="E3009")
+                schema = self._schema_registry.resolve(result_type.schema_id, result_type.version)
+                try:
+                    return decode_record(schema, result)
+                except NativeRecordError as error:
+                    raise NativeBridgeError(str(error), code=error.code) from None
             if result_type == "bytes" and type(result) is NativeBuffer and input_bytes + result.size > MAX_NATIVE_CALL_BYTES:
                 raise NativeBridgeError("Native call input and output exceed the 1 MiB aggregate byte limit", code="E3009")
             return _validate_value(result_type, result, "Native result")
