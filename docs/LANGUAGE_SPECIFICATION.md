@@ -175,6 +175,8 @@ try {
 - A caught runtime error is provided as a string containing its error message.
 - The catch variable exists only inside the catch block.
 - Exceptions propagate through function calls and nested blocks until a matching `catch` handles them.
+- A caught error restores the active lexical environment, loop depth, and function call depth; mutations completed before the error remain in effect.
+- The execution-step limit is a terminal resource guard and cannot be swallowed by an empty `catch` block.
 - `return`, `break`, and `continue` are control-flow signals and are not caught.
 - An uncaught thrown value becomes a runtime error at the program boundary.
 - Lexer and parser errors occur before execution and cannot be caught by a Thangix `try` block.
