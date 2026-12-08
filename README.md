@@ -106,7 +106,7 @@ Thangix currently uses a tree-walk interpreter implemented in Python. It is not 
 
 ## Diagnostics
 
-Diagnostics in v1.0.2 assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Parser token expectations use a stable syntax code, with dedicated codes for unsafe imports and duplicate declarations. Legacy classification remains as a compatibility fallback for runtime and parser call sites not yet migrated. Source excerpts are guarded against invalid line and column values. CLI carets align with tabs, combining marks, and East Asian wide characters. Existing exception classes and message text remain compatible with programs that embed the interpreter.
+Diagnostics in v1.0.2 assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Parser token expectations use a stable syntax code, with dedicated codes for unsafe imports and duplicate declarations. Legacy classification remains as a compatibility fallback for runtime and parser call sites not yet migrated. Source excerpts are guarded against invalid line and column values. CLI carets align with tabs, combining marks, and East Asian wide characters. Standard-library failures distinguish invalid inputs (E2002), unknown functions or members (E2011), and operation failures (E2012). Existing exception classes and message text remain compatible with programs that embed the interpreter.
 
 Example CLI output:
 
