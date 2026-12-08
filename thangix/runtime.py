@@ -564,10 +564,8 @@ class Interpreter:
     @staticmethod
     def stringify(value):
         active = set()
-        total_length = 0
 
         def render(current, depth):
-            nonlocal total_length
             if depth > 100:
                 raise RuntimeErrorThangix("Value nesting exceeds 100 level limit", code="E2007")
 
@@ -578,19 +576,31 @@ class Interpreter:
                 active.add(identity)
                 try:
                     if isinstance(current, list):
-                        parts = ["[", *[render(item, depth + 1) for item in current], "]"]
-                        separator = ", "
-                        body = separator.join(parts[1:-1])
-                        result = "[" + body + "]"
-                    else:
-                        items = (
-                            f"{key!r}: {render(item, depth + 1)}"
-                            for key, item in current.items()
-                        )
-                        result = "{" + ", ".join(items) + "}"
+                        parts = []
+                        length = 2
+                        for item in current:
+                            rendered = render(item, depth + 1)
+                            addition = len(rendered) + (2 if parts else 0)
+                            if length + addition > MAX_STRING_LENGTH:
+                                raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+                            parts.append(rendered)
+                            length += addition
+                        return "[" + ", ".join(parts) + "]"
+
+                    parts = []
+                    length = 2
+                    for key, item in current.items():
+                        rendered = f"{key!r}: {render(item, depth + 1)}"
+                        addition = len(rendered) + (2 if parts else 0)
+                        if length + addition > MAX_STRING_LENGTH:
+                            raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
+                        parts.append(rendered)
+                        length += addition
+                    return "{" + ", ".join(parts) + "}"
                 finally:
                     active.remove(identity)
-            elif current is True:
+
+            if current is True:
                 result = "true"
             elif current is False:
                 result = "false"
@@ -603,8 +613,7 @@ class Interpreter:
             else:
                 result = str(current)
 
-            total_length += len(result)
-            if total_length > MAX_STRING_LENGTH:
+            if len(result) > MAX_STRING_LENGTH:
                 raise RuntimeErrorThangix("Stringified value exceeds 1000000 character limit", code="E2007")
             return result
 
