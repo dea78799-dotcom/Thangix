@@ -284,6 +284,20 @@ class StandardLibraryTests(unittest.TestCase):
 
             self.assertEqual((outside / "note.txt").read_text(encoding="utf-8"), "protected")
 
+    def test_file_rejects_symlinked_project_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "project"
+            project.mkdir()
+            alias = root / "project-alias"
+            try:
+                alias.symlink_to(project, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symbolic links are unavailable on this platform")
+
+            with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                self.execute('import file\nfile.exists("notes.txt")', file_root=alias)
+
     def test_file_rejects_symlinked_data_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
