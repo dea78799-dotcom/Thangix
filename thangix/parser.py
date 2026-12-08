@@ -90,12 +90,21 @@ class Parser:
         while self.match("NEWLINE"): pass
 
     def parse(self):
-        statements = []
-        self.skip_newlines()
-        while not self.check("EOF"):
-            statements.append(self.statement())
+        try:
+            statements = []
             self.skip_newlines()
-        return Block(statements)
+            while not self.check("EOF"):
+                statements.append(self.statement())
+                self.skip_newlines()
+            return Block(statements)
+        except RecursionError:
+            token = self.peek()
+            raise ParseError(
+                "Maximum syntax nesting depth exceeded",
+                token.line,
+                token.column,
+                code="E0115",
+            ) from None
 
     def statement(self):
         token = self.peek()
