@@ -63,7 +63,7 @@ print(math.sqrt(81))
 print(string.upper("hello"))
 ```
 
-See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and examples. See [docs/HOST_BRIDGE.md](docs/HOST_BRIDGE.md) for the capability-checked Android/Web host integration contract. File operations are sandboxed to `.thangix_data` beside the executed source file.
+See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and examples, and [docs/HOST_BRIDGE.md](docs/HOST_BRIDGE.md) for the capability-checked Android/Web host integration contract. File operations are sandboxed to `.thangix_data` beside the executed source file.
 
 ## Import security
 
