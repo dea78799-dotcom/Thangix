@@ -80,6 +80,9 @@ class DiagnosticsTests(unittest.TestCase):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("import system\nsystem.not_a_real_member")
         self.assertEqual(caught.exception.code, "E2011")
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import system\nsystem.not_a_function()")
+        self.assertEqual(caught.exception.code, "E2011")
 
     def test_standard_library_invalid_arguments_use_type_code(self):
         cases = (
@@ -97,6 +100,11 @@ class DiagnosticsTests(unittest.TestCase):
                 with self.assertRaises(RuntimeErrorThangix) as caught:
                     run_source(source)
                 self.assertEqual(caught.exception.code, "E2002")
+
+    def test_io_invalid_numeric_input_uses_value_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import io\\nio.read_number()', input_fn=lambda _prompt: "not-a-number")
+        self.assertEqual(caught.exception.code, "E2002")
 
     def test_standard_library_argument_count_uses_arity_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
