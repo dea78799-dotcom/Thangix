@@ -401,6 +401,7 @@ class StandardModule:
         if (
             relative.is_absolute()
             or windows_relative.is_absolute()
+            or bool(windows_relative.root)
             or bool(windows_relative.drive)
             or ".." in relative.parts
             or ".." in windows_relative.parts
