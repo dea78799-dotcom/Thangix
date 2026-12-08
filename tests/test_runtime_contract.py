@@ -120,5 +120,17 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
 
 
+    def test_value_graph_rejects_oversized_integer(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "4096-bit limit") as caught:
+            Interpreter._validate_value(1 << 4096)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_to_number_rejects_oversized_integer_text(self):
+        source = 'print(to_number("' + ("9" * 1235) + '"))'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "1234 character limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
+
 if __name__ == "__main__":
     unittest.main()
