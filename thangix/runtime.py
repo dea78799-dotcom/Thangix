@@ -158,6 +158,11 @@ class Interpreter:
     def run(self, program):
         try:
             self.execute(program)
+        except RecursionError:
+            error = RuntimeErrorThangix("Runtime nesting depth exceeded", code="E2007")
+            if self.last_location is not None:
+                error.set_location(*self.last_location)
+            raise error from None
         except ReturnSignal:
             error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
             if self.last_location is not None:
