@@ -81,8 +81,9 @@ rejected. The API does not expose file deletion or unrestricted system access.
 On POSIX systems that provide descriptor-relative file operations and `O_NOFOLLOW`,
 the implementation opens the project root, data directory, and each parent directory
 through pinned directory descriptors. File operations do not follow symbolic links,
-and regular files with multiple hard links are rejected. This prevents path-component
-replacement from redirecting an operation after its parent directory has been opened.
+and regular files with multiple hard links are rejected. New files are created with
+owner-only permissions on POSIX systems. This prevents path-component replacement from
+redirecting an operation after its parent directory has been opened.
 
 On Windows and platforms without the required POSIX APIs, the interpreter uses the
 portable path-validation fallback. That fallback retains a time-of-check/time-of-use
