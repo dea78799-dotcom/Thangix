@@ -18,8 +18,13 @@ class RuntimeContractTests(unittest.TestCase):
         first = Parser(Lexer(
             "let base = 10\n"
             "fn add(value) { return base + value }\n"
-            "struct Counter { value fn increment() { "
-            "self.value = self.value + base; return self.value } }\n"
+            "struct Counter {\n"
+            "  value\n"
+            "  fn increment() {\n"
+            "    self.value = self.value + base\n"
+            "    return self.value\n"
+            "  }\n"
+            "}\n"
             "let counter = Counter()\n"
             "counter.value = 1"
         ).tokenize()).parse()
