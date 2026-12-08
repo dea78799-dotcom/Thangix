@@ -236,11 +236,9 @@ class ThangixAndroidHost(
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    !request.url.toString().startsWith(LOCAL_ORIGIN)
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    if (request.url.toString().startsWith(LOCAL_ORIGIN)) return null
                     return WebResourceResponse(
                         "text/plain", "UTF-8", 403, "Blocked by local-content policy",
                         mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0))
