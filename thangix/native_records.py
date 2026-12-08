@@ -107,8 +107,18 @@ class NativeRecord:
         values = tuple(values)
         if len(values) != len(schema.fields):
             raise ValueError("record value count does not match schema")
+        normalized = []
+        encoded_size = THXR_HEADER_SIZE
+        for field, value in zip(schema.fields, values):
+            encoded = _encode_value(field, value)
+            encoded_size += len(encoded)
+            if encoded_size > MAX_RECORD_BYTES:
+                raise NativeRecordError("record exceeds the 1 MiB limit")
+            if field.type_name in ("f32", "f64") and value == 0.0:
+                value = 0.0
+            normalized.append(value)
         object.__setattr__(self, "_schema", schema)
-        object.__setattr__(self, "_values", values)
+        object.__setattr__(self, "_values", tuple(normalized))
 
     def __setattr__(self, _name, _value):
         raise AttributeError("NativeRecord is immutable")
