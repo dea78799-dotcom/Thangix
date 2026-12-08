@@ -165,9 +165,9 @@ Do not implement runtime support until:
 7. Security review confirms no new pointer or arbitrary host capability reaches Thangix source.
 8. Full CI passes on the exact implementation commit.
 
-## 11. Proposed next phase
+## 11. Phase separation
 
-Phase I should implement only the pure codec and immutable record representation behind internal APIs, with no new Thangix source syntax and no native calls initially. Phase J can add host schema registration and capability-gated NativeBridge integration after the codec passes its independent tests. This separation keeps serialization correctness independently reviewable.
+Phase I implements only the pure codec and immutable record representation behind internal APIs, with no new Thangix source syntax and no native calls. Phase J may add host schema registration and capability-gated NativeBridge integration only after independent codec validation. This separation keeps serialization correctness independently reviewable.
 
 
 ## 12. Phase I implementation status
@@ -177,7 +177,7 @@ Phase I is implemented as an internal, pure-Python codec in `thangix/native_reco
 - `encode_record(schema, values)` emits a canonical THXR v1 record as an owned `NativeBuffer`.
 - `decode_record(schema, encoded)` validates the complete header and payload before returning an immutable `NativeRecord`; malformed records never produce partial values.
 - Integer widths, exact booleans, finite IEEE-754 values, canonical positive zero, strict UTF-8, byte-counted lengths, exact payload size, and trailing-data rejection are enforced.
-- The encoder writes into one bounded staging buffer and then copies into the existing owned buffer. The decoder checks the 1 MiB record ceiling and schema-specific length prefixes before slicing or decoding fields.
+- The encoder writes into one bounded staging buffer and then copies into the existing owned buffer. It checks string character count before UTF-8 encoding and checks byte lengths before appending. The decoder checks the 1 MiB record ceiling and schema-specific length prefixes before slicing or decoding fields.
 - Codec failures use internal `NativeRecordError` diagnostics (code `E3101`). These are not yet exposed as Thangix source diagnostics.
 
 Phase I does not add a schema registry, native function signatures, capability handling, source syntax, imports, or native calls. The codec accepts only an explicitly supplied immutable schema descriptor. Phase J must connect schemas to the trusted host registry and NativeBridge while preserving the shared 1 MiB aggregate input-plus-output call budget.
