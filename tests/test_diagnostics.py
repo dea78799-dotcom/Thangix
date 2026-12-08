@@ -103,12 +103,12 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_io_invalid_numeric_input_uses_value_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            run_source('import io\\nio.read_number()', input_fn=lambda _prompt: "not-a-number")
+            run_source('import io\nio.read_number()', input_fn=lambda _prompt: "not-a-number")
         self.assertEqual(caught.exception.code, "E2002")
 
     def test_system_module_rejects_function_calls_with_stable_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            run_source("import system\\nsystem.version()")
+            run_source("import system\nsystem.version()")
         self.assertEqual(caught.exception.code, "E2011")
 
     def test_standard_library_argument_count_uses_arity_code(self):
