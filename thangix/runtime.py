@@ -132,6 +132,7 @@ class Interpreter:
         self.steps = 0
         self.loop_depth = 0
         self.current_location = None
+        self.last_location = None
 
     def tick(self):
         self.steps += 1
@@ -142,9 +143,15 @@ class Interpreter:
         try:
             self.execute(program)
         except ReturnSignal:
-            raise RuntimeErrorThangix("'return' can only be used inside a function")
+            error = RuntimeErrorThangix("'return' can only be used inside a function")
+            if self.last_location is not None:
+                error.set_location(*self.last_location)
+            raise error from None
         except ThrowSignal as signal:
-            raise RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}") from None
+            error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}")
+            if self.last_location is not None:
+                error.set_location(*self.last_location)
+            raise error from None
 
     def execute_block(self, block, environment):
         previous = self.env
@@ -165,6 +172,7 @@ class Interpreter:
                 error.set_location(node.line, node.column)
                 raise
             finally:
+                self.last_location = (node.line, node.column)
                 self.current_location = previous_location
             return
         self.tick()
