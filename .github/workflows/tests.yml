@@ -99,6 +99,15 @@ jobs:
 
           repository = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
           with tempfile.TemporaryDirectory() as working_directory:
+              installed_version = subprocess.run(
+                  ["python", "-c", "from thangix import __version__; print(__version__)"],
+                  cwd=working_directory,
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              ).stdout.strip()
+              expected_version = f"thangix {installed_version}"
+
               version = subprocess.run(
                   ["thangix", "--version"],
                   cwd=working_directory,
@@ -106,7 +115,7 @@ jobs:
                   capture_output=True,
                   text=True,
               )
-              if version.stdout.strip() != "thangix 1.4.0":
+              if version.stdout.strip() != expected_version:
                   raise SystemExit(f"Unexpected CLI version: {version.stdout!r}")
 
               example = subprocess.run(
@@ -126,6 +135,6 @@ jobs:
                   capture_output=True,
                   text=True,
               )
-              if module.stdout.strip() != "thangix 1.4.0":
+              if module.stdout.strip() != expected_version:
                   raise SystemExit(f"Unexpected module CLI version: {module.stdout!r}")
           PY
