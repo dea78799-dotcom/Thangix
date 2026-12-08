@@ -54,7 +54,10 @@ def _validate_value(type_name, value, label):
     if type_name in ("f32", "f64"):
         if type(value) not in (int, float):
             raise NativeBridgeError(f"{label} must be a number", code="E3003")
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            raise NativeBridgeError(f"{label} is outside the {type_name} range", code="E3004") from None
         if not math.isfinite(number):
             raise NativeBridgeError(f"{label} must be finite", code="E3004")
         if type_name == "f32":
