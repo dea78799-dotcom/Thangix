@@ -58,6 +58,11 @@ class DiagnosticsTests(unittest.TestCase):
             run_source(source)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
 
+    def test_runtime_loop_control_error_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("break")
+        self.assertEqual(caught.exception.code, "E2009")
+
     def test_runtime_division_error_has_explicit_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("print(10 / 0)")
