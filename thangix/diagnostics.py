@@ -73,8 +73,6 @@ class DiagnosticError(Exception):
             "collections.", "io.", "file.",
         )):
             return "E2012", "Check the standard-library operation and its input or file-system conditions."
-        if "can only be used inside a loop" in text or "can only be used inside a function" in text:
-            return "E2009", "Move this control-flow statement into the required function or loop."
         return "E2099", "Review the operation and the values used by this statement."
 
     def set_location(self, line, column):
