@@ -14,6 +14,11 @@ class BenchmarkRunnerTests(unittest.TestCase):
             "array_index_iteration",
             "array_nested_index_iteration",
             "array_loop_control",
+            "array_1d_read",
+            "array_1d_control",
+            "array_2d_read",
+            "array_2d_control",
+            "array_1d_update",
         } <= names)
 
     def test_array_diagnostic_workloads_preserve_expected_results(self):
@@ -22,6 +27,11 @@ class BenchmarkRunnerTests(unittest.TestCase):
             "array_index_iteration": "5500",
             "array_nested_index_iteration": "5500",
             "array_loop_control": "100",
+            "array_1d_read": "5500",
+            "array_1d_control": "4500",
+            "array_2d_read": "5500",
+            "array_2d_control": "2000",
+            "array_1d_update": "100",
         }
         for workload in DEFAULT_WORKLOADS:
             if workload.name not in expected:
