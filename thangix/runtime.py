@@ -570,7 +570,7 @@ class Interpreter:
 
     @classmethod
     def _validate_value(cls, value, additional_items=()):
-        pending = [(item, 0, False) for item in (value, *additional_items)]
+        pending = [(value, 1, False), *((item, 2, False) for item in additional_items)]
         active = set()
         seen_depth = {}
         counted_containers = set()
