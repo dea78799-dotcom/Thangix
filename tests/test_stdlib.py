@@ -106,6 +106,20 @@ class StandardLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "separator cannot be empty"):
             self.execute('import string\nstring.split("abc", "")')
 
+    def test_string_replace_rejects_oversized_result(self):
+        source = 'import string\nstring.replace("' + ("a" * 500001) + '", "a", "' + ("b" * 2) + '")'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
+            self.execute(source)
+
+    def test_string_split_rejects_oversized_array(self):
+        source = 'import string\nstring.split("' + (",".join(["x"] * 100002)) + '", ",")'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "100000 item limit"):
+            self.execute(source)
+
+    def test_list_push_rejects_oversized_array(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "100000 item limit"):
+            self.execute("import list\nlist.push(range(100000), 1)")
+
     def test_json_rejects_non_standard_constants(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
             self.execute('import json\njson.parse("NaN")')

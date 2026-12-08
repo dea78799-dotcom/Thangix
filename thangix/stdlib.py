@@ -7,6 +7,10 @@ import random
 import time
 
 
+MAX_COLLECTION_ITEMS = 100_000
+MAX_STRING_LENGTH = 1_000_000
+
+
 class StandardLibraryError(Exception):
     pass
 
@@ -82,6 +86,11 @@ def _string_module(name, args):
         _array("string.join", values)
         if any(type(item) is not str for item in values):
             raise StandardLibraryError("string.join() array items must be strings")
+        if len(values) > MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("string.join() array exceeds 100000 item limit")
+        result_length = max(0, len(values) - 1) * len(separator) + sum(map(len, values))
+        if result_length > MAX_STRING_LENGTH:
+            raise StandardLibraryError("string.join() result exceeds 1000000 character limit")
         return separator.join(values)
     _string(f"string.{name}", args[0])
     value = args[0]
@@ -89,11 +98,18 @@ def _string_module(name, args):
     if name == "lower": return value.lower()
     if name == "trim": return value.strip()
     if name == "split":
-        if len(args) == 1: return value.split()
-        _string("string.split", args[1])
-        if not args[1]:
-            raise StandardLibraryError("string.split() separator cannot be empty")
-        return value.split(args[1])
+        if len(args) == 1:
+            result = value.split()
+        else:
+            _string("string.split", args[1])
+            if not args[1]:
+                raise StandardLibraryError("string.split() separator cannot be empty")
+            if value.count(args[1]) >= MAX_COLLECTION_ITEMS:
+                raise StandardLibraryError("string.split() result exceeds 100000 item limit")
+            result = value.split(args[1])
+        if len(result) > MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("string.split() result exceeds 100000 item limit")
+        return result
     if name in ("contains", "starts_with", "ends_with"):
         _string(f"string.{name}", args[1])
         part = args[1]
@@ -105,6 +121,9 @@ def _string_module(name, args):
     _string("string.replace", new)
     if not old:
         raise StandardLibraryError("string.replace() search string cannot be empty")
+    result_length = len(value) + max(0, value.count(old)) * (len(new) - len(old))
+    if result_length > MAX_STRING_LENGTH:
+        raise StandardLibraryError("string.replace() result exceeds 1000000 character limit")
     return value.replace(old, new)
 
 
@@ -118,6 +137,8 @@ def _list(name, args):
     _array(f"list.{name}", values)
     if name == "len": return len(values)
     if name == "push":
+        if len(values) >= MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("list.push() array exceeds 100000 item limit")
         values.append(args[1])
         return len(values)
     if name == "pop":
