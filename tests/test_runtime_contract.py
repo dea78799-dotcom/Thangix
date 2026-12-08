@@ -64,8 +64,8 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_failed_array_assignment_rolls_back_before_catch(self):
         source = (
-            "let values = range(100000)\\n"
-            "try { values[0] = [1] } catch (error) { print(error) }\\n"
+            "let values = range(100000)\n"
+            "try { values[0] = [1] } catch (error) { print(error) }\n"
             "print(values[0])"
         )
         self.assertEqual(
