@@ -1,0 +1,13 @@
+let state = "loading"
+
+switch state {
+    case "ready" {
+        print("Start")
+    }
+    case "loading" {
+        print("Please wait")
+    }
+    default {
+        print("Unknown state")
+    }
+}
