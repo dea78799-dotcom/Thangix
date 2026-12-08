@@ -26,7 +26,7 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_reused_interpreter_recovers_after_runtime_error(self):
         interpreter = Interpreter(output=lambda _value: None, max_steps=8)
-        failing = Parser(Lexer("let value = 10\\nprint(missing)").tokenize()).parse()
+        failing = Parser(Lexer("let value = 10\nprint(missing)").tokenize()).parse()
         succeeding = Parser(Lexer("value = value + 5").tokenize()).parse()
 
         with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'missing'"):
