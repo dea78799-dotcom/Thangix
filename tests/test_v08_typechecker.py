@@ -47,6 +47,20 @@ class ThangixV08TypeCheckerTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeCheckError, "If condition: expected bool, got i32"):
             self.check('module app; entry fn main() -> void { if 1 { output(1); } }')
 
+    def test_allows_shadowing_in_nested_block(self):
+        self.check(
+            'module app; entry fn main() -> void { '
+            'var value: i32 := 1; if true { var value: i32 := 2; output(value); } '
+            'output(value); }'
+        )
+
+    def test_rejects_duplicate_in_same_block(self):
+        with self.assertRaisesRegex(TypeCheckError, "already declared in this scope"):
+            self.check(
+                'module app; entry fn main() -> void { '
+                'var value: i32 := 1; var value: i32 := 2; }'
+            )
+
     def test_rejects_constant_assignment(self):
         with self.assertRaisesRegex(TypeCheckError, "Cannot assign to constant"):
             self.check('module app; entry fn main() -> void { const count: i32 := 1; count := 2; }')
