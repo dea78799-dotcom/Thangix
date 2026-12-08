@@ -30,6 +30,8 @@ user-defined modules, and package installation are not supported yet.
 - `string.starts_with(text, prefix)`, `string.ends_with(text, suffix)`
 - `string.replace(text, old, new)`
 
+String operations enforce the runtime maximum of 1,000,000 characters per result. `string.split()` is limited to 100,000 items.
+
 ### list
 - `list.len(array)`
 - `list.push(array, value)`: appends and returns the new length.
@@ -37,6 +39,8 @@ user-defined modules, and package installation are not supported yet.
 - `list.sort(array)`, `list.reverse(array)`: mutate and return the array.
 - `list.contains(array, value)`
 - `list.index_of(array, value)`: returns -1 when absent.
+
+Arrays and dictionaries are limited to 100,000 items. `list.push()` rejects additions that exceed this limit.
 - `list.copy(array)`: returns a shallow copy.
 
 ### random
