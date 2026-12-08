@@ -376,7 +376,7 @@ class Interpreter:
             if isinstance(instance, StandardModule):
                 try:
                     if instance.name == "list" and node.name == "push" and len(arguments) == 2 and isinstance(arguments[0], list):
-                        self._validate_value(arguments[0] + [arguments[1]])
+                        self._validate_value(arguments[0], additional_items=(arguments[1],))
                     result = instance.call(node.name, arguments)
                     self._validate_value(result)
                     return result
@@ -456,7 +456,7 @@ class Interpreter:
                 self.require_array("push", array)
                 if len(array) >= MAX_COLLECTION_ITEMS:
                     raise RuntimeErrorThangix("Array exceeds 100000 item limit", code="E2007")
-                self._validate_value(array + [value])
+                self._validate_value(array, additional_items=(value,))
                 array.append(value)
                 return len(array)
             if node.name == "pop":
@@ -553,8 +553,8 @@ class Interpreter:
             raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
 
     @classmethod
-    def _validate_value(cls, value):
-        pending = [value]
+    def _validate_value(cls, value, additional_items=()):
+        pending = [value, *additional_items]
         seen = set()
         total_items = 0
         total_string_length = 0
@@ -577,6 +577,8 @@ class Interpreter:
                     kind = "Array" if isinstance(current, list) else "Dictionary"
                     raise RuntimeErrorThangix(f"{kind} exceeds 100000 item limit", code="E2007")
                 total_items += len(current)
+                if current is value:
+                    total_items += len(additional_items)
                 if total_items > MAX_TOTAL_VALUE_ITEMS:
                     raise RuntimeErrorThangix(
                         "Nested value graph exceeds 100000 total collection item limit",
