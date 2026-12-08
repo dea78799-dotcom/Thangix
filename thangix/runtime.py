@@ -388,7 +388,7 @@ class Interpreter:
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if isinstance(instance, StandardModule):
                 try:
-                    if instance.name == "list" and node.name == "push" and len(arguments) == 2 and isinstance(arguments[0], list):
+                    if instance.name == "list" and node.name == "push" and len(arguments) == 2 and isinstance(arguments[0], list) and len(arguments[0]) < MAX_COLLECTION_ITEMS:
                         self._validate_value(arguments[0], additional_items=(arguments[1],))
                     result = instance.call(node.name, arguments)
                     self._validate_value(result)
@@ -594,7 +594,7 @@ class Interpreter:
                     total_items += len(additional_items)
                 if total_items > MAX_TOTAL_VALUE_ITEMS:
                     raise RuntimeErrorThangix(
-                        "Nested value graph exceeds 100000 total collection item limit",
+                        "Nested value graph exceeds 100000 item limit (total collection item limit)",
                         code="E2007",
                     )
                 if isinstance(current, list):
@@ -610,7 +610,7 @@ class Interpreter:
                 total_items += len(current.fields)
                 if total_items > MAX_TOTAL_VALUE_ITEMS:
                     raise RuntimeErrorThangix(
-                        "Nested value graph exceeds 100000 total collection item limit",
+                        "Nested value graph exceeds 100000 item limit (total collection item limit)",
                         code="E2007",
                     )
                 pending.extend(current.fields.values())
