@@ -19,8 +19,8 @@ class StandardLibraryTests(unittest.TestCase):
 
     def test_math_domain_errors_are_normalized(self):
         cases = (
-            "import math\\nmath.sqrt(-1)",
-            "import math\\nmath.pow(0, -1)",
+            "import math\nmath.sqrt(-1)",
+            "import math\nmath.pow(0, -1)",
         )
         for source in cases:
             with self.subTest(source=source):
