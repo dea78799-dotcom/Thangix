@@ -52,6 +52,17 @@ Arrays and dictionaries are limited to 100,000 items. `list.push()` rejects addi
 - `list.extend(array, other)`: appends a copy of another array and returns the new length.
 - `list.clear(array)`: removes all items and returns the empty array.
 
+### dict
+- `dict.size(object)`: returns the number of entries.
+- `dict.has(object, key)`: checks whether a string key exists.
+- `dict.get(object, key[, default])`: reads a value, returning `null` or the supplied default when absent.
+- `dict.set(object, key, value)`: sets a string key and returns the assigned value.
+- `dict.remove(object, key)`: removes a key and returns whether it existed.
+- `dict.keys(object)`, `dict.values(object)`, `dict.entries(object)`: return arrays in insertion order.
+- `dict.merge(left, right)`: returns a new shallow dictionary; values from the right side take precedence.
+
+Dictionary operations require string keys and enforce the 100,000-entry limit.
+
 ### random
 - `random.randint(minimum, maximum)`: inclusive integer bounds.
 - `random.choice(array)`: chooses one item from a non-empty array.
@@ -71,6 +82,8 @@ with normal dictionary indexing, including nested objects and arrays.
 ### collections
 - `collections.unique(array)`: returns first-occurrence unique values while preserving order.
 - `collections.count(array, value)`: counts matching values.
+- `collections.flatten(array)`: flattens nested arrays into a new array; cyclic arrays are rejected.
+- `collections.frequency(array)`: returns a dictionary of occurrence counts for scalar, hashable values.
 
 ### system
 - `system.name`: host operating-system name.
