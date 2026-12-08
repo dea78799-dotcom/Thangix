@@ -15,7 +15,7 @@
 - Add an immutable host-owned THXR schema registry and schema-version-bound NativeBridge signatures. Record inputs are preflighted against the shared 1 MiB aggregate budget before marshalling; adapters receive only owned encoded buffers, and record results are fully decoded against the registered schema.
 - Verify THXR v1 byte compatibility with fixed repository-controlled C and Rust fixtures. Both independently validate a golden record's header, schema/version, field count, payload length, integer, boolean, and UTF-8 field bytes; malformed headers and boolean encodings are rejected. Test-only adapters keep pointer/length handling outside Thangix source and runtime. No source syntax or native loader is added.
 - Expand NativeBridge stability regression coverage for mixed record/bytes aggregate-budget preflight, record/bytes input-output budget combinations, immutable copying from non-contiguous memoryviews, and active-call cleanup after adapter failures.
-
+- Document the NativeBridge release-readiness gates, preserve the legacy scalar bridge contract, and align README/standard-library diagnostics for native host failures, resource limits, and THXR codec errors.
 
 ## 1.4.0 — Smart diagnostic suggestions
 
@@ -26,7 +26,6 @@
 - Display suggestions separately from stable diagnostic codes and existing hints.
 - Add regression coverage for positive, unrelated, and ambiguous matches.
 
-
 ## 1.3.0 — Runtime call-stack diagnostics
 
 - Add language-level stack traces for uncaught runtime errors across nested function and struct-method calls.
@@ -34,7 +33,6 @@
 - Preserve call stacks for uncaught `throw` values and report the original throw location.
 - Keep caught runtime errors isolated so their frames cannot leak into later failures.
 - Add regression tests for nested calls, caught-error isolation, top-level errors, and uncaught throws.
-
 
 ## 1.2.0 — CLI diagnostics
 
@@ -72,7 +70,7 @@
 - Preserve legacy error classification for existing lexer, parser, and runtime call sites.
 - Preserve exception classes and human-readable exception messages.
 - Guard diagnostic source excerpts against out-of-range line and column values.
-- Expand diagnostics regression tests for explicit codes, location preservation, and formatter boundaries.
+- Expand regression tests for explicit codes, location preservation, and formatter boundaries.
 - Update the package version and documentation to 1.0.2.
 
 ## 1.0.0
