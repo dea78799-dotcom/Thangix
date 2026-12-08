@@ -148,9 +148,9 @@ def secure_file_call(file_root, name, relative, text=None):
     except FileAccessError:
         raise
     except (OSError, ValueError) as error:
-        if error.errno in (errno.ELOOP, errno.ENOTDIR):
+        if getattr(error, "errno", None) in (errno.ELOOP, errno.ENOTDIR):
             raise FileAccessError("symbolic links are not allowed in file paths") from None
-        if error.errno == errno.ENOENT and name == "read_text":
+        if getattr(error, "errno", None) == errno.ENOENT and name == "read_text":
             raise FileAccessError("file does not exist") from None
         raise FileAccessError("unable to access file inside the Thangix data directory") from None
     finally:
