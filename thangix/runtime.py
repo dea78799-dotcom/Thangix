@@ -251,6 +251,7 @@ class Interpreter:
                 if not isinstance(collection, list):
                     raise RuntimeErrorThangix("Indexed assignment requires an array or dictionary", code="E2002")
                 self.validate_index(collection, index)
+                self._validate_value(value)
                 try:
                     collection[index] = value
                 except IndexError:
@@ -312,6 +313,8 @@ class Interpreter:
         if isinstance(node, ast.DictionaryLiteral):
             if len(node.entries) > MAX_COLLECTION_ITEMS:
                 raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
+            for key, _ in node.entries:
+                self._validate_string_size(key)
             result = {key: self.evaluate(value) for key, value in node.entries}
             self._validate_value(result)
             return result
