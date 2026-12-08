@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from . import __version__
 from .diagnostics import DiagnosticError, format_diagnostic
-from .lexer import Lexer
+from .lexer import Lexer, MAX_SOURCE_LENGTH
 from .parser import Parser
 from .runtime import Interpreter
 
@@ -26,6 +26,9 @@ def main():
         print("Error: source files must use the .thx extension.", file=sys.stderr)
         return 2
     try:
+        if path.stat().st_size > MAX_SOURCE_LENGTH * 4:
+            print("error[E0004]: Source exceeds 1000000 character input limit", file=sys.stderr)
+            return 1
         source = path.read_text(encoding="utf-8")
     except OSError as error:
         print(f"error[E0000]: {error}\n --> {path}", file=sys.stderr)
