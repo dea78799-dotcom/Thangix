@@ -85,5 +85,38 @@ class RuntimeContractTests(unittest.TestCase):
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
-if __name__ == "__main__":
+
+    def test_integer_growth_is_limited(self):
+        source = (
+            "let value = 1\\n"
+            "let index = 0\\n"
+            "while index < 4096 {\\n"
+            "  value = value * 2\\n"
+            "  index = index + 1\\n"
+            "}\\n"
+            "print(value)"
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Integer multiplication exceeds 4096-bit limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_float_overflow_is_rejected(self):
+        source = (
+            "let value = 1.0\\n"
+            "let index = 0\\n"
+            "while index < 400 {\\n"
+            "  value = value * 10.0\\n"
+            "  index = index + 1\\n"
+            "}\\n"
+            "print(value)"
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "must be finite") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_to_number_rejects_infinite_float(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "must be finite") as caught:
+            self.execute('print(to_number("1e999"))')
+        self.assertEqual(caught.exception.code, "E2007")
+\nif __name__ == "__main__":
     unittest.main()
