@@ -7,6 +7,20 @@
 - Python 3.10 or newer
 - No third-party dependencies
 
+## Install from source
+
+From the repository root, install the Python distribution and its `thangix` command:
+
+```bash
+python -m pip install .
+thangix --version
+```
+
+This installs the interpreter CLI. It does not enable user-defined `.thx` imports or add a
+package manager for Thangix-language modules. See
+[docs/PACKAGING_AND_RELEASE.md](docs/PACKAGING_AND_RELEASE.md) for wheel and source
+distribution builds. No PyPI release has been made by this project change.
+
 ## Run a program
 
 From the repository root:
@@ -147,7 +161,7 @@ See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default
 
 ## Runtime model and limitations
 
-Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet. Native calls are available only through an explicitly injected, capability-gated host bridge; Thangix does not load arbitrary native libraries.
+Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a Thangix-language package manager are not implemented yet. The Python interpreter distribution can be installed with pip. Native calls are available only through an explicitly injected, capability-gated host bridge; Thangix does not load arbitrary native libraries.
 
 ## Diagnostics
 
