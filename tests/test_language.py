@@ -70,6 +70,31 @@ class ThangixTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
             self.execute(source)
 
+    def test_nested_collections_respect_aggregate_item_limit(self):
+        source = (
+            "let groups = []\\n"
+            "for i in range(99) { push(groups, range(1000)) }\\n"
+            "try { push(groups, range(1000)) } catch (error) { print(len(groups)) }"
+        )
+        self.assertEqual(self.execute(source), ["99"])
+
+    def test_nested_strings_respect_aggregate_character_limit(self):
+        source = 'let values = ["' + ("a" * 600_000) + '", "' + ("b" * 500_000) + '"]'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "total string character limit"):
+            self.execute(source)
+
+    def test_shared_nested_collection_is_counted_once(self):
+        self.assertEqual(
+            self.execute("let child = range(50000)\\nlet parent = [child, child]\\nprint(len(parent))"),
+            ["2"],
+        )
+
+    def test_cyclic_collection_validation_terminates(self):
+        self.assertEqual(
+            self.execute("let values = [null]\\nvalues[0] = values\\nprint(len(values))"),
+            ["1"],
+        )
+
     def test_function_without_return(self):
         self.assertEqual(self.execute('fn announce() { print("ready") }\nannounce()'), ["ready"])
 
