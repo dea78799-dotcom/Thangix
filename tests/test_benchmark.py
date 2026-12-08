@@ -1,12 +1,36 @@
 import unittest
 
-from benchmarks.runner import DEFAULT_WORKLOADS, run_benchmarks
+from benchmarks.runner import DEFAULT_WORKLOADS, _parse, run_benchmarks
+from thangix.runtime import Interpreter
 
 
 class BenchmarkRunnerTests(unittest.TestCase):
     def test_default_workloads_cover_core_runtime_paths(self):
         names = {workload.name for workload in DEFAULT_WORKLOADS}
-        self.assertTrue({"arithmetic", "function_calls", "array_iteration"} <= names)
+        self.assertTrue({
+            "arithmetic",
+            "function_calls",
+            "array_iteration",
+            "array_index_iteration",
+            "array_nested_index_iteration",
+            "array_loop_control",
+        } <= names)
+
+    def test_array_diagnostic_workloads_preserve_expected_results(self):
+        expected = {
+            "array_iteration": "5500",
+            "array_index_iteration": "5500",
+            "array_nested_index_iteration": "5500",
+            "array_loop_control": "100",
+        }
+        for workload in DEFAULT_WORKLOADS:
+            if workload.name not in expected:
+                continue
+            with self.subTest(workload=workload.name):
+                output = []
+                interpreter = Interpreter(output=output.append)
+                interpreter.run(_parse(workload.source(1)))
+                self.assertEqual(output, [expected[workload.name]])
 
     def test_runner_returns_reproducible_metadata_and_measurements(self):
         result = run_benchmarks(warmup=0, repeats=2, scale=1)
@@ -20,6 +44,7 @@ class BenchmarkRunnerTests(unittest.TestCase):
             self.assertGreaterEqual(benchmark["min_ms"], 0)
             self.assertEqual(benchmark["samples"], 2)
             self.assertGreater(benchmark["interpreter_steps"], 0)
+            self.assertGreater(benchmark["execute_ms_per_1000_steps"], 0)
             self.assertNotIn("profile", benchmark)
 
     def test_profile_reports_each_phase_separately(self):
