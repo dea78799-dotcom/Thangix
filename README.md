@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v1.1.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v1.2.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -14,6 +14,7 @@ From the repository root:
 ```bash
 python -m thangix examples/hello.thx
 python -m thangix examples/functions.thx
+python -m thangix --version
 ```
 
 Thangix source files use the `.thx` extension.
@@ -97,6 +98,11 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E3008 | File read/write failure |
 | E3009 | Standard-library file or collection size limit exceeded |
 | E3099 | Unclassified standard-library failure |
+| E4001 | Source file not found |
+| E4002 | Source file access denied |
+| E4003 | Source file could not be read or resolved |
+| E4004 | Source file is not valid UTF-8 |
+| E4005 | Invalid source file extension |
 
 ## Example
 
@@ -120,6 +126,10 @@ tests/         Automated unit tests
 .github/       GitHub Actions workflow
 ```
 
+## Command-line interface
+
+Use `python -m thangix path/to/program.thx` to execute a source file. Run `python -m thangix --version` to print the installed version. CLI source-loading failures use the same diagnostic formatter as lexer, parser, runtime, and standard-library failures.
+
 ## Tests
 
 ```bash
@@ -134,7 +144,7 @@ Thangix currently uses a tree-walk interpreter implemented in Python. It is not 
 
 ## Diagnostics
 
-The v1.1.0 diagnostic system assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Parser token expectations use a stable syntax code, with dedicated codes for unsafe imports and duplicate declarations. Runtime errors now assign stable codes at their producer sites, including invalid control flow, missing struct members, missing dictionary keys, and unsupported internal nodes. Legacy classification remains as a compatibility fallback for older integrations. Source excerpts are guarded against invalid line and column values. CLI carets align with tabs, combining marks, and East Asian wide characters. The diagnostic code families are lexer `E0001–E0003`, parser `E0101–E0114`, and runtime `E2001–E2010` plus `E2099`, and standard-library `E3001–E3009` plus `E3099`. Standard-library diagnostics preserve stable codes, actionable hints, and source locations when propagated through the interpreter. Existing exception classes and message text remain compatible with programs that embed the interpreter.
+The v1.2.0 diagnostic system assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Parser token expectations use a stable syntax code, with dedicated codes for unsafe imports and duplicate declarations. Runtime errors now assign stable codes at their producer sites, including invalid control flow, missing struct members, missing dictionary keys, and unsupported internal nodes. Legacy classification remains as a compatibility fallback for older integrations. Source excerpts are guarded against invalid line and column values. CLI carets align with tabs, combining marks, and East Asian wide characters. The diagnostic code families are lexer `E0001–E0003`, parser `E0101–E0114`, and runtime `E2001–E2010` plus `E2099`, standard-library `E3001–E3009` plus `E3099`, and CLI source-loading errors `E4001–E4005`. Standard-library diagnostics preserve stable codes, actionable hints, and source locations when propagated through the interpreter. Existing exception classes and message text remain compatible with programs that embed the interpreter.
 
 Example CLI output:
 
