@@ -177,7 +177,7 @@ class StandardLibraryTests(unittest.TestCase):
             data = Path(directory) / ".thangix_data"
             (data / "nested").mkdir(parents=True)
             output = self.execute(
-                'import file\\nfile.write_text("nested/notes.txt", "ok")\\nprint(file.read_text("nested/notes.txt"))',
+                'import file\nfile.write_text("nested/notes.txt", "ok")\nprint(file.read_text("nested/notes.txt"))',
                 file_root=directory,
             )
             self.assertEqual(output, ["ok"])
