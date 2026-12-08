@@ -144,6 +144,12 @@ class ParserContractTests(unittest.TestCase):
         self.assertEqual(statement.expression.name, "print")
         self.assertEqual(statement.expression.arguments[0].name, "add")
 
+    def test_parser_rejects_excessive_expression_nesting(self):
+        source = "(" * 500 + "1" + ")" * 500
+        with self.assertRaisesRegex(ParseError, "Maximum parser nesting depth exceeded") as caught:
+            Parser(Lexer(source).tokenize()).parse()
+        self.assertEqual(caught.exception.code, "E0104")
+
     def test_parser_rejects_missing_expression(self):
         with self.assertRaises(ParseError):
             Parser(Lexer("let value =").tokenize()).parse()
