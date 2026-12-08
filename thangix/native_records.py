@@ -4,6 +4,7 @@ This module does not register schemas, invoke native code, or expose source synt
 Schemas are immutable descriptors supplied by trusted embedding code.
 """
 from dataclasses import dataclass
+from types import MappingProxyType
 import math
 import re
 import struct
@@ -310,3 +311,48 @@ def decode_record(schema, encoded):
     if offset != len(data):
         raise NativeRecordError("record contains trailing payload bytes")
     return NativeRecord(schema, values, _token=_RECORD_TOKEN)
+
+
+@dataclass(frozen=True, slots=True)
+class NativeRecordType:
+    """Host-only NativeBridge signature reference to one exact schema version."""
+
+    schema_id: int
+    version: int
+
+    def __post_init__(self):
+        if type(self.schema_id) is not int or not 1 <= self.schema_id <= 0xFFFFFFFF:
+            raise ValueError("record signature schema_id must be a nonzero u32")
+        if type(self.version) is not int or not 1 <= self.version <= 0xFFFF:
+            raise ValueError("record signature version must be a nonzero u16")
+
+
+class RecordSchemaRegistry:
+    """Immutable host-owned registry of exact schema ID/version pairs."""
+
+    __slots__ = ("_schemas",)
+
+    def __init__(self, schemas):
+        if type(schemas) not in (tuple, list):
+            raise TypeError("schema registry requires a tuple or list of RecordSchema values")
+        registry = {}
+        for schema in schemas:
+            if type(schema) is not RecordSchema:
+                raise TypeError("schema registry entries must be RecordSchema instances")
+            key = (schema.schema_id, schema.version)
+            if key in registry:
+                raise ValueError("duplicate record schema ID/version registration")
+            registry[key] = schema
+        object.__setattr__(self, "_schemas", MappingProxyType(registry))
+
+    def __setattr__(self, _name, _value):
+        raise AttributeError("RecordSchemaRegistry is immutable")
+
+    def resolve(self, schema_id, version):
+        schema = self._schemas.get((schema_id, version))
+        if schema is None:
+            raise ValueError("record schema ID/version is not registered")
+        return schema
+
+    def __len__(self):
+        return len(self._schemas)
