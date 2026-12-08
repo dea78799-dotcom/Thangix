@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.10.0
+# Thangix Language Specification — v0.11.0
 
-This document describes the implemented language surface in Thangix v0.10.0.
+This document describes the implemented language surface in Thangix v0.11.0.
 
 ## Source format
 
@@ -209,7 +209,7 @@ print(user.birthday())
 
 - Each constructor call creates an independent instance.
 - Fields are initialized to `null`.
-- Constructor arguments are not supported in v0.10.0.
+- Constructor arguments are not supported in v0.11.0.
 - Reading or writing an undeclared field raises a runtime error.
 - Calling an undeclared method or using dot access on a non-instance raises a runtime error.
 - Fields and methods cannot share a name.
@@ -254,7 +254,7 @@ argument requirements, and behavior are documented in
 
 The runtime does not search the file system or network for imported modules. An unknown
 module name produces a runtime error. User-defined `.thx` modules and package installation
-are not supported in v0.10.0; this restriction will remain until a separately designed,
+are not supported in v0.11.0; this restriction will remain until a separately designed,
 reviewed module-management feature is introduced.
 
 ## Built-in function
@@ -274,9 +274,9 @@ The interpreter enforces an execution-step limit to stop programs that run indef
 
 ## Current exclusions
 
-User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.10.0. Built-in standard-module imports are supported.
+User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.11.0. Built-in standard-module imports are supported.
 
 
 ## Diagnostics
 
-The command-line interface reports structured diagnostics for lexical, syntax, and runtime errors. Each diagnostic includes a stable error code, an explanation, source file and line/column when available, a source excerpt with a caret, and a corrective hint. Runtime locations identify the statement where evaluation failed; nested function errors report the failing statement inside the function. The Python API preserves the original exception classes and message text while exposing diagnostic metadata.
+The command-line interface reports structured diagnostics for lexical, syntax, and runtime errors. Each diagnostic includes a stable error code, an explanation, source file and line/column when available, a source excerpt with a caret, and a corrective hint. Runtime locations identify the statement where evaluation failed; nested function errors report the failing statement inside the function. The Python API preserves the original exception classes and message text while exposing diagnostic metadata. Diagnostic codes can be supplied explicitly at error sites. CLI caret placement accounts for tab stops, combining marks, and East Asian wide characters; reported source columns remain one-based character columns. A source location outside the available excerpt does not prevent diagnostic rendering.
