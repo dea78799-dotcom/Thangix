@@ -61,14 +61,18 @@ class ThangixTests(unittest.TestCase):
             self.execute("push(range(100000), 1)")
 
     def test_string_concatenation_rejects_oversized_result(self):
-        source = 'let value = "' + ("a" * 500001) + '" + "' + ("b" * 500000) + '"'
-        with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
-            self.execute(source)
+        source = "import io\\nlet left = io.read_line()\\nlet right = io.read_line()\\nprint(left + right)"
+        inputs = iter(["a" * 600_001, "b" * 500_000])
+        with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit") as caught:
+            run_source(source, lambda _value: None, input_fn=lambda _prompt: next(inputs))
+        self.assertEqual(caught.exception.code, "E2007")
 
-    def test_string_literal_rejects_oversized_value(self):
+    def test_oversized_string_literal_is_rejected_at_lexer(self):
+        from thangix.lexer import LexerError
         source = 'print("' + ("x" * 1_000_001) + '")'
-        with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
+        with self.assertRaisesRegex(LexerError, "1000000 character input limit") as caught:
             self.execute(source)
+        self.assertEqual(caught.exception.code, "E0004")
 
     def test_source_size_limit_has_lexer_diagnostic(self):
         from thangix.lexer import LexerError
