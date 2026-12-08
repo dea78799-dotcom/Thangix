@@ -148,6 +148,7 @@ class NativeBridge:
 
         if schema_registry is not None and type(schema_registry) is not RecordSchemaRegistry:
             raise ValueError("schema_registry must be a trusted RecordSchemaRegistry")
+
         def normalize_type(type_spec, *, allow_void):
             if type(type_spec) is NativeRecordType:
                 if schema_registry is None:
