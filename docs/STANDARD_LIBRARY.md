@@ -98,8 +98,8 @@ function ID. Supported scalar types are `i32`, `u32`, `i64`, `u64`, `f32`,
 supported for immutable native buffers. Booleans are not accepted as integers.
 Strings are UTF-8 and limited to 65536 bytes per argument or result. Native buffers
 are immutable, own their bytes, and are limited to 1 MiB each. The combined byte-buffer
-inputs and output of one native call are limited to 1 MiB. Calls are limited to 32
-arguments and 100000 attempted calls per bridge instance.
+and structured-record wire inputs and output of one native call are limited to 1 MiB.
+Calls are limited to 32 arguments and 100000 attempted calls per bridge instance.
 
 - `native.buffer_from_array(byte_array)`: creates an owned buffer from integer values in the range 0–255; booleans are rejected.
 - `native.buffer_length(buffer)`: returns the buffer length in bytes.
@@ -110,6 +110,12 @@ The bridge copies buffers at the call boundary. Adapters receive immutable owned
 and must validate native output lengths before constructing a result buffer. There is no
 borrowed-memory or zero-copy API. Unsupported pointers, callbacks, variadic functions,
 arbitrary library paths, and arbitrary symbol lookup are not exposed.
+
+Structured records use the host-only THXR v1 schema registry. Schemas and record signature
+descriptors are registered by the trusted embedding host; Thangix source cannot create
+schemas or load records directly. See [STRUCTURED_NATIVE_RECORDS_V1.md](STRUCTURED_NATIVE_RECORDS_V1.md)
+for the wire format and [NATIVE_BRIDGE_RELEASE_READINESS.md](NATIVE_BRIDGE_RELEASE_READINESS.md)
+for the current compatibility and release gates.
 
 The host controls the adapter's lifetime. `NativeBridge.close()` is idempotent:
 it prevents new calls and waits for calls already admitted to finish. It does not close or
@@ -134,11 +140,12 @@ explicitly trusts.
 - `E3002`: incorrect argument count.
 - `E3003`: invalid argument type.
 - `E3004`: invalid value or operation, including non-finite input.
-- `E3005`: standard input/output failure.
+- `E3005`: standard I/O or trusted native host-bridge failure.
 - `E3006`: JSON parsing or serialization failure.
 - `E3007`: blocked or invalid sandboxed file path.
 - `E3008`: file read/write failure.
-- `E3009`: file, string, collection, or native bridge size/call limit exceeded.
+- `E3009`: file, string, collection, or NativeBridge size/call limit exceeded.
+- `E3101`: malformed or schema-invalid THXR record returned by a native adapter.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
