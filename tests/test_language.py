@@ -69,14 +69,14 @@ class ThangixTests(unittest.TestCase):
     def test_string_split_result_obeys_item_limit(self):
         from thangix.runtime import RuntimeErrorThangix
         value = ",".join(["x"] * 100_001)
-        source = 'import string\\nstring.split("' + value + '", ",")'
+        source = 'import string\nstring.split("' + value + '", ",")'
         with self.assertRaisesRegex(RuntimeErrorThangix, "exceeds execution limit") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
     def test_json_parse_result_obeys_item_limit(self):
         value = "[" + ",".join(["0"] * 100_001) + "]"
-        source = 'import json\\njson.parse("' + value + '")'
+        source = 'import json\njson.parse("' + value + '")'
         with self.assertRaisesRegex(RuntimeErrorThangix, "exceeds execution limit") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
