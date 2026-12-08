@@ -4,6 +4,7 @@ import math
 import platform
 from pathlib import Path, PureWindowsPath
 from .file_access import FileAccessError, secure_file_access_supported, secure_file_call
+from .windows_file_access import secure_file_access_supported as windows_file_access_supported, secure_file_call as secure_windows_file_call
 import random
 import time
 
@@ -410,7 +411,11 @@ class StandardModule:
         if secure_file_access_supported():
             try:
                 text = arguments[1] if name in ("write_text", "append_text") else None
-                return secure_file_call(self.file_root, name, value, text)
+                return (
+                    secure_windows_file_call(self.file_root, name, value, text)
+                    if windows_file_access_supported()
+                    else secure_file_call(self.file_root, name, value, text)
+                )
             except FileAccessError as error:
                 message = str(error)
                 if message == "file does not exist":
