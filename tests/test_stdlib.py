@@ -249,7 +249,7 @@ class StandardLibraryTests(unittest.TestCase):
             for operation in operations:
                 with self.subTest(operation=operation):
                     with self.assertRaisesRegex(RuntimeErrorThangix, "hard-linked files"):
-                        self.execute("import file\\n" + operation, file_root=directory)
+                        self.execute("import file\n" + operation, file_root=directory)
 
             self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
     def test_file_rejects_symlinked_data_directory(self):
