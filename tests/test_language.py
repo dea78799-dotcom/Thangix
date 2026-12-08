@@ -35,6 +35,43 @@ class ThangixTests(unittest.TestCase):
         source = 'fn factorial(n) { if n <= 1 { return 1 } return n * factorial(n - 1) }\nprint(factorial(5))'
         self.assertEqual(self.execute(source), ["120"])
 
+    def test_source_size_limit_has_lexer_diagnostic(self):
+        from thangix.lexer import LexerError
+        with self.assertRaisesRegex(LexerError, "1 MB input limit") as caught:
+            self.execute(" " * 1_000_001)
+        self.assertEqual(caught.exception.code, "E0004")
+
+    def test_parser_nesting_overflow_has_syntax_diagnostic(self):
+        from thangix.parser import ParseError
+        source = "print(" + "(" * 1_500 + "1" + ")" * 1_500 + ")"
+        with self.assertRaisesRegex(ParseError, "nesting depth") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E0115")
+
+    def test_string_concatenation_obeys_size_limit(self):
+        source = 'let value = "x"\\nwhile len(value) < 1000000 { value = value + value }'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "String length limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_array_growth_obeys_item_limit(self):
+        source = "let values = range(100000)\\npush(values, 1)"
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Array item limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_standard_list_growth_obeys_item_limit(self):
+        source = "import list\\nlet values = range(100000)\\nlist.push(values, 1)"
+        with self.assertRaisesRegex(RuntimeErrorThangix, "item limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_oversized_array_literal_is_rejected_before_allocation(self):
+        source = "let values = [" + ",".join(["0"] * 100_001) + "]"
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Collection item limit") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2007")
+
     def test_recursive_function_respects_call_depth_limit(self):
         source = (
             'fn recurse(n) { return recurse(n + 1) }\n'
