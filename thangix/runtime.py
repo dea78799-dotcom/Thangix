@@ -488,7 +488,7 @@ class Interpreter:
                 else:
                     result_length = max(0, (start - stop - step - 1) // (-step))
                 if result_length > MAX_COLLECTION_ITEMS:
-                    raise RuntimeErrorThangix("range() result exceeds 100000 item limit", code="E2007")
+                    raise RuntimeErrorThangix("range() result exceeds execution limit (100000 item limit)", code="E2007")
                 return list(range(start, stop, step))
             function = self.env.get(node.name)
             if isinstance(function, ThangixStruct):
