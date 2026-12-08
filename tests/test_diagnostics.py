@@ -1,7 +1,7 @@
 import unittest
 
 from thangix.cli import run_source
-from thangix.diagnostics import format_diagnostic
+from thangix.diagnostics import DiagnosticError, format_diagnostic
 from thangix.lexer import Lexer, LexerError
 from thangix.parser import ParseError, Parser
 from thangix.runtime import RuntimeErrorThangix
@@ -34,6 +34,12 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIsNotNone(caught.exception.line)
         self.assertIsNotNone(caught.exception.column)
 
+    def test_parser_duplicate_parameter_has_explicit_code(self):
+        tokens = Lexer("fn test(value, value) {}").tokenize()
+        with self.assertRaises(ParseError) as caught:
+            Parser(tokens).parse()
+        self.assertEqual(caught.exception.code, "E0110")
+
     def test_unsafe_import_has_specific_diagnostic(self):
         tokens = Lexer('import "../outside.thx"').tokenize()
         with self.assertRaises(ParseError) as caught:
@@ -52,6 +58,16 @@ class DiagnosticsTests(unittest.TestCase):
             run_source(source)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
 
+    def test_runtime_division_error_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("print(10 / 0)")
+        self.assertEqual(caught.exception.code, "E2003")
+
+    def test_runtime_function_arity_error_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("fn add(a, b) { return a + b }\nadd(1)")
+        self.assertEqual(caught.exception.code, "E2005")
+
     def test_format_includes_excerpt_and_hint(self):
         error = RuntimeErrorThangix("Undefined variable 'score'")
         error.set_location(2, 7)
@@ -60,6 +76,26 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("main.thx:2:7", rendered)
         self.assertIn("print(missing)", rendered)
         self.assertIn("^", rendered)
+        self.assertIn("hint:", rendered)
+
+    def test_explicit_code_is_independent_of_message_text(self):
+        error = DiagnosticError("New wording", code="E7777", hint="Check the input.")
+        self.assertEqual(error.code, "E7777")
+        self.assertEqual(error.hint, "Check the input.")
+
+    def test_explicit_code_overrides_legacy_classification(self):
+        error = RuntimeErrorThangix("Undefined variable 'x'", code="E2998")
+        self.assertEqual(error.code, "E2998")
+
+    def test_location_is_not_overwritten(self):
+        error = RuntimeErrorThangix("failure", line=3, column=5)
+        error.set_location(8, 2)
+        self.assertEqual((error.line, error.column), (3, 5))
+
+    def test_out_of_range_source_location_does_not_crash_formatter(self):
+        error = RuntimeErrorThangix("failure", line=99, column=500)
+        rendered = format_diagnostic(error, "print(1)")
+        self.assertIn("<input>:99:500", rendered)
         self.assertIn("hint:", rendered)
 
     def test_legacy_exception_message_is_preserved(self):

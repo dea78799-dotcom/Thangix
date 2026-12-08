@@ -33,7 +33,7 @@ class Environment:
             return self.values[name]
         if self.enclosing is not None:
             return self.enclosing.get(name)
-        raise RuntimeErrorThangix(f"Undefined variable '{name}'")
+        raise RuntimeErrorThangix(f"Undefined variable '{name}'", code="E2001")
 
     def assign(self, name, value):
         if name in self.values:
@@ -42,7 +42,7 @@ class Environment:
         if self.enclosing is not None:
             self.enclosing.assign(name, value)
             return
-        raise RuntimeErrorThangix(f"Undefined variable '{name}'")
+        raise RuntimeErrorThangix(f"Undefined variable '{name}'", code="E2001")
 
 class ThangixFunction:
     def __init__(self, declaration, closure):
@@ -53,7 +53,7 @@ class ThangixFunction:
         if len(arguments) != len(self.declaration.parameters):
             raise RuntimeErrorThangix(
                 f"Function '{self.declaration.name}' expects "
-                f"{len(self.declaration.parameters)} argument(s), got {len(arguments)}"
+                f"{len(self.declaration.parameters)} argument(s), got {len(arguments)}", code="E2005"
             )
         local = Environment(self.closure)
         for name, value in zip(self.declaration.parameters, arguments):
@@ -102,7 +102,7 @@ class BoundMethod:
         if len(arguments) != len(self.declaration.parameters):
             raise RuntimeErrorThangix(
                 f"Method '{self.declaration.name}' expects "
-                f"{len(self.declaration.parameters)} argument(s), got {len(arguments)}"
+                f"{len(self.declaration.parameters)} argument(s), got {len(arguments)}", code="E2005"
             )
         local = Environment(self.closure)
         local.define("self", self.instance)
@@ -137,7 +137,7 @@ class Interpreter:
     def tick(self):
         self.steps += 1
         if self.steps > self.max_steps:
-            raise RuntimeErrorThangix("Execution step limit exceeded")
+            raise RuntimeErrorThangix("Execution step limit exceeded", code="E2007")
 
     def run(self, program):
         try:
@@ -237,7 +237,7 @@ class Interpreter:
                 try:
                     collection[index] = value
                 except IndexError:
-                    raise RuntimeErrorThangix("Array index out of range") from None
+                    raise RuntimeErrorThangix("Array index out of range", code="E2004") from None
         elif isinstance(node, ast.ExpressionStatement):
             self.evaluate(node.expression)
         elif isinstance(node, ast.If):
@@ -301,7 +301,7 @@ class Interpreter:
                 return collection[index]
             except IndexError:
                 label = "String" if type(collection) is str else "Array"
-                raise RuntimeErrorThangix(f"{label} index out of range") from None
+                raise RuntimeErrorThangix(f"{label} index out of range", code="E2004") from None
         if isinstance(node, ast.Variable):
             return self.env.get(node.name)
         if isinstance(node, ast.Get):
@@ -354,7 +354,7 @@ class Interpreter:
                 self.require_numbers(left, right, op)
                 if op == "-": return left - right
                 if op == "*": return left * right
-                if right == 0: raise RuntimeErrorThangix("Division or modulo by zero")
+                if right == 0: raise RuntimeErrorThangix("Division or modulo by zero", code="E2003")
                 return left / right if op == "/" else left % right
             if op in ("<", "<=", ">", ">="):
                 if type(left) is not type(right) or type(left) not in (int, float, str):
@@ -427,9 +427,9 @@ class Interpreter:
                 return value.replace(old, new)
             if node.name == "range":
                 if not 1 <= len(arguments) <= 3:
-                    raise RuntimeErrorThangix(f"range() expects 1 to 3 argument(s), got {len(arguments)}")
+                    raise RuntimeErrorThangix(f"range() expects 1 to 3 argument(s), got {len(arguments)}", code="E2005")
                 if any(type(value) is not int for value in arguments):
-                    raise RuntimeErrorThangix("range() arguments must be integers")
+                    raise RuntimeErrorThangix("range() arguments must be integers", code="E2002")
                 if len(arguments) == 1:
                     start, stop, step = 0, arguments[0], 1
                 elif len(arguments) == 2:
@@ -444,7 +444,7 @@ class Interpreter:
                 else:
                     result_length = max(0, (start - stop - step - 1) // (-step))
                 if result_length > self.max_steps:
-                    raise RuntimeErrorThangix("range() result exceeds execution limit")
+                    raise RuntimeErrorThangix("range() result exceeds execution limit", code="E2007")
                 return list(range(start, stop, step))
             function = self.env.get(node.name)
             if isinstance(function, ThangixStruct):
@@ -469,16 +469,16 @@ class Interpreter:
     @staticmethod
     def validate_dictionary_key(index):
         if type(index) is not str:
-            raise RuntimeErrorThangix("Dictionary key must be a string")
+            raise RuntimeErrorThangix("Dictionary key must be a string", code="E2002")
 
     @staticmethod
     def validate_index(collection, index):
         if not isinstance(collection, (list, str)):
             raise RuntimeErrorThangix("Indexing requires an array or string")
         if type(index) is not int:
-            raise RuntimeErrorThangix("Array index must be an integer")
+            raise RuntimeErrorThangix("Array index must be an integer", code="E2002")
         if index < 0:
-            raise RuntimeErrorThangix("Array index cannot be negative")
+            raise RuntimeErrorThangix("Array index cannot be negative", code="E2004")
 
     @staticmethod
     def truthy(value):
