@@ -8,7 +8,7 @@ from .parser import Parser
 from .runtime import Interpreter
 
 
-def run_source(source, output=print, input_fn=input, file_root=None, source_name="<input>"):
+def run_source(source, output=print, input_fn=input, file_root=None):
     tokens = Lexer(source).tokenize()
     program = Parser(tokens).parse()
     Interpreter(output=output, input_fn=input_fn, file_root=file_root).run(program)
