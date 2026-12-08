@@ -156,7 +156,6 @@ class Interpreter:
             self.env = previous
 
     def execute(self, node):
-        self.tick()
         if isinstance(node, ast.Located):
             previous_location = self.current_location
             self.current_location = (node.line, node.column)
@@ -167,7 +166,9 @@ class Interpreter:
                 raise
             finally:
                 self.current_location = previous_location
-        elif isinstance(node, ast.Block):
+            return
+        self.tick()
+        if isinstance(node, ast.Block):
             for statement in node.statements:
                 self.execute(statement)
         elif isinstance(node, ast.Import):
