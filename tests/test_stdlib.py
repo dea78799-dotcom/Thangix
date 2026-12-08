@@ -221,6 +221,71 @@ class StandardLibraryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeErrorThangix, "file does not exist"):
                 self.execute('import file\nfile.read_text("missing.txt")', file_root=directory)
 
+
+    def test_standard_library_errors_have_stable_codes_hints_and_locations(self):
+        cases = (
+            ('import math\nmath.sqrt(-1)', "E3004"),
+            ('import string\nstring.upper(1)', "E3003"),
+            ('import math\nmath.sqrt()', "E3002"),
+            ('import math\nmath.unknown()', "E3001"),
+            ('import math\nprint(math.unknown_member)', "E3001"),
+            ('import json\njson.parse("{")', "E3006"),
+            ('import random\nrandom.randint(5, 1)', "E3004"),
+            ('import list\nlist.pop([])', "E3004"),
+            ('import file\nfile.read_text("../outside.txt")', "E3007"),
+            ('import file\nfile.read_text("missing.txt")', "E3008"),
+        )
+        for source, expected_code in cases:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    self.execute(source, file_root=directory)
+                error = caught.exception
+                self.assertEqual(error.code, expected_code)
+                self.assertTrue(error.hint)
+                self.assertEqual((error.line, error.column), (2, 1))
+
+    def test_io_input_failure_has_stable_diagnostic(self):
+        def unavailable(_prompt):
+            raise EOFError
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import io\nio.read_line()', input_fn=unavailable)
+        self.assertEqual(caught.exception.code, "E3005")
+        self.assertTrue(caught.exception.hint)
+        self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
+
+    def test_io_output_failure_has_stable_diagnostic(self):
+        def unavailable(_value):
+            raise OSError
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import io\nio.print("hello")', output=unavailable)
+        self.assertEqual(caught.exception.code, "E3005")
+        self.assertTrue(caught.exception.hint)
+        self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
+
+    def test_io_non_finite_number_has_stable_diagnostic(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import io\nio.read_number()', input_fn=lambda prompt: "nan")
+        self.assertEqual(caught.exception.code, "E3004")
+        self.assertTrue(caught.exception.hint)
+        self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
+
+    def test_stdlib_collection_growth_limit_has_stable_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute("import list\nlist.push(range(100000), 1)")
+        self.assertEqual(caught.exception.code, "E3009")
+        self.assertTrue(caught.exception.hint)
+        self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
+
+    def test_file_size_limit_has_dedicated_code(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / ".thangix_data"
+            data.mkdir()
+            (data / "large.txt").write_bytes(b"x" * 1_000_001)
+            with self.assertRaises(RuntimeErrorThangix) as caught:
+                self.execute('import file\nfile.read_text("large.txt")', file_root=directory)
+        self.assertEqual(caught.exception.code, "E3009")
+        self.assertTrue(caught.exception.hint)
+
     def test_wrong_module_argument_type(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):
             self.execute("import string\nstring.upper(42)")
