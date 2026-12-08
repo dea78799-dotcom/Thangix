@@ -488,9 +488,11 @@ class Interpreter:
                     return result
                 if node.name == "to_number":
                     if type(value) in (int, float):
-                        return value
+                        return self._validate_number_result(value)
                     if type(value) is not str:
                         raise RuntimeErrorThangix("to_number() requires a string or number", code="E2002")
+                    if len(value) > 1234:
+                        raise RuntimeErrorThangix("Numeric conversion exceeds 1234 character limit", code="E2007")
                     try:
                         result = float(value) if any(ch in value for ch in ".eE") else int(value)
                         return self._validate_number_result(result)
@@ -581,6 +583,8 @@ class Interpreter:
                         "Nested value graph exceeds 1000000 total string character limit",
                         code="E2007",
                     )
+            elif type(current) in (int, float):
+                cls._validate_number_result(current)
             elif isinstance(current, (list, dict)):
                 identity = id(current)
                 if identity in seen:
