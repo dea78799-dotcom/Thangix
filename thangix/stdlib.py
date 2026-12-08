@@ -277,8 +277,17 @@ class StandardModule:
         try:
             root.mkdir(parents=True, exist_ok=True)
             root = root.resolve()
-            target = (root / relative).resolve()
+            candidate = root
+            for part in relative.parts:
+                candidate = candidate / part
+                if candidate.is_symlink():
+                    raise StandardLibraryError(
+                        "symbolic links are not allowed in file paths"
+                    )
+            target = candidate.resolve()
             target.relative_to(root)
+        except StandardLibraryError:
+            raise
         except (OSError, ValueError):
             raise StandardLibraryError("file path must stay inside the Thangix data directory") from None
         return target
@@ -293,9 +302,11 @@ class StandardModule:
             try:
                 if not target.is_file():
                     raise StandardLibraryError("file.read_text(): file does not exist")
-                if target.stat().st_size > 1_000_000:
+                with target.open("rb") as stream:
+                    content = stream.read(1_000_001)
+                if len(content) > 1_000_000:
                     raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit")
-                return target.read_text(encoding="utf-8")
+                return content.decode("utf-8")
             except (OSError, UnicodeDecodeError):
                 raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file") from None
         if name in ("write_text", "append_text"):

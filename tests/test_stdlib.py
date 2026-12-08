@@ -146,6 +146,41 @@ class StandardLibraryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeErrorThangix, "data directory"):
                 self.execute('import file\nfile.exists("/tmp/outside.txt")', file_root=directory)
 
+    def test_file_rejects_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside.txt"
+            outside.write_text("protected", encoding="utf-8")
+            data = root / ".thangix_data"
+            data.mkdir()
+            link = data / "escape.txt"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symbolic links are unavailable on this platform")
+            with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                self.execute('import file\nfile.read_text("escape.txt")', file_root=directory)
+
+    def test_file_rejects_symlinked_data_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside"
+            outside.mkdir()
+            try:
+                (root / ".thangix_data").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symbolic links are unavailable on this platform")
+            with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic link"):
+                self.execute('import file\nfile.exists("notes.txt")', file_root=directory)
+
+    def test_file_read_enforces_size_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / ".thangix_data"
+            data.mkdir()
+            (data / "large.txt").write_bytes(b"x" * 1_000_001)
+            with self.assertRaisesRegex(RuntimeErrorThangix, "exceeds 1 MB limit"):
+                self.execute('import file\nfile.read_text("large.txt")', file_root=directory)
+
     def test_file_read_missing_file(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeErrorThangix, "file does not exist"):
