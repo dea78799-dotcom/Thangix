@@ -4,7 +4,7 @@ from pathlib import Path
 
 from . import __version__
 from .diagnostics import DiagnosticError, format_diagnostic
-from .lexer import Lexer
+from .lexer import Lexer, MAX_SOURCE_SIZE
 from .parser import Parser
 from .runtime import Interpreter
 
@@ -26,6 +26,12 @@ def _report_error(error, source, source_name):
 
 def _read_source(path):
     try:
+        if path.stat().st_size > MAX_SOURCE_SIZE:
+            raise CLIDiagnosticError(
+                f"Source file exceeds {MAX_SOURCE_SIZE} byte limit.",
+                code="E4006",
+                hint="Reduce the source file size before running it.",
+            )
         return path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise CLIDiagnosticError(
