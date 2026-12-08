@@ -2,7 +2,7 @@ import datetime
 import json
 import math
 import platform
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import random
 import time
 
@@ -314,7 +314,15 @@ class StandardModule:
     def _file_path(self, value):
         _string("file path", value)
         relative = Path(value)
-        if relative.is_absolute() or ".." in relative.parts:
+        windows_relative = PureWindowsPath(value)
+        if (
+            relative.is_absolute()
+            or windows_relative.is_absolute()
+            or bool(windows_relative.drive)
+            or ".." in relative.parts
+            or ".." in windows_relative.parts
+            or "\\x00" in value
+        ):
             raise StandardLibraryError("file path must stay inside the Thangix data directory")
         root = self.file_root / ".thangix_data"
         if root.is_symlink():
