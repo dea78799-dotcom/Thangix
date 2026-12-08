@@ -66,7 +66,7 @@ class ThangixFunction:
             except ReturnSignal as signal:
                 return signal.value
             except (BreakSignal, ContinueSignal):
-                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop")
+                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop", code="E2009")
             return None
         finally:
             interpreter.loop_depth = previous_loop_depth
@@ -81,7 +81,7 @@ class ThangixStruct:
     def instantiate(self, arguments):
         if arguments:
             raise RuntimeErrorThangix(
-                f"Struct '{self.name}' expects 0 constructor argument(s), got {len(arguments)}"
+                f"Struct '{self.name}' expects 0 constructor argument(s), got {len(arguments)}", code="E2005"
             )
         return ThangixInstance(self)
 
@@ -116,7 +116,7 @@ class BoundMethod:
             except ReturnSignal as signal:
                 return signal.value
             except (BreakSignal, ContinueSignal):
-                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop")
+                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop", code="E2009")
             return None
         finally:
             interpreter.loop_depth = previous_loop_depth
@@ -143,12 +143,12 @@ class Interpreter:
         try:
             self.execute(program)
         except ReturnSignal:
-            error = RuntimeErrorThangix("'return' can only be used inside a function")
+            error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
             if self.last_location is not None:
                 error.set_location(*self.last_location)
             raise error from None
         except ThrowSignal as signal:
-            error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}")
+            error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
             if self.last_location is not None:
                 error.set_location(*self.last_location)
             raise error from None
@@ -183,7 +183,7 @@ class Interpreter:
             try:
                 self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root))
             except StandardLibraryError as error:
-                raise RuntimeErrorThangix(str(error)) from None
+                raise RuntimeErrorThangix(str(error), code="E2006") from None
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
@@ -206,11 +206,11 @@ class Interpreter:
                 self.execute_block(node.catch_branch, catch_environment)
         elif isinstance(node, ast.Break):
             if self.loop_depth == 0:
-                raise RuntimeErrorThangix("'break' can only be used inside a loop")
+                raise RuntimeErrorThangix("'break' can only be used inside a loop", code="E2009")
             raise BreakSignal()
         elif isinstance(node, ast.Continue):
             if self.loop_depth == 0:
-                raise RuntimeErrorThangix("'continue' can only be used inside a loop")
+                raise RuntimeErrorThangix("'continue' can only be used inside a loop", code="E2009")
             raise ContinueSignal()
         elif isinstance(node, ast.Let):
             self.env.define(node.name, self.evaluate(node.initializer))
@@ -219,9 +219,9 @@ class Interpreter:
         elif isinstance(node, ast.Set):
             instance = self.evaluate(node.object)
             if not isinstance(instance, ThangixInstance):
-                raise RuntimeErrorThangix("Only struct instances have assignable properties")
+                raise RuntimeErrorThangix("Only struct instances have assignable properties", code="E2002")
             if node.name not in instance.fields:
-                raise RuntimeErrorThangix(f"Undefined property '{node.name}'")
+                raise RuntimeErrorThangix(f"Undefined property '{node.name}'", code="E2008")
             instance.fields[node.name] = self.evaluate(node.value)
         elif isinstance(node, ast.IndexAssign):
             collection = self.evaluate(node.collection)
@@ -232,7 +232,7 @@ class Interpreter:
                 collection[index] = value
             else:
                 if not isinstance(collection, list):
-                    raise RuntimeErrorThangix("Indexed assignment requires an array or dictionary")
+                    raise RuntimeErrorThangix("Indexed assignment requires an array or dictionary", code="E2002")
                 self.validate_index(collection, index)
                 try:
                     collection[index] = value
@@ -260,7 +260,7 @@ class Interpreter:
         elif isinstance(node, ast.For):
             iterable = self.evaluate(node.iterable)
             if not isinstance(iterable, (list, str, dict)):
-                raise RuntimeErrorThangix("for loop requires an array, string, or dictionary")
+                raise RuntimeErrorThangix("for loop requires an array, string, or dictionary", code="E2002")
             if isinstance(iterable, dict):
                 iterable = list(iterable.keys())
             loop_environment = Environment(self.env)
@@ -278,7 +278,7 @@ class Interpreter:
             finally:
                 self.loop_depth -= 1
         else:
-            raise RuntimeErrorThangix(f"Unsupported statement: {type(node).__name__}")
+            raise RuntimeErrorThangix(f"Unsupported statement: {type(node).__name__}", code="E2099")
 
     def evaluate(self, node):
         self.tick()
@@ -294,7 +294,7 @@ class Interpreter:
             if isinstance(collection, dict):
                 self.validate_dictionary_key(index)
                 if index not in collection:
-                    raise RuntimeErrorThangix(f"Dictionary key not found: '{index}'")
+                    raise RuntimeErrorThangix(f"Dictionary key not found: '{index}'", code="E2004")
                 return collection[index]
             self.validate_index(collection, index)
             try:
@@ -312,9 +312,9 @@ class Interpreter:
                 except StandardLibraryError as error:
                     raise RuntimeErrorThangix(str(error)) from None
             if not isinstance(instance, ThangixInstance):
-                raise RuntimeErrorThangix("Only struct instances have properties")
+                raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
             if node.name not in instance.fields:
-                raise RuntimeErrorThangix(f"Undefined property '{node.name}'")
+                raise RuntimeErrorThangix(f"Undefined property '{node.name}'", code="E2008")
             return instance.fields[node.name]
         if isinstance(node, ast.MethodCall):
             instance = self.evaluate(node.object)
@@ -325,10 +325,10 @@ class Interpreter:
                 except StandardLibraryError as error:
                     raise RuntimeErrorThangix(str(error)) from None
             if not isinstance(instance, ThangixInstance):
-                raise RuntimeErrorThangix("Only struct instances have methods")
+                raise RuntimeErrorThangix("Only struct instances have methods", code="E2002")
             method = instance.struct_type.methods.get(node.name)
             if method is None:
-                raise RuntimeErrorThangix(f"Undefined method '{node.name}'")
+                raise RuntimeErrorThangix(f"Undefined method '{node.name}'", code="E2008")
             return BoundMethod(method, instance.struct_type.closure, instance).call(self, arguments)
         if isinstance(node, ast.Unary):
             value = self.evaluate(node.right)
@@ -359,7 +359,7 @@ class Interpreter:
             if op in ("<", "<=", ">", ">="):
                 if type(left) is not type(right) or type(left) not in (int, float, str):
                     raise RuntimeErrorThangix(
-                        f"Cannot compare {type(left).__name__} and {type(right).__name__}"
+                        f"Cannot compare {type(left).__name__} and {type(right).__name__}", code="E2002"
                     )
                 return {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}[op]
             if op == "==":
@@ -375,7 +375,7 @@ class Interpreter:
                 self.require_builtin_arity("len", arguments, 1)
                 value = arguments[0]
                 if not isinstance(value, (list, str, dict)):
-                    raise RuntimeErrorThangix("len() requires an array, string, or dictionary")
+                    raise RuntimeErrorThangix("len() requires an array, string, or dictionary", code="E2002")
                 return len(value)
             if node.name == "push":
                 self.require_builtin_arity("push", arguments, 2)
@@ -388,7 +388,7 @@ class Interpreter:
                 array = arguments[0]
                 self.require_array("pop", array)
                 if not array:
-                    raise RuntimeErrorThangix("pop() cannot remove from an empty array")
+                    raise RuntimeErrorThangix("pop() cannot remove from an empty array", code="E2004")
                 return array.pop()
             if node.name in ("upper", "lower", "trim", "to_string", "to_number"):
                 self.require_builtin_arity(node.name, arguments, 1)
@@ -399,13 +399,13 @@ class Interpreter:
                     if type(value) in (int, float):
                         return value
                     if type(value) is not str:
-                        raise RuntimeErrorThangix("to_number() requires a string or number")
+                        raise RuntimeErrorThangix("to_number() requires a string or number", code="E2002")
                     try:
                         return float(value) if any(ch in value for ch in ".eE") else int(value)
                     except ValueError:
-                        raise RuntimeErrorThangix("to_number() cannot convert this string") from None
+                        raise RuntimeErrorThangix("to_number() cannot convert this string", code="E2002") from None
                 if type(value) is not str:
-                    raise RuntimeErrorThangix(f"{node.name}() requires a string")
+                    raise RuntimeErrorThangix(f"{node.name}() requires a string", code="E2002")
                 if node.name == "upper": return value.upper()
                 if node.name == "lower": return value.lower()
                 return value.strip()
@@ -413,7 +413,7 @@ class Interpreter:
                 self.require_builtin_arity(node.name, arguments, 2)
                 value, part = arguments
                 if type(value) is not str or type(part) is not str:
-                    raise RuntimeErrorThangix(f"{node.name}() requires two strings")
+                    raise RuntimeErrorThangix(f"{node.name}() requires two strings", code="E2002")
                 if node.name == "contains": return part in value
                 if node.name == "starts_with": return value.startswith(part)
                 return value.endswith(part)
@@ -421,9 +421,9 @@ class Interpreter:
                 self.require_builtin_arity("replace", arguments, 3)
                 value, old, new = arguments
                 if any(type(item) is not str for item in arguments):
-                    raise RuntimeErrorThangix("replace() requires three strings")
+                    raise RuntimeErrorThangix("replace() requires three strings", code="E2002")
                 if old == "":
-                    raise RuntimeErrorThangix("replace() search string cannot be empty")
+                    raise RuntimeErrorThangix("replace() search string cannot be empty", code="E2002")
                 return value.replace(old, new)
             if node.name == "range":
                 if not 1 <= len(arguments) <= 3:
@@ -438,7 +438,7 @@ class Interpreter:
                 else:
                     start, stop, step = arguments
                 if step == 0:
-                    raise RuntimeErrorThangix("range() step cannot be zero")
+                    raise RuntimeErrorThangix("range() step cannot be zero", code="E2002")
                 if step > 0:
                     result_length = max(0, (stop - start + step - 1) // step)
                 else:
@@ -450,9 +450,9 @@ class Interpreter:
             if isinstance(function, ThangixStruct):
                 return function.instantiate(arguments)
             if not isinstance(function, ThangixFunction):
-                raise RuntimeErrorThangix(f"'{node.name}' is not a function")
+                raise RuntimeErrorThangix(f"'{node.name}' is not a function", code="E2001")
             return function.call(self, arguments)
-        raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}")
+        raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}", code="E2099")
 
     @staticmethod
     def require_builtin_arity(name, arguments, expected):
@@ -464,7 +464,7 @@ class Interpreter:
     @staticmethod
     def require_array(name, value):
         if not isinstance(value, list):
-            raise RuntimeErrorThangix(f"{name}() requires an array")
+            raise RuntimeErrorThangix(f"{name}() requires an array", code="E2002")
 
     @staticmethod
     def validate_dictionary_key(index):
@@ -474,7 +474,7 @@ class Interpreter:
     @staticmethod
     def validate_index(collection, index):
         if not isinstance(collection, (list, str)):
-            raise RuntimeErrorThangix("Indexing requires an array or string")
+            raise RuntimeErrorThangix("Indexing requires an array or string", code="E2002")
         if type(index) is not int:
             raise RuntimeErrorThangix("Array index must be an integer", code="E2002")
         if index < 0:
@@ -487,7 +487,7 @@ class Interpreter:
     @staticmethod
     def require_number(value, operator):
         if type(value) not in (int, float):
-            raise RuntimeErrorThangix(f"{operator} requires a number")
+            raise RuntimeErrorThangix(f"{operator} requires a number", code="E2002")
 
     @classmethod
     def require_numbers(cls, left, right, operator):
