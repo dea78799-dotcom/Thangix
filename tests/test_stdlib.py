@@ -57,34 +57,36 @@ class StandardLibraryTests(unittest.TestCase):
 
     def test_string_capitalize_title_and_repeat(self):
         self.assertEqual(
-            self.execute('import string\\nprint(string.capitalize("thangix language"))\\nprint(string.title("thangix language"))\\nprint(string.repeat("ab", 3))'),
+            self.execute('import string\nprint(string.capitalize("thangix language"))\nprint(string.title("thangix language"))\nprint(string.repeat("ab", 3))'),
             ["Thangix language", "Thangix Language", "ababab"],
         )
 
     def test_string_repeat_limits_and_types(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "count must be an integer"):
-            self.execute('import string\\nstring.repeat("x", 1.5)')
+            self.execute('import string\nstring.repeat("x", 1.5)')
         with self.assertRaisesRegex(RuntimeErrorThangix, "cannot be negative"):
-            self.execute('import string\\nstring.repeat("x", -1)')
+            self.execute('import string\nstring.repeat("x", -1)')
         with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
-            self.execute('import string\\nstring.repeat("xx", 500001)')
+            self.execute('import string\nstring.repeat("xx", 500001)')
 
     def test_list_insert_remove_extend_and_clear(self):
         self.assertEqual(
-            self.execute('import list\\nlet values = [1, 3]\\nlist.insert(values, 1, 2)\\nprint(values)\\nprint(list.remove(values, 2))\\nprint(list.remove(values, 9))\\nprint(list.extend(values, [4, 5]))\\nprint(values)\\nlist.clear(values)\\nprint(values)'),
+            self.execute('import list\nlet values = [1, 3]\nlist.insert(values, 1, 2)\nprint(values)\nprint(list.remove(values, 2))\nprint(list.remove(values, 9))\nprint(list.extend(values, [4, 5]))\nprint(values)\nlist.clear(values)\nprint(values)'),
             ["[1, 2, 3]", "true", "false", "4", "[1, 3, 4, 5]", "[]"],
         )
 
     def test_list_insert_rejects_invalid_index(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "index is out of range"):
-            self.execute('import list\\nlist.insert([1], 3, 2)')
+            self.execute('import list\nlist.insert([1], 3, 2)')
         with self.assertRaisesRegex(RuntimeErrorThangix, "index must be an integer"):
-            self.execute('import list\\nlist.insert([1], 0.5, 2)')
+            self.execute('import list\nlist.insert([1], 0.5, 2)')
 
     def test_list_extend_rejects_non_array(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires an array"):
-            self.execute('import list\\nlist.extend([], 3)')
-\n    def test_random_module(self):
+            self.execute('import list\nlist.extend([], 3)')
+
+
+    def test_random_module(self):
         self.assertEqual(self.execute("import random\nprint(random.randint(4, 4))"), ["4"])
 
     def test_json_module(self):
