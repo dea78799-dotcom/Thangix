@@ -73,6 +73,15 @@ class HostBridgeTests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "E3005")
 
+    def test_html_requires_script_capability_because_it_can_embed_scripts(self):
+        bridge, _ = self.make_bridge(("web.content",))
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute(
+                'import web\\nlet page = web.create("App")\\nweb.set_html(page, "<script>run()</script>")',
+                bridge,
+            )
+        self.assertEqual(caught.exception.code, "E3005")
+
     def test_host_adapter_is_required_at_runtime(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             self.execute('import web\nweb.create("App")')
