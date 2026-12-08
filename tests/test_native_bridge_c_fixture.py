@@ -75,7 +75,8 @@ class NativeBridgeCFixtureTests(unittest.TestCase):
             )
 
         library = ctypes.CDLL(str(library_path))
-        adapter = CFixtureAdapter(library)
+        cls.library = library
+        adapter = CFixtureAdapter(cls.library)
         functions = {
             "fixture.add_i32": {
                 "arguments": ("i32", "i32"),
