@@ -3,7 +3,7 @@ import time
 import unittest
 
 from thangix.cli import run_source
-from thangix.native_bridge import NativeBridge, NativeBridgeError
+from thangix.native_bridge import MAX_NATIVE_BUFFER_BYTES, NativeBridge, NativeBridgeError, NativeBuffer
 from thangix.runtime import RuntimeErrorThangix
 
 
@@ -19,6 +19,8 @@ class FakeNativeAdapter:
             return arguments[0] > 0
         if function_id == "text.echo":
             return arguments[0]
+        if function_id == "bytes.echo":
+            return arguments[0]
         return None
 
 
@@ -28,7 +30,7 @@ class BrokenNativeAdapter:
 
 
 class NativeBridgeTests(unittest.TestCase):
-    def make_bridge(self, adapter=None, capabilities=("native.math", "native.text")):
+    def make_bridge(self, adapter=None, capabilities=("native.math", "native.text", "native.bytes")):
         adapter = adapter or FakeNativeAdapter()
         functions = {
             "math.add_i32": {
@@ -45,6 +47,11 @@ class NativeBridgeTests(unittest.TestCase):
                 "arguments": ("string",),
                 "result": "string",
                 "capability": "native.text",
+            },
+            "bytes.echo": {
+                "arguments": ("bytes",),
+                "result": "bytes",
+                "capability": "native.bytes",
             },
         }
         return NativeBridge(adapter, functions, capabilities), adapter
@@ -254,6 +261,97 @@ class NativeBridgeTests(unittest.TestCase):
             self.execute("import native" + chr(10) + 'native.call("math.add_i32", [1, 2])', bridge)
         self.assertEqual(caught.exception.code, "E3005")
         self.assertEqual(adapter.calls, [])
+
+    def test_language_creates_and_reads_immutable_native_buffer(self):
+        source = (
+            "import native" + chr(10)
+            + "let data = native.buffer_from_array([0, 1, 255])" + chr(10)
+            + "print(native.buffer_length(data))" + chr(10)
+            + "print(native.buffer_get(data, 2))" + chr(10)
+            + "print(native.buffer_to_array(data))"
+        )
+        self.assertEqual(self.execute(source), ["3", "255", "[0, 1, 255]"])
+
+    def test_language_passes_owned_buffer_through_native_bridge(self):
+        bridge, adapter = self.make_bridge()
+        source = (
+            "import native" + chr(10)
+            + "let data = native.buffer_from_array([10, 20, 30])" + chr(10)
+            + "let result = native.call(\"bytes.echo\", [data])" + chr(10)
+            + "print(native.buffer_to_array(result))"
+        )
+        self.assertEqual(self.execute(source, bridge), ["[10, 20, 30]"])
+        self.assertEqual(adapter.calls[0][0], "bytes.echo")
+        self.assertIs(type(adapter.calls[0][1][0]), NativeBuffer)
+
+    def test_native_buffer_rejects_boolean_and_out_of_range_bytes(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute("import native" + chr(10) + "native.buffer_from_array([true])")
+        self.assertEqual(caught.exception.code, "E3003")
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute("import native" + chr(10) + "native.buffer_from_array([256])")
+        self.assertEqual(caught.exception.code, "E3004")
+
+    def test_native_buffer_is_immutable_and_bounded(self):
+        buffer = NativeBuffer(bytearray([1, 2, 3]))
+        self.assertEqual(buffer.data, b"\\x01\\x02\\x03")
+        with self.assertRaises(AttributeError):
+            buffer._data = b"changed"
+        with self.assertRaises(ValueError):
+            NativeBuffer(b"x" * (MAX_NATIVE_BUFFER_BYTES + 1))
+
+    def test_native_bridge_rejects_non_buffer_bytes_argument(self):
+        functions = {
+            "bytes.echo": {
+                "arguments": ("bytes",),
+                "result": "bytes",
+                "capability": "native.bytes",
+            }
+        }
+        bridge = NativeBridge(FakeNativeAdapter(), functions, ("native.bytes",))
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("bytes.echo", [b"not-a-native-buffer"])
+        self.assertEqual(caught.exception.code, "E3003")
+
+    def test_native_bridge_enforces_aggregate_input_byte_budget(self):
+        class CountingAdapter:
+            def __init__(self):
+                self.called = False
+            def invoke(self, _function_id, _arguments):
+                self.called = True
+                return None
+
+        adapter = CountingAdapter()
+        functions = {
+            "bytes.combine": {
+                "arguments": ("bytes", "bytes"),
+                "result": "void",
+                "capability": "native.bytes",
+            }
+        }
+        bridge = NativeBridge(adapter, functions, ("native.bytes",))
+        values = [NativeBuffer(b"a" * 600_000), NativeBuffer(b"b" * 600_000)]
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("bytes.combine", values)
+        self.assertEqual(caught.exception.code, "E3009")
+        self.assertFalse(adapter.called)
+
+    def test_native_bridge_enforces_aggregate_input_output_byte_budget(self):
+        class OutputAdapter:
+            def invoke(self, _function_id, _arguments):
+                return NativeBuffer(b"b" * 600_000)
+
+        functions = {
+            "bytes.transform": {
+                "arguments": ("bytes",),
+                "result": "bytes",
+                "capability": "native.bytes",
+            }
+        }
+        bridge = NativeBridge(OutputAdapter(), functions, ("native.bytes",))
+        with self.assertRaises(NativeBridgeError) as caught:
+            bridge.call("bytes.transform", [NativeBuffer(b"a" * 600_000)])
+        self.assertEqual(caught.exception.code, "E3009")
 
     def test_unknown_native_module_member_is_rejected(self):
         bridge, _ = self.make_bridge()
