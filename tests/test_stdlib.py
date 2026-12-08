@@ -16,6 +16,20 @@ class StandardLibraryTests(unittest.TestCase):
     def test_math_module(self):
         self.assertEqual(self.execute("import math\nprint(math.sqrt(81))\nprint(math.pi > 3.0)"), ["9.0", "true"])
 
+
+    def test_math_domain_errors_are_normalized(self):
+        cases = (
+            "import math\nmath.sqrt(-1)",
+            "import math\nmath.pow(0, -1)",
+        )
+        for source in cases:
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(
+                    RuntimeErrorThangix,
+                    "invalid operation for the supplied arguments",
+                ):
+                    self.execute(source)
+
     def test_string_module(self):
         self.assertEqual(
             self.execute('import string\nprint(string.upper("Thangix"))\nprint(string.split("a,b", ","))\nprint(string.join("-", ["a", "b"]))'),
