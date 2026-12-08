@@ -58,6 +58,65 @@ class DiagnosticsTests(unittest.TestCase):
             run_source(source)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
 
+    def test_nested_runtime_error_includes_language_call_stack(self):
+        source = (
+            "fn inner() {\n"
+            "  print(missing)\n"
+            "}\n"
+            "fn outer() {\n"
+            "  inner()\n"
+            "}\n"
+            "outer()"
+        )
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source)
+
+        self.assertEqual(
+            caught.exception.stack_trace,
+            [("inner", 5, 3), ("outer", 7, 1)],
+        )
+        rendered = format_diagnostic(caught.exception, source, "main.thx")
+        self.assertIn("stack trace:", rendered)
+        self.assertIn("at inner (main.thx:5:3)", rendered)
+        self.assertIn("at outer (main.thx:7:1)", rendered)
+
+    def test_caught_error_does_not_leak_frames_into_later_failure(self):
+        source = (
+            "fn fail() { print(missing) }\n"
+            "fn recover() { try { fail() } catch (error) { print(\"caught\") } }\n"
+            "recover()\n"
+            "fail()"
+        )
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source)
+
+        self.assertEqual(caught.exception.stack_trace, [("fail", 4, 1)])
+
+    def test_uncaught_throw_preserves_origin_and_call_stack(self):
+        source = (
+            "fn inner() {\n"
+            "  throw \"boom\"\n"
+            "}\n"
+            "fn outer() {\n"
+            "  inner()\n"
+            "}\n"
+            "outer()"
+        )
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source)
+
+        self.assertEqual(caught.exception.code, "E2010")
+        self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
+        self.assertEqual(
+            caught.exception.stack_trace,
+            [("inner", 5, 3), ("outer", 7, 1)],
+        )
+
+    def test_top_level_runtime_error_has_no_call_stack(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("print(missing)")
+        self.assertEqual(caught.exception.stack_trace, [])
+
     def test_runtime_division_error_has_explicit_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("print(10 / 0)")

@@ -22,6 +22,12 @@ class DiagnosticError(Exception):
             if match:
                 self.line, self.column = int(match.group(1)), int(match.group(2))
 
+        self.stack_trace = []
+
+    def add_stack_frame(self, name, location=None):
+        line, column = location if location is not None else (None, None)
+        self.stack_trace.append((str(name), line, column))
+
     @staticmethod
     def _classify(message, category):
         text = message.lower()
@@ -102,6 +108,16 @@ def format_diagnostic(error, source, source_name="<input>"):
             f" {error.line:>{width}} | {expanded_line}",
             " " * (width + 1) + " | " + caret_padding + "^",
         ])
+
+    if error.stack_trace:
+        output.append(" stack trace:")
+        for name, line, column in error.stack_trace:
+            frame_location = (
+                f"{source_name}:{line}:{column}"
+                if line is not None
+                else source_name
+            )
+            output.append(f"  at {name} ({frame_location})")
 
     output.append(f" hint: {error.hint}")
     return "\n".join(output)
