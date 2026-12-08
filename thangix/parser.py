@@ -211,7 +211,13 @@ class Parser:
             self.skip_newlines()
             then_branch = self.block()
             self.skip_newlines()
-            else_branch = self.block() if self.match("else") else None
+            else_branch = None
+            if self.match("else"):
+                self.skip_newlines()
+                if self.check("if"):
+                    else_branch = Block([self.statement()])
+                else:
+                    else_branch = self.block()
             return If(condition, then_branch, else_branch)
         if self.match("while"):
             condition = self.expression()
