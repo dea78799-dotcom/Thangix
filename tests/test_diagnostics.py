@@ -22,12 +22,12 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_lexer_invalid_escape_points_to_escape(self):
         with self.assertRaises(LexerError) as caught:
-            Lexer('print("a\\\\q")').tokenize()
+            Lexer('print("a\\\q")').tokenize()
         self.assertEqual(caught.exception.code, "E0003")
         self.assertEqual((caught.exception.line, caught.exception.column), (1, 9))
 
     def test_parser_error_has_code_and_location(self):
-        tokens = Lexer("let value =\\n").tokenize()
+        tokens = Lexer("let value =\n").tokenize()
         with self.assertRaises(ParseError) as caught:
             Parser(tokens).parse()
         self.assertEqual(caught.exception.category, "parser")
@@ -42,12 +42,12 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_runtime_error_has_statement_location(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            run_source("let value = 1\\nprint(missing)")
+            run_source("let value = 1\nprint(missing)")
         self.assertEqual(caught.exception.code, "E2001")
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
 
     def test_nested_function_error_uses_failing_statement_location(self):
-        source = "fn fail() {\\n  print(missing)\\n}\\nfail()"
+        source = "fn fail() {\n  print(missing)\n}\nfail()"
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source(source)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
@@ -55,7 +55,7 @@ class DiagnosticsTests(unittest.TestCase):
     def test_format_includes_excerpt_and_hint(self):
         error = RuntimeErrorThangix("Undefined variable 'score'")
         error.set_location(2, 7)
-        rendered = format_diagnostic(error, "let score = 1\\nprint(missing)", "main.thx")
+        rendered = format_diagnostic(error, "let score = 1\nprint(missing)", "main.thx")
         self.assertIn("error[E2001]", rendered)
         self.assertIn("main.thx:2:7", rendered)
         self.assertIn("print(missing)", rendered)
