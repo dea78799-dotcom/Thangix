@@ -80,6 +80,21 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("at inner (main.thx:5:3)", rendered)
         self.assertIn("at outer (main.thx:7:1)", rendered)
 
+    def test_struct_method_error_includes_qualified_call_frame(self):
+        source = (
+            "struct Worker {\\n"
+            "  fn run() {\\n"
+            "    print(missing)\\n"
+            "  }\\n"
+            "}\\n"
+            "let worker = Worker()\\n"
+            "worker.run()"
+        )
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source)
+
+        self.assertEqual(caught.exception.stack_trace, [("Worker.run", 7, 1)])
+
     def test_caught_error_does_not_leak_frames_into_later_failure(self):
         source = (
             "fn fail() { print(missing) }\n"
