@@ -113,11 +113,7 @@ class ThangixAndroidHost(
             val id = requiredString(p, "app")
             val state = webApps.remove(id) ?: error("Unknown web application")
             state.dialog?.dismiss()
-            state.views.forEach { view ->
-                (view.parent as? ViewGroup)?.removeView(view)
-                view.stopLoading()
-                view.destroy()
-            }
+            state.views.toList().forEach { releaseWebView(it) }
             state.views.clear()
             true
         }
@@ -234,6 +230,8 @@ class ThangixAndroidHost(
             settings.javaScriptEnabled = "web.script" in granted
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
             settings.domStorageEnabled = false
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
