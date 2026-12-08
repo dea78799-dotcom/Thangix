@@ -1,0 +1,201 @@
+"""Dependency-free, repeatable benchmarks for the Thangix tree-walk runtime."""
+
+import argparse
+import json
+import platform
+import statistics
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from thangix.lexer import Lexer
+from thangix.parser import Parser
+from thangix.runtime import Interpreter
+
+
+@dataclass(frozen=True)
+class BenchmarkWorkload:
+    name: str
+    description: str
+    source_template: str
+
+    def source(self, scale):
+        return self.source_template.format(iterations=100 * scale)
+
+
+DEFAULT_WORKLOADS = (
+    BenchmarkWorkload(
+        "arithmetic",
+        "Integer arithmetic and loop control",
+        """let index = 0
+let total = 0
+while index < {iterations} {{
+    total = total + index
+    index = index + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "function_calls",
+        "User-function calls and return values",
+        """fn increment(value) {{
+    return value + 1
+}}
+let index = 0
+let total = 0
+while index < {iterations} {{
+    total = increment(total)
+    index = index + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "array_iteration",
+        "Nested iteration and array access",
+        """let values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+let pass = 0
+let total = 0
+while pass < {iterations} {{
+    for value in values {{
+        total = total + value
+    }}
+    pass = pass + 1
+}}
+print(total)
+""",
+    ),
+)
+
+
+def _parse(source):
+    return Parser(Lexer(source).tokenize()).parse()
+
+
+def _measure(action, repeats):
+    samples = []
+    last_result = None
+    for _ in range(repeats):
+        started = time.perf_counter_ns()
+        last_result = action()
+        samples.append((time.perf_counter_ns() - started) / 1_000_000)
+    ordered = sorted(samples)
+    p95_index = max(0, min(len(ordered) - 1, int(0.95 * len(ordered) + 0.999999) - 1))
+    return {
+        "median_ms": statistics.median(samples),
+        "min_ms": ordered[0],
+        "max_ms": ordered[-1],
+        "p95_ms": ordered[p95_index],
+        "samples": len(samples),
+    }, last_result
+
+
+def run_benchmarks(warmup=2, repeats=7, scale=1):
+    for name, value in (("warmup", warmup), ("repeats", repeats), ("scale", scale)):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{name} must be an integer")
+        if value < (1 if name != "warmup" else 0):
+            raise ValueError(f"{name} must be at least {1 if name != 'warmup' else 0}")
+
+    results = []
+    for workload in DEFAULT_WORKLOADS:
+        source = workload.source(scale)
+        program = _parse(source)
+
+        def execute():
+            interpreter = Interpreter(output=lambda *_: None)
+            interpreter.run(program)
+            return interpreter.steps
+
+        for _ in range(warmup):
+            execute()
+
+        parse_stats, _ = _measure(lambda: _parse(source), repeats)
+        execute_stats, steps = _measure(execute, repeats)
+
+        def end_to_end():
+            parsed = _parse(source)
+            interpreter = Interpreter(output=lambda *_: None)
+            interpreter.run(parsed)
+            return interpreter.steps
+
+        end_to_end_stats, _ = _measure(end_to_end, repeats)
+        results.append({
+            "name": workload.name,
+            "description": workload.description,
+            "interpreter_steps": steps,
+            "parse": parse_stats,
+            "execute": execute_stats,
+            "end_to_end": end_to_end_stats,
+            "median_ms": end_to_end_stats["median_ms"],
+            "min_ms": end_to_end_stats["min_ms"],
+            "max_ms": end_to_end_stats["max_ms"],
+            "samples": repeats,
+        })
+
+    return {
+        "schema_version": 1,
+        "benchmark": "thangix-tree-walk",
+        "configuration": {"warmup": warmup, "repeats": repeats, "scale": scale},
+        "environment": {
+            "python": sys.version.split()[0],
+            "implementation": platform.python_implementation(),
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "processor": platform.processor() or "unknown",
+        },
+        "benchmarks": results,
+        "notes": [
+            "Times are local measurements, not cross-machine performance claims.",
+            "Parse, execution-only, and end-to-end timings are reported separately.",
+            "Use the same machine, Python build, power mode, and configuration when comparing revisions.",
+        ],
+    }
+
+
+def _format_text(report):
+    lines = [
+        "Thangix Benchmark Engine",
+        f"Python: {report['environment']['python']} ({report['environment']['implementation']})",
+        f"Platform: {report['environment']['platform']}",
+        f"Warm-up: {report['configuration']['warmup']} | Repeats: {report['configuration']['repeats']} | Scale: {report['configuration']['scale']}",
+        "",
+        f"{'Workload':<20} {'Parse ms':>12} {'Execute ms':>12} {'End-to-end ms':>16} {'Steps':>12}",
+    ]
+    for item in report["benchmarks"]:
+        lines.append(
+            f"{item['name']:<20} "
+            f"{item['parse']['median_ms']:>12.3f} "
+            f"{item['execute']['median_ms']:>12.3f} "
+            f"{item['end_to_end']['median_ms']:>16.3f} "
+            f"{item['interpreter_steps']:>12}"
+        )
+    lines.extend(["", "Measurements are machine- and Python-version-dependent."])
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(description="Measure Thangix lexer/parser/runtime performance.")
+    cli.add_argument("--warmup", type=int, default=2, help="Unmeasured execution runs per workload (default: 2)")
+    cli.add_argument("--repeats", type=int, default=7, help="Measured repetitions per phase (default: 7)")
+    cli.add_argument("--scale", type=int, default=1, help="Workload size multiplier (default: 1)")
+    cli.add_argument("--json", action="store_true", help="Print machine-readable JSON")
+    cli.add_argument("--output", help="Optional path for a JSON report")
+    args = cli.parse_args(argv)
+
+    try:
+        report = run_benchmarks(args.warmup, args.repeats, args.scale)
+    except ValueError as error:
+        cli.error(str(error))
+
+    serialized = json.dumps(report, indent=2, sort_keys=True)
+    if args.output:
+        Path(args.output).write_text(serialized + "\n", encoding="utf-8")
+    print(serialized if args.json else _format_text(report))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
