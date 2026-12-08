@@ -175,6 +175,18 @@ class NativeRecordCodecTests(unittest.TestCase):
         field = RecordField("text", "string")
         self.assertEqual(field.max_length, MAX_RECORD_STRING_BYTES)
 
+    def test_oversized_string_is_rejected(self):
+        schema = RecordSchema(1, 1, "text.one", (RecordField("value", "string"),))
+        with self.assertRaises(NativeRecordError):
+            encode_record(schema, ("x" * (MAX_RECORD_STRING_BYTES + 1),))
+
+    def test_empty_variable_fields_round_trip(self):
+        schema = RecordSchema(1, 1, "empty.fields", (
+            RecordField("text", "string", 8),
+            RecordField("data", "bytes", 8),
+        ))
+        self.assertEqual(decode_record(schema, encode_record(schema, ("", b""))).values, ("", b""))
+
     def test_record_exact_one_mib_limit_is_accepted(self):
         schema = RecordSchema(1, 1, "max.record", (RecordField("payload", "bytes"),))
         payload = b"x" * MAX_RECORD_BYTES_FIELD
