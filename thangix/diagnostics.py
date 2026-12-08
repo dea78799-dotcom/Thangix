@@ -98,4 +98,4 @@ def format_diagnostic(error, source, source_name="<input>"):
         ])
 
     output.append(f" hint: {error.hint}")
-    return "\\n".join(output)
+    return "\n".join(output)
