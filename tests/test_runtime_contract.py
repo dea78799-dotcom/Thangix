@@ -32,6 +32,47 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
         self.assertGreater(interpreter.steps, interpreter.max_steps)
 
+    def test_empty_catch_cannot_swallow_execution_step_limit(self):
+        source = "try { while true {} } catch (error) {}"
+        program = Parser(Lexer(source).tokenize()).parse()
+        interpreter = Interpreter(output=lambda _value: None, max_steps=25)
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded") as caught:
+            interpreter.run(program)
+
+        self.assertEqual(caught.exception.code, "E2007")
+        self.assertGreater(interpreter.steps, interpreter.max_steps)
+        self.assertEqual(interpreter.loop_depth, 0)
+        self.assertEqual(interpreter.call_depth, 0)
+
+    def test_caught_runtime_error_restores_scope_and_keeps_outer_assignment(self):
+        source = (
+            "let total = 1\\n"
+            "try { let hidden = 10\\n total = total + 4\\n print(missing) } "
+            "catch (error) { total = total + 1\\n print(error) }\\n"
+            "print(total)"
+        )
+        output = []
+        interpreter = Interpreter(output=output.append)
+        program = Parser(Lexer(source).tokenize()).parse()
+        interpreter.run(program)
+
+        self.assertEqual(output, ["Undefined variable 'missing'", "6"])
+        self.assertEqual(interpreter.env.get("total"), 6)
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'hidden'"):
+            interpreter.env.get("hidden")
+
+    def test_failed_cyclic_array_assignment_rolls_back_before_catch(self):
+        source = (
+            "let values = [null]\\n"
+            "try { values[0] = values } catch (error) { print(error) }\\n"
+            "print(values[0])"
+        )
+        self.assertEqual(
+            self.execute(source),
+            ["Cyclic values are not supported", "null"],
+        )
+
     def test_loop_depth_is_restored_after_caught_throw(self):
         source = (
             'try { while true { throw "stop" } } '
