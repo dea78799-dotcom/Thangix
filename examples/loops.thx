@@ -13,3 +13,9 @@ for i in range(1, 6) {
 }
 
 print("logic:", true and (false or true))
+
+let attempts = 0
+do {
+    attempts = attempts + 1
+    print("attempt:", attempts)
+} while attempts < 3
