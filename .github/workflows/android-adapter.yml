@@ -23,6 +23,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Test Python-to-Kotlin JSON adapter
+        env:
+          PYTHONPATH: adapters/android/python
         run: python -m unittest discover -s adapters/android/python/tests -v
       - uses: actions/setup-java@v4
         with:
