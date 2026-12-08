@@ -15,6 +15,10 @@ MAX_INTEGER_BITS = 4096
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
 
+
+class ExecutionLimitError(RuntimeErrorThangix):
+    """An execution budget failure that Thangix code cannot catch."""
+
 class ReturnSignal(Exception):
     def __init__(self, value):
         self.value = value
@@ -171,6 +175,8 @@ class Interpreter:
         self.output = output
         self.input_fn = input_fn
         self.file_root = Path(file_root or Path.cwd()).resolve()
+        if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
+            raise ValueError("max_steps must be a non-negative integer")
         self.max_steps = max_steps
         self.steps = 0
         self.max_call_depth = MAX_CALL_DEPTH
@@ -182,9 +188,10 @@ class Interpreter:
     def tick(self):
         self.steps += 1
         if self.steps > self.max_steps:
-            raise RuntimeErrorThangix("Execution step limit exceeded", code="E2007")
+            raise ExecutionLimitError("Execution step limit exceeded", code="E2007")
 
     def run(self, program):
+        self.steps = 0
         try:
             self.execute(program)
         except ReturnSignal:
@@ -259,6 +266,8 @@ class Interpreter:
                 catch_environment.define(node.catch_name, signal.value)
                 self.execute_block(node.catch_branch, catch_environment)
             except RuntimeErrorThangix as error:
+                if isinstance(error, ExecutionLimitError):
+                    raise
                 catch_environment = Environment(self.env)
                 catch_environment.define(node.catch_name, str(error))
                 self.execute_block(node.catch_branch, catch_environment)

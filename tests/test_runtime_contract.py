@@ -32,6 +32,44 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
         self.assertGreater(interpreter.steps, interpreter.max_steps)
 
+    def test_execution_budget_is_reset_for_each_run(self):
+        program = Parser(Lexer("print(1)").tokenize()).parse()
+        output = []
+        interpreter = Interpreter(output=output.append, max_steps=10)
+
+        interpreter.run(program)
+        first_run_steps = interpreter.steps
+        interpreter.run(program)
+
+        self.assertEqual(output, ["1", "1"])
+        self.assertEqual(interpreter.steps, first_run_steps)
+
+    def test_execution_budget_rejects_invalid_configuration(self):
+        for value in (-1, 1.5, True, "100"):
+            with self.subTest(max_steps=value):
+                with self.assertRaisesRegex(ValueError, "non-negative integer"):
+                    Interpreter(max_steps=value)
+
+    def test_zero_execution_budget_rejects_first_step(self):
+        program = Parser(Lexer("print(1)").tokenize()).parse()
+        interpreter = Interpreter(output=lambda value: None, max_steps=0)
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded") as caught:
+            interpreter.run(program)
+
+        self.assertEqual(caught.exception.code, "E2007")
+        self.assertEqual(interpreter.steps, 1)
+
+    def test_execution_budget_error_cannot_be_caught(self):
+        program = Parser(Lexer("try { while true {} } catch (error) {}").tokenize()).parse()
+        interpreter = Interpreter(output=lambda value: None, max_steps=20)
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded") as caught:
+            interpreter.run(program)
+
+        self.assertEqual(caught.exception.code, "E2007")
+        self.assertGreater(interpreter.steps, interpreter.max_steps)
+
     def test_loop_depth_is_restored_after_caught_throw(self):
         source = (
             'try { while true { throw "stop" } } '
