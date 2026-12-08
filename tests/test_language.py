@@ -18,6 +18,32 @@ class ThangixTests(unittest.TestCase):
     def test_if_else(self):
         self.assertEqual(self.execute('if 2 > 1 { print("yes") } else { print("no") }'), ["yes"])
 
+    def test_else_if_selects_first_matching_branch(self):
+        source = (
+            'let score = 75\\n'
+            'if score >= 90 { print("A") }\\n'
+            'else if score >= 70 { print("B") }\\n'
+            'else if score >= 50 { print("C") }\\n'
+            'else { print("D") }'
+        )
+        self.assertEqual(self.execute(source), ["B"])
+
+    def test_else_if_falls_through_to_final_else(self):
+        source = (
+            'if false { print("A") }\\n'
+            'else if false { print("B") }\\n'
+            'else { print("C") }'
+        )
+        self.assertEqual(self.execute(source), ["C"])
+
+    def test_else_if_supports_nested_chains(self):
+        source = (
+            'if false { print("outer A") } else if true {\\n'
+            '    if false { print("inner A") } else if true { print("inner B") }\\n'
+            '} else { print("outer B") }'
+        )
+        self.assertEqual(self.execute(source), ["inner B"])
+
     def test_while(self):
         self.assertEqual(self.execute("let i = 1\nwhile i <= 3 { print(i)\ni = i + 1 }"), ["1", "2", "3"])
 
