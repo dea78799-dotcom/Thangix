@@ -4,6 +4,8 @@ from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError
 
 MAX_CALL_DEPTH = 40
+MAX_COLLECTION_ITEMS = 100_000
+MAX_STRING_LENGTH = 1_000_000
 
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
@@ -241,6 +243,9 @@ class Interpreter:
             value = self.evaluate(node.value)
             if isinstance(collection, dict):
                 self.validate_dictionary_key(index)
+                if index not in collection and len(collection) >= MAX_COLLECTION_ITEMS:
+                    raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
+                self._validate_value(value)
                 collection[index] = value
             else:
                 if not isinstance(collection, list):
@@ -295,11 +300,21 @@ class Interpreter:
     def evaluate(self, node):
         self.tick()
         if isinstance(node, ast.Literal):
+            if type(node.value) is str:
+                self._validate_string_size(node.value)
             return node.value
         if isinstance(node, ast.ArrayLiteral):
-            return [self.evaluate(element) for element in node.elements]
+            if len(node.elements) > MAX_COLLECTION_ITEMS:
+                raise RuntimeErrorThangix("Array exceeds 100000 item limit", code="E2007")
+            result = [self.evaluate(element) for element in node.elements]
+            self._validate_value(result)
+            return result
         if isinstance(node, ast.DictionaryLiteral):
-            return {key: self.evaluate(value) for key, value in node.entries}
+            if len(node.entries) > MAX_COLLECTION_ITEMS:
+                raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
+            result = {key: self.evaluate(value) for key, value in node.entries}
+            self._validate_value(result)
+            return result
         if isinstance(node, ast.Index):
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
@@ -333,7 +348,9 @@ class Interpreter:
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if isinstance(instance, StandardModule):
                 try:
-                    return instance.call(node.name, arguments)
+                    result = instance.call(node.name, arguments)
+                    self._validate_value(result)
+                    return result
                 except StandardLibraryError as error:
                     raise RuntimeErrorThangix(str(error)) from None
             if not isinstance(instance, ThangixInstance):
@@ -359,6 +376,8 @@ class Interpreter:
             right = self.evaluate(node.right)
             if op == "+":
                 if type(left) is str and type(right) is str:
+                    if len(left) + len(right) > MAX_STRING_LENGTH:
+                        raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
                     return left + right
                 self.require_numbers(left, right, op)
                 return left + right
@@ -393,6 +412,9 @@ class Interpreter:
                 self.require_builtin_arity("push", arguments, 2)
                 array, value = arguments
                 self.require_array("push", array)
+                if len(array) >= MAX_COLLECTION_ITEMS:
+                    raise RuntimeErrorThangix("Array exceeds 100000 item limit", code="E2007")
+                self._validate_value(value)
                 array.append(value)
                 return len(array)
             if node.name == "pop":
@@ -406,7 +428,9 @@ class Interpreter:
                 self.require_builtin_arity(node.name, arguments, 1)
                 value = arguments[0]
                 if node.name == "to_string":
-                    return self.stringify(value)
+                    result = self.stringify(value)
+                    self._validate_string_size(result)
+                    return result
                 if node.name == "to_number":
                     if type(value) in (int, float):
                         return value
@@ -418,9 +442,11 @@ class Interpreter:
                         raise RuntimeErrorThangix("to_number() cannot convert this string", code="E2002") from None
                 if type(value) is not str:
                     raise RuntimeErrorThangix(f"{node.name}() requires a string", code="E2002")
-                if node.name == "upper": return value.upper()
-                if node.name == "lower": return value.lower()
-                return value.strip()
+                if node.name == "upper": result = value.upper()
+                elif node.name == "lower": result = value.lower()
+                else: result = value.strip()
+                self._validate_string_size(result)
+                return result
             if node.name in ("contains", "starts_with", "ends_with"):
                 self.require_builtin_arity(node.name, arguments, 2)
                 value, part = arguments
@@ -436,6 +462,9 @@ class Interpreter:
                     raise RuntimeErrorThangix("replace() requires three strings", code="E2002")
                 if old == "":
                     raise RuntimeErrorThangix("replace() search string cannot be empty", code="E2002")
+                result_length = len(value) + max(0, value.count(old)) * (len(new) - len(old))
+                if result_length > MAX_STRING_LENGTH:
+                    raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
                 return value.replace(old, new)
             if node.name == "range":
                 if not 1 <= len(arguments) <= 3:
@@ -455,8 +484,8 @@ class Interpreter:
                     result_length = max(0, (stop - start + step - 1) // step)
                 else:
                     result_length = max(0, (start - stop - step - 1) // (-step))
-                if result_length > self.max_steps:
-                    raise RuntimeErrorThangix("range() result exceeds execution limit", code="E2007")
+                if result_length > MAX_COLLECTION_ITEMS:
+                    raise RuntimeErrorThangix("range() result exceeds 100000 item limit", code="E2007")
                 return list(range(start, stop, step))
             function = self.env.get(node.name)
             if isinstance(function, ThangixStruct):
@@ -465,6 +494,29 @@ class Interpreter:
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function", code="E2001")
             return function.call(self, arguments)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}", code="E2099")
+
+    @staticmethod
+    def _validate_string_size(value):
+        if len(value) > MAX_STRING_LENGTH:
+            raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
+
+    @classmethod
+    def _validate_value(cls, value):
+        pending = [value]
+        seen = set()
+        while pending:
+            current = pending.pop()
+            if type(current) is str:
+                cls._validate_string_size(current)
+            elif isinstance(current, (list, dict)):
+                identity = id(current)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                if len(current) > MAX_COLLECTION_ITEMS:
+                    kind = "Array" if isinstance(current, list) else "Dictionary"
+                    raise RuntimeErrorThangix(f"{kind} exceeds 100000 item limit", code="E2007")
+                pending.extend(current if isinstance(current, list) else current.values())
 
     @staticmethod
     def require_builtin_arity(name, arguments, expected):
