@@ -1,6 +1,6 @@
 # Structured Native Records — Phase H Design
 
-Status: design proposal only. No structured-record runtime type, source syntax, encoder, decoder, or host registration API is implemented by this document.
+Status: THXR v1 design baseline. The pure codec is implemented in the dependent Phase I branch; host registry and NativeBridge integration are implemented in this Phase J branch. These changes remain in unmerged pull requests.
 
 ## 1. Purpose and boundary
 
@@ -183,3 +183,25 @@ Phase I is implemented as an internal, pure-Python codec in `thangix/native_reco
 Phase I does not add a schema registry, native function signatures, capability handling, source syntax, imports, or native calls. The codec accepts only an explicitly supplied immutable schema descriptor. Phase J must connect schemas to the trusted host registry and NativeBridge while preserving the shared 1 MiB aggregate input-plus-output call budget.
 
 The implementation is covered by `tests/test_native_records.py`, including all nine field types, integer boundaries, float canonicalization, strict UTF-8, schema validation, malformed headers and payloads, truncation, trailing bytes, and exact/over-limit record sizes. CI results must be recorded against the exact implementation commit before this phase is considered verified.
+
+
+## 13. Phase J host registry and NativeBridge integration
+
+Phase J adds a host-only immutable registry and schema-bound NativeBridge signatures:
+- `RecordSchemaRegistry` stores immutable `(schema_id, version) -> RecordSchema` entries. Duplicate pairs and unknown versions are rejected. Registration is supplied at bridge construction; there is no runtime mutation API.
+- `NativeRecordType(schema_id, version)` is a trusted host-side signature descriptor. A native function may use it for an argument or result in place of a scalar ABI type.
+- The bridge resolves every record signature against the supplied registry at construction. A record signature without a matching registered schema is rejected before the bridge can be used.
+- Host callers pass a decoded immutable `NativeRecord`. The bridge verifies that it is bound to the exact registered schema object, then encodes it to an owned `NativeBuffer` for the adapter.
+- For record results, the adapter must return an owned `NativeBuffer`. The bridge validates the aggregate budget and fully decodes the buffer against the exact registered schema before returning a `NativeRecord`.
+- Record codec failures are normalized as `NativeBridgeError` with the codec's `E3101` code. Existing bridge capability, call-count, lifecycle, and adapter-failure checks remain in force.
+
+### Resource accounting and trust boundary
+
+- The bridge preflights all record and bytes input sizes before encoding records or copying byte buffers. The input aggregate cannot exceed 1 MiB.
+- Record output size is added to the already admitted input size before decoding. Input plus output cannot exceed 1 MiB.
+- Each record is independently limited to 1 MiB and 64 fields; field and UTF-8 bounds are checked by the codec.
+- The 1 MiB accounting is a wire-payload budget, not a claim that Python object overhead is exactly 1 MiB. Decoded Python values are additionally bounded by the record's 1 MiB wire size, 64-field maximum, and per-field limits. No unbounded allocation is driven by an unchecked length prefix.
+- The adapter receives only immutable owned buffers, never a `NativeRecord`, pointer, memoryview, or borrowed reference.
+- The registry and signature descriptors are host APIs only. Thangix source syntax, imports, runtime values, and standard-library APIs are unchanged; source programs cannot construct, register, enumerate, or pass structured records through this phase.
+
+Phase J does not add native loading, symbol lookup, JNI, callbacks, pointers, zero-copy, dynamic schemas, schema migrations, or platform-specific adapters. C/Rust fixture verification of record bytes remains a separate follow-up gate.
