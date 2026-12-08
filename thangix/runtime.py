@@ -3,6 +3,8 @@ from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError
 
+MAX_CALL_DEPTH = 100
+
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
 
@@ -127,14 +129,14 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, max_call_depth=100):
+    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000):
         self.env = Environment()
         self.output = output
         self.input_fn = input_fn
         self.file_root = Path(file_root or Path.cwd()).resolve()
         self.max_steps = max_steps
         self.steps = 0
-        self.max_call_depth = max_call_depth
+        self.max_call_depth = MAX_CALL_DEPTH
         self.call_depth = 0
         self.loop_depth = 0
         self.current_location = None
