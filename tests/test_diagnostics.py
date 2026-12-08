@@ -46,6 +46,26 @@ class DiagnosticsTests(unittest.TestCase):
             Parser(tokens).parse()
         self.assertEqual(caught.exception.code, "E0101")
 
+    def test_unknown_standard_module_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import not_a_real_module")
+        self.assertEqual(caught.exception.code, "E2006")
+
+    def test_unknown_standard_library_function_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import math\nmath.not_a_function()")
+        self.assertEqual(caught.exception.code, "E2011")
+
+    def test_standard_library_invalid_input_uses_type_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import math\nmath.sqrt("bad")')
+        self.assertEqual(caught.exception.code, "E2002")
+
+    def test_standard_library_operation_failure_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import math\nmath.sqrt(-1)")
+        self.assertEqual(caught.exception.code, "E2012")
+
     def test_runtime_error_has_statement_location(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("let value = 1\nprint(missing)")
