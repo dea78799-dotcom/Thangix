@@ -33,17 +33,27 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertIn("Check the path and file name", stderr)
 
     def test_permission_error_has_cli_diagnostic(self):
-        with patch.object(Path, "read_text", side_effect=PermissionError):
+        with patch.object(Path, "stat", side_effect=PermissionError):
             result, _, stderr = self.invoke(["restricted.thx"])
         self.assertEqual(result, 1)
         self.assertIn("error[E4002]", stderr)
         self.assertIn("Permission denied", stderr)
 
     def test_other_read_error_has_cli_diagnostic(self):
-        with patch.object(Path, "read_text", side_effect=OSError):
+        with patch.object(Path, "stat", side_effect=OSError):
             result, _, stderr = self.invoke(["unreadable.thx"])
         self.assertEqual(result, 1)
         self.assertIn("error[E4003]", stderr)
+
+    def test_oversized_source_file_is_rejected_before_reading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "large.thx"
+            path.write_bytes(b"12345")
+            with patch("thangix.cli.MAX_SOURCE_SIZE", 4):
+                result, _, stderr = self.invoke([str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E4006]", stderr)
+        self.assertIn("byte limit", stderr)
 
     def test_invalid_utf8_has_cli_diagnostic(self):
         with tempfile.TemporaryDirectory() as directory:
