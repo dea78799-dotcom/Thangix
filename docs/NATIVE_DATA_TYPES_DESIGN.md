@@ -1,6 +1,6 @@
 # Native Data Types — Phase E Design
 
-Status: Phase E design baseline; Phase F implementation is proposed separately in the owned-byte-buffer pull request. The scalar ABI remains unchanged except for the separately gated immutable `bytes` ABI type.
+Status: Phase E design baseline; Phase F immutable owned-buffer implementation is tracked in PR #67. The scalar ABI remains unchanged, with the separately gated immutable `bytes` ABI type added alongside it.
 
 ## 1. Current boundary
 
