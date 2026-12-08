@@ -100,14 +100,14 @@ to 32 arguments and 100000 attempted calls per bridge instance. Unsupported poin
 callbacks, variadic functions, arbitrary library paths, and arbitrary symbol lookup are
 not exposed.
 
-The host controls the adapter's lifetime. `NativeBridge.close()` is idempotent and
-prevents new calls; it does not close or destroy the adapter or any library owned by the
-host. Calls admitted before closure may finish. The embedding host must keep the adapter
-and its native resources alive until those in-flight calls finish, then release them using
-its own lifecycle policy. A closed bridge cannot be reopened; create a new bridge with a
-trusted adapter to resume native calls. Concurrent call admission and closure are
-synchronized, but the host adapter must provide its own thread-safety if calls can run
-concurrently.
+The host controls the adapter's lifetime. `NativeBridge.close()` is idempotent:
+it prevents new calls and waits for calls already admitted to finish. It does not close or
+destroy the adapter or any library owned by the host; the host releases those resources
+after `close()` returns. A closed bridge cannot be reopened; create a new bridge with a
+trusted adapter to resume native calls. Do not call `close()` from inside the adapter's
+own `invoke()` method because closure waits for that invocation to return. Concurrent
+call admission and closure are synchronized, but the host adapter must provide its own
+thread-safety if calls can run concurrently.
 
 A missing bridge, closed bridge, missing capability, unknown function ID, invalid
 signature value, or host failure produces a structured standard-library diagnostic.
