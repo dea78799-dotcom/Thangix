@@ -197,11 +197,25 @@ class Parser:
             self.consume(")", "Expected ')' after print arguments")
             return ExpressionStatement(Call("print", args))
         if self.match("if"):
+            branches = []
             condition = self.expression()
             self.skip_newlines()
-            then_branch = self.block()
+            branches.append((condition, self.block()))
+
+            while True:
+                self.skip_newlines()
+                if not self.match("elif"):
+                    break
+                condition = self.expression()
+                self.skip_newlines()
+                branches.append((condition, self.block()))
+
             self.skip_newlines()
             else_branch = self.block() if self.match("else") else None
+            for branch_condition, branch_body in reversed(branches[1:]):
+                else_branch = Block([If(branch_condition, branch_body, else_branch)])
+
+            condition, then_branch = branches[0]
             return If(condition, then_branch, else_branch)
         if self.match("while"):
             condition = self.expression()
