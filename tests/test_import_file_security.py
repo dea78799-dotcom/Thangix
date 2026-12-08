@@ -86,7 +86,7 @@ class ImportAndFileSecurityTests(unittest.TestCase):
 
     def test_file_rejects_oversized_write(self):
         with tempfile.TemporaryDirectory() as directory:
-            source = 'import file\nfile.write_text("large.txt", "' + ("x" * 1_000_001) + '")'
+            source = 'import file\nfile.write_text("large.txt", "' + ("é" * 500_001) + '")'
             with self.assertRaisesRegex(RuntimeErrorThangix, "1 MB limit"):
                 self.execute(source, file_root=directory)
 
