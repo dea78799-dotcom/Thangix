@@ -28,6 +28,7 @@ user-defined modules, and package installation are not supported yet.
 
 ### string
 - `string.upper(text)`, `string.lower(text)`, `string.trim(text)`
+- `string.capitalize(text)`, `string.title(text)`, `string.repeat(text, count)`
 - `string.split(text[, separator])`
 - `string.join(separator, array_of_strings)`
 - `string.contains(text, part)`
@@ -46,6 +47,10 @@ String operations enforce the runtime maximum of 1,000,000 characters per result
 
 Arrays and dictionaries are limited to 100,000 items. `list.push()` rejects additions that exceed this limit.
 - `list.copy(array)`: returns a shallow copy.
+- `list.insert(array, index, value)`: inserts at an existing position or at the end.
+- `list.remove(array, value)`: removes the first match and returns `true`, or `false` when absent.
+- `list.extend(array, other)`: appends a copy of another array and returns the new length.
+- `list.clear(array)`: removes all items and returns the empty array.
 
 ### random
 - `random.randint(minimum, maximum)`: inclusive integer bounds.
