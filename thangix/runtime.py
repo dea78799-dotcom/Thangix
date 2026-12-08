@@ -548,6 +548,8 @@ class Interpreter:
             current = pending.pop()
             if type(current) is str:
                 cls._validate_string_size(current)
+            elif type(current) in (int, float):
+                cls._validate_number_result(current)
             elif isinstance(current, (list, dict)):
                 identity = id(current)
                 if identity in seen:
