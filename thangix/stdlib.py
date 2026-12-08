@@ -3,6 +3,7 @@ import json
 import math
 import platform
 from pathlib import Path
+from .file_access import secure_file_access_supported, secure_file_call
 import random
 import time
 
@@ -319,10 +320,60 @@ class StandardModule:
     def _call_file(self, name, arguments):
         if name == "exists":
             _arity("file.exists", arguments, 1)
-            return self._file_path(arguments[0]).is_file()
-        if name == "read_text":
+        elif name == "read_text":
             _arity("file.read_text", arguments, 1)
-            target = self._file_path(arguments[0])
+        elif name in ("write_text", "append_text"):
+            _arity(f"file.{name}", arguments, 2)
+            _string(f"file.{name}", arguments[1])
+            if len(arguments[1].encode("utf-8")) > 1_000_000:
+                raise StandardLibraryError(f"file.{name}(): text exceeds 1 MB limit")
+        else:
+            raise StandardLibraryError(f"Unknown file function '{name}'")
+
+        value = arguments[0]
+        _string("file path", value)
+        relative = Path(value)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise StandardLibraryError(
+                "file path must stay inside the Thangix data directory"
+            )
+
+        if secure_file_access_supported():
+            try:
+                text = arguments[1] if name in ("write_text", "append_text") else None
+                result = secure_file_call(self.file_root, name, value, text)
+                return result
+            except (UnicodeEncodeError, ValueError):
+                raise StandardLibraryError(
+                    "file path or text contains an unsupported value"
+                ) from None
+            except Exception as error:
+                if isinstance(error, StandardLibraryError):
+                    raise
+                from .file_access import FileAccessError
+                if isinstance(error, FileAccessError):
+                    message = str(error)
+                    if message == "file does not exist":
+                        raise StandardLibraryError("file.read_text(): file does not exist") from None
+                    if message == "file exceeds 1 MB limit":
+                        raise StandardLibraryError(
+                            f"file.{name}(): file exceeds 1 MB limit"
+                        ) from None
+                    if message == "unable to read UTF-8 text file":
+                        raise StandardLibraryError(
+                            "file.read_text(): unable to read UTF-8 text file"
+                        ) from None
+                    if message == "target is not a regular file":
+                        raise StandardLibraryError(
+                            f"file.{name}(): target is not a file"
+                        ) from None
+                    raise StandardLibraryError(message) from None
+                raise
+
+        target = self._file_path(value)
+        if name == "exists":
+            return target.is_file()
+        if name == "read_text":
             try:
                 if not target.is_file():
                     raise StandardLibraryError("file.read_text(): file does not exist")
@@ -332,26 +383,21 @@ class StandardModule:
                     raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit")
                 return content.decode("utf-8")
             except (OSError, UnicodeDecodeError):
-                raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file") from None
-        if name in ("write_text", "append_text"):
-            _arity(f"file.{name}", arguments, 2)
-            target = self._file_path(arguments[0])
-            _string(f"file.{name}", arguments[1])
-            encoded_size = len(arguments[1].encode("utf-8"))
-            if encoded_size > 1_000_000:
-                raise StandardLibraryError(f"file.{name}(): text exceeds 1 MB limit")
-            try:
-                if target.exists() and not target.is_file():
-                    raise StandardLibraryError(f"file.{name}(): target is not a file")
-                if name == "append_text":
-                    existing_size = target.stat().st_size if target.exists() else 0
-                    if existing_size + encoded_size > 1_000_000:
-                        raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit")
-                    with target.open("a", encoding="utf-8") as stream:
-                        stream.write(arguments[1])
-                else:
-                    target.write_text(arguments[1], encoding="utf-8")
-                return len(arguments[1])
-            except OSError:
-                raise StandardLibraryError(f"file.{name}(): unable to write file") from None
-        raise StandardLibraryError(f"Unknown file function '{name}'")
+                raise StandardLibraryError(
+                    "file.read_text(): unable to read UTF-8 text file"
+                ) from None
+
+        try:
+            if target.exists() and not target.is_file():
+                raise StandardLibraryError(f"file.{name}(): target is not a file")
+            if name == "append_text":
+                existing_size = target.stat().st_size if target.exists() else 0
+                if existing_size + len(arguments[1].encode("utf-8")) > 1_000_000:
+                    raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit")
+                with target.open("a", encoding="utf-8") as stream:
+                    stream.write(arguments[1])
+            else:
+                target.write_text(arguments[1], encoding="utf-8")
+            return len(arguments[1])
+        except OSError:
+            raise StandardLibraryError(f"file.{name}(): unable to write file") from None
