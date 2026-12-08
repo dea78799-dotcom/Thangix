@@ -11,9 +11,11 @@ import threading
 
 MAX_NATIVE_ARGUMENTS = 32
 MAX_NATIVE_STRING_BYTES = 65_536
+MAX_NATIVE_BUFFER_BYTES = 1_048_576
+MAX_NATIVE_CALL_BYTES = 1_048_576
 MAX_NATIVE_CALLS_PER_BRIDGE = 100_000
 
-_NATIVE_TYPES = frozenset(("i32", "u32", "i64", "u64", "f32", "f64", "bool", "string", "void"))
+_NATIVE_TYPES = frozenset(("i32", "u32", "i64", "u32", "f32", "f64", "bool", "string", "bytes", "void"))
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 _INTEGER_RANGES = {
     "i32": (-(2 ** 31), 2 ** 31 - 1),
@@ -21,6 +23,34 @@ _INTEGER_RANGES = {
     "i64": (-(2 ** 63), 2 ** 63 - 1),
     "u64": (0, 2 ** 64 - 1),
 }
+
+
+class NativeBuffer:
+    """Immutable, owned bytes used at the NativeBridge boundary."""
+
+    __slots__ = ("_data",)
+
+    def __init__(self, data):
+        if type(data) not in (bytes, bytearray, memoryview):
+            raise TypeError("NativeBuffer requires bytes-like data")
+        size = data.nbytes if isinstance(data, memoryview) else len(data)
+        if size > MAX_NATIVE_BUFFER_BYTES:
+            raise ValueError("native buffer exceeds the 1 MiB limit")
+        object.__setattr__(self, "_data", bytes(data))
+
+    def __setattr__(self, _name, _value):
+        raise AttributeError("NativeBuffer is immutable")
+
+    @property
+    def data(self):
+        return self._data
+
+    @property
+    def size(self):
+        return len(self._data)
+
+    def __repr__(self):
+        return f"<native buffer: {self.size} bytes>"
 
 
 class NativeBridgeError(Exception):
@@ -83,6 +113,10 @@ def _validate_value(type_name, value, label):
         if size > MAX_NATIVE_STRING_BYTES:
             raise NativeBridgeError(f"{label} exceeds the 65536-byte UTF-8 limit", code="E3009")
         return value
+    if type_name == "bytes":
+        if type(value) is not NativeBuffer:
+            raise NativeBridgeError(f"{label} must be a native buffer", code="E3003")
+        return NativeBuffer(value.data)
     if type_name == "void":
         if value is not None:
             raise NativeBridgeError(f"{label} must not return a value", code="E3004")
@@ -91,7 +125,7 @@ def _validate_value(type_name, value, label):
 
 
 class NativeBridge:
-    """Invokes only host-registered functions with fixed, validated scalar signatures.
+    """Invokes host-registered functions with validated scalar and owned-buffer signatures.
 
     functions maps a registered function ID to:
       {"arguments": ("i32", "i32"), "result": "i32", "capability": "native.math"}
@@ -178,6 +212,9 @@ class NativeBridge:
             _validate_value(type_name, value, f"Argument {index + 1}")
             for index, (type_name, value) in enumerate(zip(argument_types, arguments))
         ]
+        input_bytes = sum(value.size for value in marshalled if type(value) is NativeBuffer)
+        if input_bytes > MAX_NATIVE_CALL_BYTES:
+            raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
         with self._condition:
             if self._closed:
                 raise NativeBridgeError(
@@ -198,7 +235,11 @@ class NativeBridge:
                     code="E3005",
                     hint="Check the trusted host adapter and native library availability.",
                 ) from None
-            return _validate_value(result_type, result, "Native result")
+            validated_result = _validate_value(result_type, result, "Native result")
+            output_bytes = validated_result.size if type(validated_result) is NativeBuffer else 0
+            if input_bytes + output_bytes > MAX_NATIVE_CALL_BYTES:
+                raise NativeBridgeError("Native call input and output exceed the 1 MiB aggregate byte limit", code="E3009")
+            return validated_result
         finally:
             with self._condition:
                 self._active_calls -= 1
