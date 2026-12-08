@@ -2,8 +2,10 @@ from .tokens import Token
 
 KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
 
-class LexerError(Exception):
-    pass
+from .diagnostics import DiagnosticError
+
+class LexerError(DiagnosticError):
+    default_category = "lexer"
 
 class Lexer:
     def __init__(self, source):
@@ -89,11 +91,12 @@ class Lexer:
             if self.peek() == "\n":
                 raise LexerError(f"Unterminated string at {line}:{col}")
             if self.peek() == "\\":
+                escape_line, escape_column = self.line, self.column
                 self.advance()
                 escaped = self.advance()
                 mapping = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
                 if escaped not in mapping:
-                    raise LexerError(f"Invalid escape sequence at {self.line}:{self.column}")
+                    raise LexerError(f"Invalid escape sequence at {escape_line}:{escape_column}")
                 chars.append(mapping[escaped])
             else:
                 chars.append(self.advance())

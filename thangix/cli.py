@@ -2,14 +2,17 @@ import argparse
 import sys
 from pathlib import Path
 from . import __version__
-from .lexer import Lexer, LexerError
-from .parser import Parser, ParseError
-from .runtime import Interpreter, RuntimeErrorThangix
+from .diagnostics import DiagnosticError, format_diagnostic
+from .lexer import Lexer
+from .parser import Parser
+from .runtime import Interpreter
+
 
 def run_source(source, output=print, input_fn=input, file_root=None):
     tokens = Lexer(source).tokenize()
     program = Parser(tokens).parse()
     Interpreter(output=output, input_fn=input_fn, file_root=file_root).run(program)
+
 
 def main():
     cli = argparse.ArgumentParser(
@@ -23,11 +26,19 @@ def main():
         print("Error: source files must use the .thx extension.", file=sys.stderr)
         return 2
     try:
-        run_source(path.read_text(encoding="utf-8"), file_root=path.resolve().parent)
-        return 0
-    except (OSError, LexerError, ParseError, RuntimeErrorThangix) as error:
-        print(f"Thangix error: {error}", file=sys.stderr)
+        source = path.read_text(encoding="utf-8")
+    except OSError as error:
+        print(f"error[E0000]: {error}\n --> {path}", file=sys.stderr)
         return 1
+    try:
+        tokens = Lexer(source).tokenize()
+        program = Parser(tokens).parse()
+        Interpreter(file_root=path.resolve().parent).run(program)
+        return 0
+    except DiagnosticError as error:
+        print(format_diagnostic(error, source, str(path)), file=sys.stderr)
+        return 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

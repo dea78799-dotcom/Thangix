@@ -1,9 +1,10 @@
 from pathlib import Path
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
+from .diagnostics import DiagnosticError
 
-class RuntimeErrorThangix(Exception):
-    pass
+class RuntimeErrorThangix(DiagnosticError):
+    default_category = "runtime"
 
 class ReturnSignal(Exception):
     def __init__(self, value):
@@ -130,6 +131,8 @@ class Interpreter:
         self.max_steps = max_steps
         self.steps = 0
         self.loop_depth = 0
+        self.current_location = None
+        self.last_location = None
 
     def tick(self):
         self.steps += 1
@@ -140,9 +143,15 @@ class Interpreter:
         try:
             self.execute(program)
         except ReturnSignal:
-            raise RuntimeErrorThangix("'return' can only be used inside a function")
+            error = RuntimeErrorThangix("'return' can only be used inside a function")
+            if self.last_location is not None:
+                error.set_location(*self.last_location)
+            raise error from None
         except ThrowSignal as signal:
-            raise RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}") from None
+            error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}")
+            if self.last_location is not None:
+                error.set_location(*self.last_location)
+            raise error from None
 
     def execute_block(self, block, environment):
         previous = self.env
@@ -154,6 +163,18 @@ class Interpreter:
             self.env = previous
 
     def execute(self, node):
+        if isinstance(node, ast.Located):
+            previous_location = self.current_location
+            self.current_location = (node.line, node.column)
+            try:
+                self.execute(node.statement)
+            except RuntimeErrorThangix as error:
+                error.set_location(node.line, node.column)
+                raise
+            finally:
+                self.last_location = (node.line, node.column)
+                self.current_location = previous_location
+            return
         self.tick()
         if isinstance(node, ast.Block):
             for statement in node.statements:
