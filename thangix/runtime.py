@@ -14,6 +14,10 @@ MAX_INTEGER_BITS = 4096
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
 
+
+class ExecutionLimitError(RuntimeErrorThangix):
+    """A hard interpreter budget was exhausted; catch blocks cannot resume it."""
+
 class ReturnSignal(Exception):
     def __init__(self, value):
         self.value = value
@@ -155,7 +159,7 @@ class Interpreter:
     def tick(self):
         self.steps += 1
         if self.steps > self.max_steps:
-            raise RuntimeErrorThangix("Execution step limit exceeded", code="E2007")
+            raise ExecutionLimitError("Execution step limit exceeded", code="E2007")
 
     def run(self, program):
         try:
@@ -228,6 +232,8 @@ class Interpreter:
                 catch_environment = Environment(self.env)
                 catch_environment.define(node.catch_name, signal.value)
                 self.execute_block(node.catch_branch, catch_environment)
+            except ExecutionLimitError:
+                raise
             except RuntimeErrorThangix as error:
                 catch_environment = Environment(self.env)
                 catch_environment.define(node.catch_name, str(error))
