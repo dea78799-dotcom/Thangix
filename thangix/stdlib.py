@@ -88,7 +88,7 @@ def _math(name, args):
 
 def _string_module(name, args):
     arities = {
-        "upper": 1, "lower": 1, "trim": 1, "split": (1, 2),
+        "upper": 1, "lower": 1, "trim": 1, "capitalize": 1, "title": 1, "repeat": 2, "split": (1, 2),
         "contains": 2, "starts_with": 2, "ends_with": 2,
         "replace": 3, "join": 2,
     }
@@ -113,6 +113,17 @@ def _string_module(name, args):
     if name == "upper": return value.upper()
     if name == "lower": return value.lower()
     if name == "trim": return value.strip()
+    if name == "capitalize": return value.capitalize()
+    if name == "title": return value.title()
+    if name == "repeat":
+        count = args[1]
+        if type(count) is not int:
+            raise StandardLibraryError("string.repeat() count must be an integer", code="E3003", hint="Pass a non-negative integer repeat count.")
+        if count < 0:
+            raise StandardLibraryError("string.repeat() count cannot be negative", code="E3004", hint="Pass a repeat count of zero or greater.")
+        if len(value) * count > MAX_STRING_LENGTH:
+            raise StandardLibraryError("string.repeat() result exceeds 1000000 character limit", code="E3009", hint="Keep the repeated string at or below 1000000 characters.")
+        return value * count
     if name == "split":
         if len(args) == 1:
             result = value.split()
@@ -145,7 +156,8 @@ def _string_module(name, args):
 
 def _list(name, args):
     arities = {"len": 1, "push": 2, "pop": 1, "sort": 1, "reverse": 1,
-               "contains": 2, "index_of": 2, "copy": 1}
+               "contains": 2, "index_of": 2, "copy": 1, "insert": 3,
+               "remove": 2, "extend": 2, "clear": 1}
     if name not in arities:
         raise StandardLibraryError(f"Unknown list function '{name}'", code="E3001", hint="Check the list module API for supported functions.")
     _arity(f"list.{name}", args, arities[name])
@@ -166,6 +178,34 @@ def _list(name, args):
         return values
     if name == "reverse":
         values.reverse()
+        return values
+    if name == "insert":
+        index, item = args[1], args[2]
+        if type(index) is not int:
+            raise StandardLibraryError("list.insert() index must be an integer", code="E3003", hint="Pass an integer index.")
+        if index < 0 or index > len(values):
+            raise StandardLibraryError("list.insert() index is out of range", code="E3004", hint="Use an index from 0 through the array length.")
+        if len(values) >= MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("list.insert() array exceeds 100000 item limit", code="E3009", hint="Keep arrays at or below 100000 items.")
+        values.insert(index, item)
+        return values
+    if name == "remove":
+        try:
+            values.remove(args[1])
+        except ValueError:
+            return False
+        except RecursionError:
+            raise StandardLibraryError("list.remove() could not compare recursively nested values", code="E3004", hint="Avoid cyclic or excessively nested values.") from None
+        return True
+    if name == "extend":
+        other = args[1]
+        _array("list.extend", other)
+        if len(values) + len(other) > MAX_COLLECTION_ITEMS:
+            raise StandardLibraryError("list.extend() array exceeds 100000 item limit", code="E3009", hint="Keep the resulting array at or below 100000 items.")
+        values.extend(other.copy())
+        return len(values)
+    if name == "clear":
+        values.clear()
         return values
     if name == "contains": return args[1] in values
     if name == "index_of":
