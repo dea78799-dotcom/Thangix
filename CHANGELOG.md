@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Expanded math standard library
+
+- Add trigonometric, inverse-trigonometric, logarithmic, exponential, angle-conversion, finiteness, and truncation functions to the built-in `math` module.
+- Add the `math.tau` constant.
+- Normalize mathematical domain and overflow failures as stable `E3004` diagnostics.
+- Add regression tests and document radians, argument validation, and supported APIs.
+
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
