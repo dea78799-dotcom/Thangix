@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import platform
 import statistics
 import sys
@@ -82,7 +83,7 @@ def _measure(action, repeats):
         last_result = action()
         samples.append((time.perf_counter_ns() - started) / 1_000_000)
     ordered = sorted(samples)
-    p95_index = max(0, min(len(ordered) - 1, int(0.95 * len(ordered) + 0.999999) - 1))
+    p95_index = max(0, min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1))
     return {
         "median_ms": statistics.median(samples),
         "min_ms": ordered[0],
@@ -109,11 +110,8 @@ def run_benchmarks(warmup=2, repeats=7, scale=1):
             interpreter.run(program)
             return interpreter.steps
 
-        for _ in range(warmup):
-            execute()
-
-        parse_stats, _ = _measure(lambda: _parse(source), repeats)
-        execute_stats, steps = _measure(execute, repeats)
+        def parse_only():
+            return _parse(source)
 
         def end_to_end():
             parsed = _parse(source)
@@ -121,6 +119,13 @@ def run_benchmarks(warmup=2, repeats=7, scale=1):
             interpreter.run(parsed)
             return interpreter.steps
 
+        for _ in range(warmup):
+            parse_only()
+            execute()
+            end_to_end()
+
+        parse_stats, _ = _measure(parse_only, repeats)
+        execute_stats, steps = _measure(execute, repeats)
         end_to_end_stats, _ = _measure(end_to_end, repeats)
         results.append({
             "name": workload.name,
