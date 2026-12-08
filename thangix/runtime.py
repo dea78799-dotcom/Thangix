@@ -381,6 +381,32 @@ class Interpreter:
                         break
             finally:
                 self.loop_depth -= 1
+        elif isinstance(node, ast.Switch):
+            value = self.evaluate(node.value)
+            if type(value) not in (int, float, str, bool, type(None)):
+                raise RuntimeErrorThangix(
+                    "switch requires a scalar value (number, string, boolean, or null)",
+                    code="E2002",
+                )
+            selected = None
+            for case_value, case_body in node.cases:
+                candidate = self.evaluate(case_value)
+                if type(candidate) not in (int, float, str, bool, type(None)):
+                    raise RuntimeErrorThangix(
+                        "switch case values must be scalar (number, string, boolean, or null)",
+                        code="E2002",
+                    )
+                numeric_pair = (
+                    type(value) in (int, float)
+                    and type(candidate) in (int, float)
+                )
+                if (numeric_pair or type(value) is type(candidate)) and value == candidate:
+                    selected = case_body
+                    break
+            if selected is None:
+                selected = node.default
+            if selected is not None:
+                self.execute_block(selected, Environment(self.env))
         elif isinstance(node, ast.DoWhile):
             self.loop_depth += 1
             try:
