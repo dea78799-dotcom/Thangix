@@ -1,7 +1,12 @@
 from dataclasses import dataclass
 
-class ParseError(Exception):
-    pass
+from .diagnostics import DiagnosticError
+
+class ParseError(DiagnosticError):
+    default_category = "parser"
+
+@dataclass
+class Located: statement: object; line: int; column: int
 
 @dataclass
 class Import: name: str
@@ -93,6 +98,10 @@ class Parser:
         return Block(statements)
 
     def statement(self):
+        token = self.peek()
+        return Located(self._statement(), token.line, token.column)
+
+    def _statement(self):
         if self.match("import"):
             return Import(self.consume(
                 "IDENT",
