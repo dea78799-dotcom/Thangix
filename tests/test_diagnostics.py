@@ -82,12 +82,12 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_struct_method_error_includes_qualified_call_frame(self):
         source = (
-            "struct Worker {\\n"
-            "  fn run() {\\n"
-            "    print(missing)\\n"
-            "  }\\n"
-            "}\\n"
-            "let worker = Worker()\\n"
+            "struct Worker {\n"
+            "  fn run() {\n"
+            "    print(missing)\n"
+            "  }\n"
+            "}\n"
+            "let worker = Worker()\n"
             "worker.run()"
         )
         with self.assertRaises(RuntimeErrorThangix) as caught:
