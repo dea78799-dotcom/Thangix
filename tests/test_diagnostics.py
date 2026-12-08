@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 
 from thangix.cli import run_source
@@ -65,6 +66,71 @@ class DiagnosticsTests(unittest.TestCase):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source("import math\nmath.sqrt(-1)")
         self.assertEqual(caught.exception.code, "E2012")
+
+    def test_standard_library_unknown_api_is_classified_for_all_modules(self):
+        cases = (
+            "math", "string", "list", "random", "json", "time",
+            "collections", "io", "file",
+        )
+        for module in cases:
+            with self.subTest(module=module):
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    run_source(f"import {module}\n{module}.not_a_real_function()")
+                self.assertEqual(caught.exception.code, "E2011")
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import system\nsystem.not_a_real_member")
+        self.assertEqual(caught.exception.code, "E2011")
+
+    def test_standard_library_invalid_arguments_use_type_code(self):
+        cases = (
+            'import math\nmath.sqrt("bad")',
+            'import string\nstring.upper(1)',
+            'import list\nlist.len("bad")',
+            "import random\nrandom.randint(1.5, 2)",
+            'import json\njson.parse(1)',
+            "import collections\ncollections.unique(1)",
+            "import io\nio.read_line(42)",
+            "import file\nfile.exists(42)",
+        )
+        for source in cases:
+            with self.subTest(source=source):
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    run_source(source)
+                self.assertEqual(caught.exception.code, "E2002")
+
+    def test_standard_library_argument_count_uses_arity_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("import time\ntime.unix(1)")
+        self.assertEqual(caught.exception.code, "E2005")
+
+    def test_standard_library_semantic_errors_have_specific_codes(self):
+        cases = (
+            ('import string\nstring.split("abc", "")', "E2002"),
+            ("import random\nrandom.choice([])", "E2002"),
+            ('import json\njson.parse("NaN")', "E2002"),
+            ("import list\nlist.pop([])", "E2004"),
+            ('import math\nmath.sqrt(-1)', "E2012"),
+            ('import file\nfile.write_text("../outside.txt", "x")', "E2012"),
+        )
+        for source, expected_code in cases:
+            with self.subTest(source=source):
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    run_source(source)
+                self.assertEqual(caught.exception.code, expected_code)
+
+    def test_io_unavailable_input_uses_operation_code(self):
+        def unavailable(_prompt):
+            raise EOFError
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import io\nio.read_line("Name:")', input_fn=unavailable)
+        self.assertEqual(caught.exception.code, "E2012")
+
+    def test_standard_library_error_preserves_hint_and_message(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import string\nstring.upper(42)')
+        self.assertEqual(str(caught.exception), "string.upper() requires a string")
+        self.assertEqual(caught.exception.code, "E2002")
+        self.assertTrue(caught.exception.hint)
 
     def test_runtime_error_has_statement_location(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
