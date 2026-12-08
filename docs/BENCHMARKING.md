@@ -16,7 +16,20 @@ Save a machine-readable report:
 
     python -m benchmarks --warmup 3 --repeats 15 --scale 5 --json --output benchmark-results.json
 
-The report includes separate lexer/parser, execution-only, and end-to-end measurements, median/minimum/maximum/p95 timings, interpreter step counts, Python/runtime metadata, and the measurement configuration.
+The report includes separate lexer/parser, execution-only, and end-to-end measurements, median/minimum/maximum/p95 timings, interpreter step counts, execution milliseconds per 1,000 interpreter steps, Python/runtime metadata, and the measurement configuration.
+
+## Array diagnostics
+
+In addition to the original workloads, the runner includes focused array-related workloads:
+
+- `array_iteration`: repeated `for` traversal and accumulation; use as the baseline.
+- `array_index_iteration`: repeated `while` traversal with explicit one-dimensional indexing.
+- `array_nested_index_iteration`: nested loops and two-dimensional indexing.
+- `array_loop_control`: nested loop control with no array reads, to provide a rough control-flow reference.
+
+These workloads help separate broad costs, but they are not instruction-for-instruction equivalents: loop forms, scopes, and executed AST nodes differ. Compare both median execution time and `execute_ms_per_1000_steps`. The normalized metric is only a diagnostic aid because one interpreter step does not represent a fixed amount of Python work. It must not be interpreted as the cost of a single array operation.
+
+Run the same command on the same device and Python build when comparing results.
 
 ## Profiling
 
