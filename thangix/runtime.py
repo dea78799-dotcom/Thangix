@@ -158,18 +158,31 @@ class Interpreter:
             raise RuntimeErrorThangix("Execution step limit exceeded", code="E2007")
 
     def run(self, program):
+        # A run is a fresh execution unit, while the top-level environment is
+        # intentionally retained so callers can use Interpreter as a REPL.
+        self.steps = 0
+        self.loop_depth = 0
+        self.call_depth = 0
+        self.current_location = None
+        self.last_location = None
         try:
-            self.execute(program)
-        except ReturnSignal:
-            error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
-            if self.last_location is not None:
-                error.set_location(*self.last_location)
-            raise error from None
-        except ThrowSignal as signal:
-            error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
-            if self.last_location is not None:
-                error.set_location(*self.last_location)
-            raise error from None
+            try:
+                self.execute(program)
+            except ReturnSignal:
+                error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
+                if self.last_location is not None:
+                    error.set_location(*self.last_location)
+                raise error from None
+            except ThrowSignal as signal:
+                error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
+                if self.last_location is not None:
+                    error.set_location(*self.last_location)
+                raise error from None
+        finally:
+            # Never leak transient control-flow state into a later run.
+            self.loop_depth = 0
+            self.call_depth = 0
+            self.current_location = None
 
     def standard_library_error(self, error):
         diagnostic = RuntimeErrorThangix(
