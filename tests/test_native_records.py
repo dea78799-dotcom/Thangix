@@ -245,8 +245,8 @@ class NativeRecordCodecTests(unittest.TestCase):
         schema = RecordSchema(1, 1, "text.one", (RecordField("value", "string", 2),))
         encoded = bytearray(encode_record(schema, ("a",)).data)
         struct.pack_into("<I", encoded, THXR_HEADER_SIZE, 3)
-        struct.pack_into("<I", encoded, 16, 7)
         encoded.extend(b"abc")
+        struct.pack_into("<I", encoded, 16, len(encoded) - THXR_HEADER_SIZE)
         with self.assertRaises(NativeRecordError):
             decode_record(schema, bytes(encoded))
 
