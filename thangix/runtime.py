@@ -33,7 +33,7 @@ class Environment:
             return self.values[name]
         if self.enclosing is not None:
             return self.enclosing.get(name)
-        raise RuntimeErrorThangix(f"Undefined variable '{name}'")
+        raise RuntimeErrorThangix(f"Undefined variable '{name}'", code="E2001")
 
     def assign(self, name, value):
         if name in self.values:
@@ -42,7 +42,7 @@ class Environment:
         if self.enclosing is not None:
             self.enclosing.assign(name, value)
             return
-        raise RuntimeErrorThangix(f"Undefined variable '{name}'")
+        raise RuntimeErrorThangix(f"Undefined variable '{name}'", code="E2001")
 
 class ThangixFunction:
     def __init__(self, declaration, closure):
@@ -354,7 +354,7 @@ class Interpreter:
                 self.require_numbers(left, right, op)
                 if op == "-": return left - right
                 if op == "*": return left * right
-                if right == 0: raise RuntimeErrorThangix("Division or modulo by zero")
+                if right == 0: raise RuntimeErrorThangix("Division or modulo by zero", code="E2003")
                 return left / right if op == "/" else left % right
             if op in ("<", "<=", ">", ">="):
                 if type(left) is not type(right) or type(left) not in (int, float, str):
@@ -476,9 +476,9 @@ class Interpreter:
         if not isinstance(collection, (list, str)):
             raise RuntimeErrorThangix("Indexing requires an array or string")
         if type(index) is not int:
-            raise RuntimeErrorThangix("Array index must be an integer")
+            raise RuntimeErrorThangix("Array index must be an integer", code="E2002")
         if index < 0:
-            raise RuntimeErrorThangix("Array index cannot be negative")
+            raise RuntimeErrorThangix("Array index cannot be negative", code="E2004")
 
     @staticmethod
     def truthy(value):
@@ -487,7 +487,7 @@ class Interpreter:
     @staticmethod
     def require_number(value, operator):
         if type(value) not in (int, float):
-            raise RuntimeErrorThangix(f"{operator} requires a number")
+            raise RuntimeErrorThangix(f"{operator} requires a number", code="E2002")
 
     @classmethod
     def require_numbers(cls, left, right, operator):
