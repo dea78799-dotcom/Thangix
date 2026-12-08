@@ -54,7 +54,9 @@ def _math(name, args):
     arities = {
         "sqrt": 1, "floor": 1, "ceil": 1, "abs": 1,
         "round": (1, 2), "min": (1, 10000), "max": (1, 10000),
-        "pow": 2,
+        "pow": 2, "sin": 1, "cos": 1, "tan": 1,
+        "asin": 1, "acos": 1, "atan": 1, "log": (1, 2),
+        "exp": 1, "radians": 1, "degrees": 1,
     }
     if name not in arities:
         raise StandardLibraryError(f"Unknown math function '{name}'", code="E3001", hint="Check the math module API for supported functions.")
@@ -68,9 +70,14 @@ def _math(name, args):
     if name == "round" and len(args) == 2 and type(args[1]) is not int:
         raise StandardLibraryError("math.round() digits must be an integer", code="E3003", hint="Pass an integer as the optional digits argument.")
     try:
-        return getattr(math, name)(*args) if name in ("sqrt", "floor", "ceil") else {
-            "abs": abs, "round": round, "min": min, "max": max, "pow": pow
-        }[name](*args)
+        functions = {
+            "abs": abs, "round": round, "min": min, "max": max, "pow": pow,
+            "sin": math.sin, "cos": math.cos, "tan": math.tan,
+            "asin": math.asin, "acos": math.acos, "atan": math.atan,
+            "log": math.log, "exp": math.exp,
+            "radians": math.radians, "degrees": math.degrees,
+        }
+        return functions[name](*args) if name in functions else getattr(math, name)(*args)
     except (ValueError, OverflowError, ZeroDivisionError, TypeError):
         raise StandardLibraryError(
             f"math.{name}(): invalid operation for the supplied arguments",
