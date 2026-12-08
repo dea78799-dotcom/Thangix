@@ -55,6 +55,7 @@ class DiagnosticError(Exception):
         if "uncaught throw" in text:
             return "E2010", "Catch the thrown value with a try/catch block or remove the throw."
         if "unknown standard module" in text:
+            return "E2006", "Import a module listed in the Thangix standard library."
             return "E2006", "Use a module included in the Thangix standard library."
         if "execution step limit" in text or "exceeds execution limit" in text:
             return "E2007", "Reduce repeated work or split the program into smaller operations."
