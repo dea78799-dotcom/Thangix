@@ -85,7 +85,7 @@ class Parser:
     def consume(self, kind, message):
         if self.check(kind): return self.advance()
         t = self.peek()
-        raise ParseError(f"{message} at {t.line}:{t.column}")
+        raise ParseError(f"{message} at {t.line}:{t.column}", t.line, t.column, code="E0103")
     def skip_newlines(self):
         while self.match("NEWLINE"): pass
 
@@ -299,7 +299,7 @@ class Parser:
             self.consume(")", "Expected ')' after expression")
         else:
             t = self.peek()
-            raise ParseError(f"Expected expression at {t.line}:{t.column}")
+            raise ParseError(f"Expected expression at {t.line}:{t.column}", t.line, t.column, code="E0102")
 
         while True:
             if self.match("["):
@@ -309,7 +309,7 @@ class Parser:
             elif self.match("."):
                 if not self.match("IDENT", "print"):
                     t = self.peek()
-                    raise ParseError(f"Expected property name after '.' at {t.line}:{t.column}")
+                    raise ParseError(f"Expected property name after '.' at {t.line}:{t.column}", t.line, t.column, code="E0103")
                 name = self.tokens[self.current - 1].value
                 if self.match("("):
                     args = []
