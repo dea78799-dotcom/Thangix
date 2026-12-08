@@ -11,7 +11,8 @@
 - Add immutable owned native byte buffers with a 1 MiB per-buffer and per-call aggregate limit, strict byte-array conversion helpers, and a fixed `bytes` NativeBridge ABI type; no borrowed memory or zero-copy access is exposed.
 - Verify the owned `bytes` ABI against repository-controlled C and Rust fixtures using fixed test-only adapters, explicit pointer/length boundaries, checked output lengths, binary/empty payloads, and the exact 1 MiB aggregate call limit.
 - Specify the proposed THXR v1 structured-record wire format, canonical little-endian encoding, host-owned schema registry, strict decoder rejection rules, and shared 1 MiB resource budget. Design only; no runtime feature or source syntax added.
-- Implement the internal THXR v1 codec and immutable record values with schema validation, canonical bounded encoding, strict full-record decoding, and regression coverage. No source syntax, schema registry, or native-call integration is exposed.
+- Implement the internal THXR v1 codec and immutable record values with schema validation, canonical bounded encoding, strict full-record decoding, and regression coverage. No source syntax or native-call integration is exposed.
+- Add an immutable host-owned THXR schema registry and schema-version-bound NativeBridge signatures. Record inputs are preflighted against the shared 1 MiB aggregate budget before marshalling; adapters receive only owned encoded buffers, and record results are fully decoded against the registered schema. No source syntax or native loader is added.
 
 
 ## 1.4.0 — Smart diagnostic suggestions
