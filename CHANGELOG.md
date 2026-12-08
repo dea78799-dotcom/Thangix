@@ -14,6 +14,7 @@
 - Implement the internal THXR v1 codec and immutable record values with schema validation, canonical bounded encoding, strict full-record decoding, and regression coverage. No source syntax or native-call integration is exposed.
 - Add an immutable host-owned THXR schema registry and schema-version-bound NativeBridge signatures. Record inputs are preflighted against the shared 1 MiB aggregate budget before marshalling; adapters receive only owned encoded buffers, and record results are fully decoded against the registered schema.
 - Verify THXR v1 byte compatibility with fixed repository-controlled C and Rust fixtures. Both independently validate a golden record's header, schema/version, field count, payload length, integer, boolean, and UTF-8 field bytes; malformed headers and boolean encodings are rejected. Test-only adapters keep pointer/length handling outside Thangix source and runtime. No source syntax or native loader is added.
+- Expand NativeBridge stability regression coverage for mixed record/bytes aggregate-budget preflight, record/bytes input-output budget combinations, immutable copying from non-contiguous memoryviews, and active-call cleanup after adapter failures.
 
 
 ## 1.4.0 — Smart diagnostic suggestions
