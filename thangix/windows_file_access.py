@@ -143,7 +143,7 @@ def _inspect_directory(api, handle, expected):
     return actual
 
 
-def _inspect_file(api, handle, expected):
+def _inspect_file(api, handle, expected, allow_directory=False):
     attributes = _FileAttributeTagInfo()
     standard = _FileStandardInfo()
     _query(api, handle, _FILE_ATTRIBUTE_TAG_INFO_CLASS, attributes)
@@ -151,6 +151,8 @@ def _inspect_file(api, handle, expected):
     if attributes.FileAttributes & _FILE_ATTRIBUTE_REPARSE_POINT:
         raise FileAccessError("symbolic links and reparse points are not allowed in file paths")
     if standard.Directory or attributes.FileAttributes & _FILE_ATTRIBUTE_DIRECTORY:
+        if allow_directory:
+            return None
         raise FileAccessError("file target is not a regular file")
     if standard.NumberOfLinks != 1:
         raise FileAccessError("hard-linked files are not allowed in file paths")
@@ -272,8 +274,7 @@ def secure_file_call(file_root, name, relative, text=None):
                 if str(error) == "file does not exist" or str(error) == "directory does not exist":
                     return False
                 raise
-            _inspect_file(api, file_handle, expected)
-            return True
+            return _inspect_file(api, file_handle, expected, allow_directory=True) is not None
 
         access = _FILE_READ_DATA | _FILE_READ_ATTRIBUTES
         disposition = _OPEN_EXISTING
