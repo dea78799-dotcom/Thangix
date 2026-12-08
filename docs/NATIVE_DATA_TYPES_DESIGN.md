@@ -1,6 +1,6 @@
 # Native Data Types — Phase E Design
 
-Status: design proposal only. This document extends the NativeBridge design in PR #66. It does not add runtime types, change the language specification, or expand the currently supported ABI.
+Status: Phase E design baseline; Phase F implementation is proposed separately in the owned-byte-buffer pull request. The scalar ABI remains unchanged except for the separately gated immutable `bytes` ABI type.
 
 ## 1. Current boundary
 
@@ -27,7 +27,7 @@ This phase must not weaken those guarantees or make pointer values visible to Th
 
 ### 3.1 Owned byte buffers
 
-The first non-scalar value should be an immutable, owned byte buffer.
+The first non-scalar value is an immutable, owned byte buffer. Phase F implements this bounded value and its language helpers; it does not implement structured records.
 - A buffer owns its bytes; it is never a view over arbitrary process memory.
 - Input is copied or otherwise transferred into bridge-owned storage before native invocation.
 - Output is copied into Thangix-owned storage before the native call returns.
@@ -35,7 +35,7 @@ The first non-scalar value should be an immutable, owned byte buffer.
 - No raw address, pointer arithmetic, memory mapping, or pointer dereference is exposed.
 - Mutability, slicing, and zero-copy transfer are deferred until separately justified and designed.
 
-Initial implementation should use a conservative per-buffer limit of 1 MiB and a per-call aggregate input/output budget no greater than 1 MiB. These are proposed ceilings, not current runtime guarantees; implementation must integrate them with the interpreter's existing resource accounting before release.
+Phase F limits each buffer to 1 MiB and the combined byte-buffer inputs plus output of a single native call to 1 MiB. These limits are enforced at the NativeBridge boundary. Thangix source can construct buffers from byte arrays (up to the existing 100,000-item array limit), inspect individual bytes, and convert buffers back to arrays only when they contain at most 100,000 bytes.
 
 ### 3.2 Structured records
 
@@ -112,4 +112,4 @@ Do not implement structured ABI values until all of the following are agreed and
 
 ## 9. Recommended next step
 
-Keep PR #66 scalar-only. After this design is reviewed, implement the byte-buffer value as a separately scoped change with tests and documentation. Add structured records only after the byte-buffer contract is stable. Do not combine this work with process, filesystem, PTY, Android, or terminal-host features.
+Keep PR #66's initial scalar contract intact. Phase F is implemented as a separate change with immutable owned buffers, explicit per-buffer and per-call limits, language helpers, regression tests, and documentation. Structured records remain deferred until a byte-for-byte schema encoding and its validation suite are separately specified. Do not combine this work with process, filesystem, PTY, Android, or terminal-host features.
