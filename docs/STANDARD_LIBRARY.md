@@ -85,6 +85,25 @@ rejected. The API does not expose file deletion or unrestricted system access.
 Read and write operations have a 1 MB limit per file. The file module does not create
 nested directories; use file names directly inside `.thangix_data`.
 
+### native
+
+The `native` module is available only when an embedding host explicitly injects a
+trusted `NativeBridge`. It does not load libraries or resolve symbols itself.
+
+- `native.call(function_id, arguments)`: calls one function pre-registered by the host.
+
+The host registration defines a fixed ABI signature and required capability for each
+function ID. Supported scalar types are `i32`, `u32`, `i64`, `u64`, `f32`,
+`f64`, `bool`, `string`, and `void` results. Booleans are not accepted as integers.
+Strings are UTF-8 and limited to 65536 bytes per argument or result. Calls are limited
+to 32 arguments and 100000 calls per bridge instance. Unsupported pointers, callbacks,
+variadic functions, arbitrary library paths, and arbitrary symbol lookup are not exposed.
+
+A missing bridge, missing capability, unknown function ID, invalid signature value, or
+host failure produces a structured standard-library diagnostic. Native functions run
+with the authority of the trusted host process; this bridge is not a sandbox. Only inject
+adapters and registrations that the embedding application explicitly trusts.
+
 ## Errors and behavior
 
 ## Standard-library diagnostics
