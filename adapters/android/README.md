@@ -69,11 +69,26 @@ is a JSON-encoded scalar, object, or `null`.
 | `gui.show`, `gui.close`, `gui.next_event` | `window` |
 | `gui.wait_event` | `window`, `timeout_ms` |
 
-A Python embedding adapter can implement the `invoke(operation, payload)`
-method expected by `HostBridge` by JSON-encoding the payload, calling
-`invokeJson`, and decoding its result. The Activity-owned host must be created
-on the Android UI lifecycle; run the Thangix interpreter on a worker thread.
-In particular, `gui.wait_event` must never run on the UI thread.
+The companion module `python/thangix_android_adapter.py` implements the
+`invoke(operation, payload)` method expected by `HostBridge`. Bundle that
+directory as a Python source root in the Android app, then pass the Kotlin host
+object into Python (for example through Chaquopy):
+
+```python
+from thangix.host_bridge import HostBridge
+from thangix_android_adapter import AndroidJsonHostAdapter
+
+bridge = HostBridge(
+    AndroidJsonHostAdapter(android_host),
+    capabilities={"gui.window", "web.content"},
+)
+```
+
+The Activity-owned host must be created on the Android UI lifecycle; run the
+Thangix interpreter on a worker thread. In particular, `gui.wait_event` must
+never run on the UI thread. The Python adapter serializes only JSON-compatible
+payloads and validates the returned JSON; HostBridge performs its existing
+deeper value and capability checks as a second layer.
 
 ## Security and lifecycle constraints
 
@@ -91,8 +106,9 @@ In particular, `gui.wait_event` must never run on the UI thread.
 
 ## Not yet verified
 
-The library is not yet integrated into a complete Android application or
-connected to a packaged Python runtime. A thin Chaquopy/JVM adapter and an
-application lifecycle owner are still required. CI compilation is not evidence
-of runtime correctness on Android devices; device testing remains a separate
-release gate.
+The library and Python JSON adapter are not yet integrated into a complete
+Android application or packaged Python runtime. The application still needs
+to create the Activity-owned host, pass it into the Python runtime, and call
+`closeAll()` during Activity teardown. CI compilation and protocol tests are
+not evidence of runtime correctness on Android devices; device testing remains
+a separate release gate.
