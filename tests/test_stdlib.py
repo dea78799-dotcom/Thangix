@@ -244,6 +244,19 @@ class StandardLibraryTests(unittest.TestCase):
                 self.assertTrue(error.hint)
                 self.assertEqual((error.line, error.column), (2, 1))
 
+
+    def test_unknown_standard_library_apis_have_stable_codes(self):
+        modules = ("math", "string", "list", "random", "json", "time", "collections", "io", "file")
+        for module in modules:
+            with self.subTest(module=module), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    self.execute(f"import {module}\n{module}.unknown_function()", file_root=directory)
+                self.assertEqual(caught.exception.code, "E3001")
+                self.assertTrue(caught.exception.hint)
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute("import system\nsystem.unknown_member")
+        self.assertEqual(caught.exception.code, "E3001")
+
     def test_io_input_failure_has_stable_diagnostic(self):
         def unavailable(_prompt):
             raise EOFError
