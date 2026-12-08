@@ -5,6 +5,9 @@
 - Align CLI diagnostic carets with tab expansion, combining marks, and East Asian wide characters.
 - Clamp caret placement to the visible source line while preserving the reported source column.
 - Add regression tests for tabs, Unicode width, combining marks, and long columns.
+- Classify unknown standard-library functions and members with E2011.
+- Classify standard-library operation failures with E2012 while retaining E2002 for invalid input types.
+- Add regression tests for standard-library error classification.
 
 ## 1.0.2 — Diagnostics hardening
 
