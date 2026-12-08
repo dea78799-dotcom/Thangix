@@ -2,12 +2,10 @@ name: Thangix Android adapter
 
 on:
   pull_request:
-    branches: [main]
     paths:
       - "adapters/android/**"
       - ".github/workflows/android-adapter.yml"
   push:
-    branches: [main]
     paths:
       - "adapters/android/**"
       - ".github/workflows/android-adapter.yml"
