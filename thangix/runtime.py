@@ -4,6 +4,9 @@ from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError
 
 MAX_CALL_DEPTH = 40
+MAX_COLLECTION_ITEMS = 100_000
+MAX_STRING_LENGTH = 1_000_000
+MAX_INTEGER_BITS = 4_096
 
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
@@ -154,6 +157,10 @@ class Interpreter:
     def run(self, program):
         try:
             self.execute(program)
+        except (RecursionError, MemoryError):
+            raise RuntimeErrorThangix(
+                "Runtime resource limit exceeded", code="E2007"
+            ) from None
         except ReturnSignal:
             error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
             if self.last_location is not None:
@@ -241,6 +248,8 @@ class Interpreter:
             value = self.evaluate(node.value)
             if isinstance(collection, dict):
                 self.validate_dictionary_key(index)
+                if index not in collection and len(collection) >= MAX_COLLECTION_ITEMS:
+                    raise RuntimeErrorThangix("Dictionary item limit exceeded", code="E2007")
                 collection[index] = value
             else:
                 if not isinstance(collection, list):
@@ -295,10 +304,16 @@ class Interpreter:
     def evaluate(self, node):
         self.tick()
         if isinstance(node, ast.Literal):
+            if type(node.value) is str:
+                self.check_string_size(node.value)
+            elif type(node.value) is int:
+                self.check_integer_size(node.value)
             return node.value
         if isinstance(node, ast.ArrayLiteral):
+            self.check_collection_size(len(node.elements))
             return [self.evaluate(element) for element in node.elements]
         if isinstance(node, ast.DictionaryLiteral):
+            self.check_collection_size(len(node.entries))
             return {key: self.evaluate(value) for key, value in node.entries}
         if isinstance(node, ast.Index):
             collection = self.evaluate(node.collection)
@@ -359,6 +374,7 @@ class Interpreter:
             right = self.evaluate(node.right)
             if op == "+":
                 if type(left) is str and type(right) is str:
+                    self.check_string_size(left, len(right))
                     return left + right
                 self.require_numbers(left, right, op)
                 return left + right
@@ -393,6 +409,8 @@ class Interpreter:
                 self.require_builtin_arity("push", arguments, 2)
                 array, value = arguments
                 self.require_array("push", array)
+                if len(array) >= MAX_COLLECTION_ITEMS:
+                    raise RuntimeErrorThangix("Array item limit exceeded", code="E2007")
                 array.append(value)
                 return len(array)
             if node.name == "pop":
@@ -455,7 +473,7 @@ class Interpreter:
                     result_length = max(0, (stop - start + step - 1) // step)
                 else:
                     result_length = max(0, (start - stop - step - 1) // (-step))
-                if result_length > self.max_steps:
+                if result_length > min(self.max_steps, MAX_COLLECTION_ITEMS):
                     raise RuntimeErrorThangix("range() result exceeds execution limit", code="E2007")
                 return list(range(start, stop, step))
             function = self.env.get(node.name)
@@ -465,6 +483,21 @@ class Interpreter:
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function", code="E2001")
             return function.call(self, arguments)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}", code="E2099")
+
+    @staticmethod
+    def check_string_size(value, additional_length=0):
+        if len(value) + additional_length > MAX_STRING_LENGTH:
+            raise RuntimeErrorThangix("String length limit exceeded", code="E2007")
+
+    @staticmethod
+    def check_collection_size(size):
+        if size > MAX_COLLECTION_ITEMS:
+            raise RuntimeErrorThangix("Collection item limit exceeded", code="E2007")
+
+    @staticmethod
+    def check_integer_size(value):
+        if value.bit_length() > MAX_INTEGER_BITS:
+            raise RuntimeErrorThangix("Integer size limit exceeded", code="E2007")
 
     @staticmethod
     def require_builtin_arity(name, arguments, expected):
