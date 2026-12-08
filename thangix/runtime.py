@@ -310,7 +310,7 @@ class Interpreter:
                 try:
                     return instance.get(node.name)
                 except StandardLibraryError as error:
-                    raise RuntimeErrorThangix(str(error)) from None
+                    raise RuntimeErrorThangix(str(error), code=error.code, hint=error.hint) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
             if node.name not in instance.fields:
