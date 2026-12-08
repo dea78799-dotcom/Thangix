@@ -46,7 +46,7 @@ Thangix source files use the `.thx` extension.
 - Line comments: `//`
 - Parentheses and operator precedence
 - Runtime execution-step limit
-- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`
+- Standard modules: `math`, `string`, `list`, `dict`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`
 
 ## Standard library example
 
