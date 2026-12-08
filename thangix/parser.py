@@ -64,11 +64,13 @@ class Throw: value: object
 class TryCatch: try_branch: Block; catch_name: str; catch_branch: Block
 
 PRECEDENCE = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3, "+": 4, "-": 4, "*": 5, "/": 5, "%": 5}
+MAX_STATEMENTS = 100_000
 
 class Parser:
     def __init__(self, tokens):
         self.tokens = tokens
         self.current = 0
+        self.statement_count = 0
 
     def peek(self): return self.tokens[self.current]
     def advance(self):
@@ -108,6 +110,14 @@ class Parser:
 
     def statement(self):
         token = self.peek()
+        self.statement_count += 1
+        if self.statement_count > MAX_STATEMENTS:
+            raise ParseError(
+                f"Program exceeds {MAX_STATEMENTS} statement limit",
+                token.line,
+                token.column,
+                code="E0105",
+            )
         try:
             return Located(self._statement(), token.line, token.column)
         except ParseError as error:
