@@ -166,7 +166,7 @@ class ParserContractTests(unittest.TestCase):
     def test_parser_enforces_total_statement_limit(self):
         with patch("thangix.parser.MAX_STATEMENTS", 1):
             with self.assertRaisesRegex(ParseError, "Program exceeds 1 statement limit") as caught:
-                Parser(Lexer("let a = 1\\nlet b = 2").tokenize()).parse()
+                Parser(Lexer("let a = 1\nlet b = 2").tokenize()).parse()
         self.assertEqual(caught.exception.code, "E0105")
 
     def test_parser_rejects_missing_expression(self):
