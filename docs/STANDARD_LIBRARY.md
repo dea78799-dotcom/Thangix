@@ -83,9 +83,22 @@ nested directories; use file names directly inside `.thangix_data`.
 
 ## Errors and behavior
 
-Unknown modules, unknown members, invalid argument counts, and invalid argument types
-raise normal Thangix runtime errors. Numeric operations reject booleans as numbers.
-List operations that mutate an array modify the original array.
+Standard-library runtime failures carry stable diagnostic codes:
+
+| Code | Meaning |
+|---|---|
+| E2002 | Invalid argument type, value, or operation constraint |
+| E2004 | Empty-array removal or invalid collection access |
+| E2005 | Incorrect argument count |
+| E2006 | Unknown imported standard module |
+| E2011 | Unknown module function or member, or a module with no callable functions |
+| E2012 | Operation or resource failure, including unavailable input and file-system errors |
+
+The interpreter preserves the original error message and includes a diagnostic hint.
+Numeric operations reject booleans as numbers. List operations that mutate an array
+modify the original array. A function that receives an invalid argument is reported as
+E2002; an operation that cannot complete because a resource is unavailable is reported
+as E2012.
 
 ## Current exclusions
 
