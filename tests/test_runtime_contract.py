@@ -25,7 +25,7 @@ class RuntimeContractTests(unittest.TestCase):
         for replacement in ("1", "1.5", "true", "null"):
             with self.subTest(replacement=replacement):
                 program = Parser(
-                    Lexer(f"let values = [0]\\nvalues[0] = {replacement}").tokenize()
+                    Lexer(f"let values = [0]\nvalues[0] = {replacement}").tokenize()
                 ).parse()
                 interpreter = TrackingInterpreter()
                 interpreter.run(program)
@@ -42,7 +42,7 @@ class RuntimeContractTests(unittest.TestCase):
                 return super()._validate_value(value, additional_items)
 
         program = Parser(
-            Lexer('let values = [0]\\nvalues[0] = "safe"').tokenize()
+            Lexer('let values = [0]\nvalues[0] = "safe"').tokenize()
         ).parse()
         interpreter = TrackingInterpreter()
         interpreter.run(program)
