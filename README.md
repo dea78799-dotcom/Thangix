@@ -29,7 +29,7 @@ Thangix source files use the `.thx` extension.
 - Dictionary key iteration and direct access to objects parsed by `json.parse()`
 - String indexing and text processing
 - Built-ins: `len()`, `push()`, `pop()`, `upper()`, `lower()`, `trim()`, `contains()`, `starts_with()`, `ends_with()`, `replace()`, `to_string()`, and `to_number()`
-- Conditions: `if` / `else`
+- Conditions: `if` / `elif` / `else`
 - Logical operators: `and` / `or` (short-circuit)
 - Iteration: `for` / `in`
 - Loop control: `break` / `continue`
