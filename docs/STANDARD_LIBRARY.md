@@ -1,5 +1,7 @@
 # Thangix Standard Library v0.1.0
 
+Compatible with Thangix 1.1.0 diagnostics.
+
 The standard library is shipped with the Thangix interpreter. It does not require
 third-party Python packages. Import a module once before using it:
 
@@ -83,9 +85,7 @@ nested directories; use file names directly inside `.thangix_data`.
 
 ## Errors and behavior
 
-Unknown modules, unknown members, invalid argument counts, and invalid argument types
-raise normal Thangix runtime errors. Numeric operations reject booleans as numbers.
-List operations that mutate an array modify the original array.
+Unknown module members and functions use `E3001`; argument-count mismatches use `E3002`; invalid argument types use `E3003`; and invalid values or operations use `E3004`. Input/output failures use `E3005`, JSON parse/serialization failures use `E3006`, blocked file paths use `E3007`, file read/write failures use `E3008`, and file size-limit failures use `E3009`. Each standard-library diagnostic includes an actionable hint and the source location of the calling statement. Numeric operations reject booleans as numbers. List operations that mutate an array modify the original array.
 
 ## Current exclusions
 
