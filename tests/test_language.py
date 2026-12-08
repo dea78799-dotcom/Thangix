@@ -61,7 +61,7 @@ class ThangixTests(unittest.TestCase):
             self.execute("push(range(100000), 1)")
 
     def test_string_concatenation_rejects_oversized_result(self):
-        source = "import io\\nlet left = io.read_line()\\nlet right = io.read_line()\\nprint(left + right)"
+        source = "import io\nlet left = io.read_line()\nlet right = io.read_line()\nprint(left + right)"
         inputs = iter(["a" * 600_001, "b" * 500_000])
         with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit") as caught:
             run_source(source, lambda _value: None, input_fn=lambda _prompt: next(inputs))
