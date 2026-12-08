@@ -142,6 +142,10 @@ python -m unittest discover -s tests -v
 
 GitHub Actions runs the unit tests and example programs on pushes to `main` and pull requests.
 
+## Performance benchmarks
+
+Run the dependency-free benchmark suite with `python -m benchmarks`. See `docs/BENCHMARKING.md` for reproducible measurements and report options.
+
 ## Runtime model and limitations
 
 Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
