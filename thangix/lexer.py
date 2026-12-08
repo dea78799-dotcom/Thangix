@@ -2,6 +2,9 @@ from .tokens import Token
 
 KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
 
+MAX_SOURCE_LENGTH = 1_000_000
+MAX_NUMBER_DIGITS = 1_234
+
 from .diagnostics import DiagnosticError
 
 class LexerError(DiagnosticError):
@@ -30,6 +33,8 @@ class Lexer:
         return ch
 
     def tokenize(self):
+        if len(self.source) > MAX_SOURCE_LENGTH:
+            raise LexerError("Source exceeds the 1 MB input limit", 1, 1, code="E0004")
         result = []
         while self.peek() != "\0":
             ch = self.peek()
@@ -68,10 +73,14 @@ class Lexer:
         chars = []
         while self.peek().isdigit():
             chars.append(self.advance())
+        if len(chars) > MAX_NUMBER_DIGITS:
+            raise LexerError("Numeric literal exceeds the supported digit limit", line, col, code="E0004")
         if self.peek() == "." and self.peek(1).isdigit():
             chars.append(self.advance())
             while self.peek().isdigit():
                 chars.append(self.advance())
+                if len(chars) > MAX_NUMBER_DIGITS:
+                    raise LexerError("Numeric literal exceeds the supported digit limit", line, col, code="E0004")
             return Token("NUMBER", float("".join(chars)), line, col)
         return Token("NUMBER", int("".join(chars)), line, col)
 
