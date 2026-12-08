@@ -207,12 +207,8 @@ class Parser:
             self.consume(")", "Expected ')' after print arguments")
             return ExpressionStatement(Call("print", args))
         if self.match("if"):
-            condition = self.expression()
-            self.skip_newlines()
-            then_branch = self.block()
-            self.skip_newlines()
-            else_branch = self.block() if self.match("else") else None
-            return If(condition, then_branch, else_branch)
+            return self._if_statement()
+
         if self.match("while"):
             condition = self.expression()
             self.skip_newlines()
@@ -243,6 +239,28 @@ class Parser:
                 raise ParseError("Invalid assignment target", code="E0114")
             self.current = start
         return ExpressionStatement(self.expression())
+
+    def _if_statement(self):
+        condition = self.expression()
+        self.skip_newlines()
+        then_branch = self.block()
+        self.skip_newlines()
+        else_branch = None
+
+        if self.match("elif"):
+            branch_token = self.tokens[self.current - 1]
+            nested = self._if_statement()
+            else_branch = Block([Located(nested, branch_token.line, branch_token.column)])
+        elif self.match("else"):
+            self.skip_newlines()
+            if self.match("if"):
+                branch_token = self.tokens[self.current - 1]
+                nested = self._if_statement()
+                else_branch = Block([Located(nested, branch_token.line, branch_token.column)])
+            else:
+                else_branch = self.block()
+
+        return If(condition, then_branch, else_branch)
 
     def block(self):
         self.consume("{", "Expected '{' to begin block")
