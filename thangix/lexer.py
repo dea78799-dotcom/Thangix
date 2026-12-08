@@ -2,6 +2,7 @@ from .tokens import Token
 import math
 
 MAX_NUMBER_DIGITS = 1234
+MAX_STRING_LENGTH = 1_000_000
 
 KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
 
@@ -97,6 +98,17 @@ class Lexer:
         line, col = self.line, self.column
         self.advance()
         chars = []
+
+        def append_character(value):
+            if len(chars) >= MAX_STRING_LENGTH:
+                raise LexerError(
+                    "String literal exceeds 1000000 character limit",
+                    line,
+                    col,
+                    code="E0005",
+                )
+            chars.append(value)
+
         while self.peek() not in ('"', "\0"):
             if self.peek() == "\n":
                 raise LexerError(f"Unterminated string at {line}:{col}", line, col, code="E0002")
@@ -107,9 +119,9 @@ class Lexer:
                 mapping = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
                 if escaped not in mapping:
                     raise LexerError(f"Invalid escape sequence at {escape_line}:{escape_column}", escape_line, escape_column, code="E0003")
-                chars.append(mapping[escaped])
+                append_character(mapping[escaped])
             else:
-                chars.append(self.advance())
+                append_character(self.advance())
         if self.peek() != '"':
             raise LexerError(f"Unterminated string at {line}:{col}", line, col, code="E0002")
         self.advance()
