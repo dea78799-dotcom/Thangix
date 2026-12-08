@@ -55,7 +55,7 @@ class RecordField:
     max_length: int = None
 
     def __post_init__(self):
-        if type(self.name) is not str or not _FIELD_NAME.fullmatch(self.name):
+        if type(self.name) is not str or len(self.name) > 64 or not _FIELD_NAME.fullmatch(self.name):
             raise ValueError("record field name must be a valid identifier")
         if type(self.type_name) is not str or self.type_name not in _FIELD_TYPES:
             raise ValueError("unsupported THXR field type")
@@ -81,13 +81,13 @@ class RecordSchema:
             raise ValueError("schema_id must be a nonzero u32")
         if type(self.version) is not int or not 1 <= self.version <= 0xFFFF:
             raise ValueError("schema version must be a nonzero u16")
-        if type(self.name) is not str or not _SCHEMA_NAME.fullmatch(self.name):
+        if type(self.name) is not str or len(self.name) > 128 or not _SCHEMA_NAME.fullmatch(self.name):
             raise ValueError("schema name must be a valid identifier")
         if type(self.fields) not in (tuple, list):
             raise ValueError("schema fields must be a tuple or list")
-        fields = tuple(self.fields)
-        if not 1 <= len(fields) <= MAX_RECORD_FIELDS:
+        if not 1 <= len(self.fields) <= MAX_RECORD_FIELDS:
             raise ValueError("schema must contain between 1 and 64 fields")
+        fields = tuple(self.fields)
         if any(type(field) is not RecordField for field in fields):
             raise ValueError("schema fields must be RecordField instances")
         names = [field.name for field in fields]
@@ -183,6 +183,8 @@ def _append_value(payload, field, value):
     if kind == "string":
         if type(value) is not str:
             raise NativeRecordError(f"field '{field.name}' must be a string")
+        if len(value) > field.max_length:
+            raise NativeRecordError(f"field '{field.name}' exceeds its UTF-8 byte limit")
         try:
             encoded = value.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
