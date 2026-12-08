@@ -89,7 +89,7 @@ On Windows, the interpreter opens the project root, data directory, and parent
 directories as handles with delete sharing disabled. It opens reparse points without
 following them, checks handle attributes and final paths, and rejects files with more
 than one hard link. The opened handles remain pinned until the operation completes.
-Local drive paths are supported; UNC/network paths fail closed. Platforms without the
+Only standard local drive roots (for example, `C:` or `\\?\C:`) are supported; UNC, device, and volume namespace roots fail closed. Platforms without the
 required native APIs use the portable path-validation fallback and retain a
 time-of-check/time-of-use limitation.
 
