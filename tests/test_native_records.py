@@ -78,6 +78,10 @@ class NativeRecordCodecTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             record.get("missing")
 
+    def test_native_record_cannot_be_constructed_without_decoder(self):
+        with self.assertRaises(TypeError):
+            NativeRecord(self.schema, (1.0, 5, False, "x", b"y"))
+
     def test_encoder_returns_owned_native_buffer(self):
         encoded = encode_record(self.schema, (1.0, 5, False, "x", b"y"))
         self.assertIs(type(encoded), NativeBuffer)
