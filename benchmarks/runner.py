@@ -128,6 +128,103 @@ while pass < {iterations} {{
 print(completed)
 """,
     ),
+    BenchmarkWorkload(
+        "array_1d_read",
+        "One-dimensional array reads with a matched indexed-loop structure",
+        """let values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+let pass = 0
+let index = 0
+let total = 0
+while pass < {iterations} {{
+    index = 0
+    while index < 10 {{
+        total = total + values[index]
+        index = index + 1
+    }}
+    pass = pass + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "array_1d_control",
+        "Matched one-dimensional indexed loops without array access",
+        """let pass = 0
+let index = 0
+let total = 0
+while pass < {iterations} {{
+    index = 0
+    while index < 10 {{
+        total = total + index
+        index = index + 1
+    }}
+    pass = pass + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "array_2d_read",
+        "Two-dimensional array reads with matched nested-loop structure",
+        """let matrix = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]
+let pass = 0
+let row = 0
+let column = 0
+let total = 0
+while pass < {iterations} {{
+    row = 0
+    while row < 2 {{
+        column = 0
+        while column < 5 {{
+            total = total + matrix[row][column]
+            column = column + 1
+        }}
+        row = row + 1
+    }}
+    pass = pass + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "array_2d_control",
+        "Matched two-dimensional nested loops without array access",
+        """let pass = 0
+let row = 0
+let column = 0
+let total = 0
+while pass < {iterations} {{
+    row = 0
+    while row < 2 {{
+        column = 0
+        while column < 5 {{
+            total = total + column
+            column = column + 1
+        }}
+        row = row + 1
+    }}
+    pass = pass + 1
+}}
+print(total)
+""",
+    ),
+    BenchmarkWorkload(
+        "array_1d_update",
+        "One-dimensional array element read-modify-write operations",
+        """let values = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+let pass = 0
+let index = 0
+while pass < {iterations} {{
+    index = 0
+    while index < 10 {{
+        values[index] = values[index] + 1
+        index = index + 1
+    }}
+    pass = pass + 1
+}}
+print(values[0])
+""",
+    ),
 )
 
 
@@ -249,7 +346,8 @@ def run_benchmarks(warmup=2, repeats=7, scale=1, profile=False):
             "Times are local measurements, not cross-machine performance claims.",
             "Parse, execution-only, and end-to-end timings are reported separately.",
             "Execution time per 1000 interpreter steps is a diagnostic normalization, not a per-operation cost.",
-            "Diagnostic array workloads compare loop control, indexed access, and nested indexing; their source operations are not otherwise identical.",
+            "Matched array/control pairs use the same loop bounds and accumulation shape; remaining AST and value differences still prevent treating timing deltas as exact operation costs.",
+            "The array update workload measures indexed read-modify-write behavior, not an isolated write primitive.",
             "Use the same machine, Python build, power mode, and configuration when comparing revisions.",
             "Optional cProfile data is collected separately and must not be compared as benchmark timing.",
         ],
@@ -263,18 +361,18 @@ def _format_text(report):
         f"Platform: {report['environment']['platform']}",
         f"Warm-up: {report['configuration']['warmup']} | Repeats: {report['configuration']['repeats']} | Scale: {report['configuration']['scale']}",
         "",
-        f"{'Workload':<20} {'Parse ms':>12} {'Execute ms':>12} {'End-to-end ms':>16} {'Steps':>12}",
+        f"{'Workload':<28} {'Parse ms':>12} {'Execute ms':>12} {'End-to-end ms':>16} {'Steps':>12}",
     ]
     for item in report["benchmarks"]:
         lines.append(
-            f"{item['name']:<20} "
+            f"{item['name']:<28} "
             f"{item['parse']['median_ms']:>12.3f} "
             f"{item['execute']['median_ms']:>12.3f} "
             f"{item['end_to_end']['median_ms']:>16.3f} "
             f"{item['interpreter_steps']:>12}"
         )
         if "profile" in item:
-            lines.append(f"  Profile top functions (end-to-end):")
+            lines.append("  Profile top functions (end-to-end):")
             for entry in item["profile"]["end_to_end"][:5]:
                 lines.append(
                     f"    {entry['cumulative_time_ms']:>9.3f} ms  "
