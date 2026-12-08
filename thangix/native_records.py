@@ -96,29 +96,22 @@ class RecordSchema:
         object.__setattr__(self, "fields", fields)
 
 
+_RECORD_TOKEN = object()
+
+
 class NativeRecord:
     """Immutable decoded record bound to one immutable schema definition."""
 
     __slots__ = ("_schema", "_values")
 
-    def __init__(self, schema, values):
-        if type(schema) is not RecordSchema:
-            raise TypeError("NativeRecord requires a RecordSchema")
+    def __init__(self, schema, values, *, _token=None):
+        if _token is not _RECORD_TOKEN or type(schema) is not RecordSchema:
+            raise TypeError("NativeRecord instances are created by decode_record()")
         values = tuple(values)
         if len(values) != len(schema.fields):
             raise ValueError("record value count does not match schema")
-        normalized = []
-        encoded_size = THXR_HEADER_SIZE
-        for field, value in zip(schema.fields, values):
-            encoded = _encode_value(field, value)
-            encoded_size += len(encoded)
-            if encoded_size > MAX_RECORD_BYTES:
-                raise NativeRecordError("record exceeds the 1 MiB limit")
-            if field.type_name in ("f32", "f64") and value == 0.0:
-                value = 0.0
-            normalized.append(value)
         object.__setattr__(self, "_schema", schema)
-        object.__setattr__(self, "_values", tuple(normalized))
+        object.__setattr__(self, "_values", values)
 
     def __setattr__(self, _name, _value):
         raise AttributeError("NativeRecord is immutable")
@@ -152,7 +145,7 @@ class NativeRecord:
         return f"<native record {self._schema.name} v{self._schema.version}>"
 
 
-def _encode_value(field, value):
+def _append_value(payload, field, value):
     kind = field.type_name
     if kind in _INTEGER_RANGES:
         if type(value) is not int:
@@ -160,7 +153,8 @@ def _encode_value(field, value):
         minimum, maximum = _INTEGER_RANGES[kind]
         if not minimum <= value <= maximum:
             raise NativeRecordError(f"field '{field.name}' is outside the {kind} range")
-        return struct.pack(_FIXED_FORMATS[kind], value)
+        payload.extend(struct.pack(_FIXED_FORMATS[kind], value))
+        return
     if kind in ("f32", "f64"):
         if type(value) is not float or not math.isfinite(value):
             raise NativeRecordError(f"field '{field.name}' must be a finite {kind} value")
@@ -171,13 +165,13 @@ def _encode_value(field, value):
         rounded = struct.unpack(_FIXED_FORMATS[kind], encoded)[0]
         if not math.isfinite(rounded):
             raise NativeRecordError(f"field '{field.name}' is outside the {kind} range")
-        if rounded == 0.0:
-            return b"\x00" * len(encoded)
-        return encoded
+        payload.extend(b"\\x00" * len(encoded) if rounded == 0.0 else encoded)
+        return
     if kind == "bool":
         if type(value) is not bool:
             raise NativeRecordError(f"field '{field.name}' must be a boolean")
-        return b"\x01" if value else b"\x00"
+        payload.append(1 if value else 0)
+        return
     if kind == "string":
         if type(value) is not str:
             raise NativeRecordError(f"field '{field.name}' must be a string")
@@ -187,13 +181,21 @@ def _encode_value(field, value):
             raise NativeRecordError(f"field '{field.name}' is not valid UTF-8 text") from None
         if len(encoded) > field.max_length:
             raise NativeRecordError(f"field '{field.name}' exceeds its UTF-8 byte limit")
-        return struct.pack("<I", len(encoded)) + encoded
+        if THXR_HEADER_SIZE + len(payload) + 4 + len(encoded) > MAX_RECORD_BYTES:
+            raise NativeRecordError("encoded record exceeds the 1 MiB limit")
+        payload.extend(struct.pack("<I", len(encoded)))
+        payload.extend(encoded)
+        return
     if kind == "bytes":
         if type(value) is not bytes:
             raise NativeRecordError(f"field '{field.name}' must be immutable bytes")
         if len(value) > field.max_length:
             raise NativeRecordError(f"field '{field.name}' exceeds its byte limit")
-        return struct.pack("<I", len(value)) + value
+        if THXR_HEADER_SIZE + len(payload) + 4 + len(value) > MAX_RECORD_BYTES:
+            raise NativeRecordError("encoded record exceeds the 1 MiB limit")
+        payload.extend(struct.pack("<I", len(value)))
+        payload.extend(value)
+        return
     raise NativeRecordError("unsupported THXR field type")
 
 
@@ -207,10 +209,10 @@ def encode_record(schema, values):
         raise NativeRecordError("record value count does not match schema")
     payload = bytearray()
     for field, value in zip(schema.fields, values):
-        payload.extend(_encode_value(field, value))
+        _append_value(payload, field, value)
         if THXR_HEADER_SIZE + len(payload) > MAX_RECORD_BYTES:
             raise NativeRecordError("encoded record exceeds the 1 MiB limit")
-    header = _HEADER.pack(
+    encoded = bytearray(_HEADER.pack(
         THXR_MAGIC,
         THXR_FORMAT_MAJOR,
         THXR_FORMAT_MINOR,
@@ -218,8 +220,9 @@ def encode_record(schema, values):
         schema.version,
         len(schema.fields),
         len(payload),
-    )
-    return NativeBuffer(header + payload)
+    ))
+    encoded.extend(payload)
+    return NativeBuffer(encoded)
 
 
 def _take(data, offset, size, field_name):
@@ -256,7 +259,7 @@ def _decode_value(field, data, offset):
             raise NativeRecordError(f"field '{field.name}' exceeds its declared length limit")
         raw, offset = _take(data, offset, length, field.name)
         if kind == "bytes":
-            return bytes(raw), offset
+            return raw, offset
         try:
             return raw.decode("utf-8", errors="strict"), offset
         except UnicodeDecodeError:
@@ -296,4 +299,4 @@ def decode_record(schema, encoded):
         values.append(value)
     if offset != len(data):
         raise NativeRecordError("record contains trailing payload bytes")
-    return NativeRecord(schema, values)
+    return NativeRecord(schema, values, _token=_RECORD_TOKEN)
