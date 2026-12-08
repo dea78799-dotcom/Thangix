@@ -192,13 +192,34 @@ def _collections(name, args):
         _arity("collections.unique", args, 1)
         _array("collections.unique", args[0])
         result = []
-        for item in args[0]:
-            if item not in result: result.append(item)
+        seen_hashable = set()
+        seen_unhashable = []
+        try:
+            for item in args[0]:
+                try:
+                    hash(item)
+                except TypeError:
+                    if item not in seen_unhashable:
+                        seen_unhashable.append(item)
+                        result.append(item)
+                else:
+                    if item not in seen_hashable:
+                        seen_hashable.add(item)
+                        result.append(item)
+        except RecursionError:
+            raise StandardLibraryError(
+                "collections.unique() could not compare recursively nested values"
+            ) from None
         return result
     if name == "count":
         _arity("collections.count", args, 2)
         _array("collections.count", args[0])
-        return args[0].count(args[1])
+        try:
+            return args[0].count(args[1])
+        except RecursionError:
+            raise StandardLibraryError(
+                "collections.count() could not compare recursively nested values"
+            ) from None
     raise StandardLibraryError(f"Unknown collections function '{name}'")
 
 
@@ -261,9 +282,12 @@ class StandardModule:
             if name == "read_line":
                 return value
             try:
-                return int(value) if value.strip().lstrip("+-").isdigit() else float(value)
+                number = int(value) if value.strip().lstrip("+-").isdigit() else float(value)
             except ValueError:
                 raise StandardLibraryError("io.read_number(): input is not a valid number") from None
+            if type(number) is float and not math.isfinite(number):
+                raise StandardLibraryError("io.read_number(): number must be finite")
+            return number
         raise StandardLibraryError(f"Unknown io function '{name}'")
 
     def _file_path(self, value):
