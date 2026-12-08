@@ -1,3 +1,5 @@
+import threading
+import time
 import unittest
 
 from thangix.cli import run_source
@@ -174,6 +176,62 @@ class NativeBridgeTests(unittest.TestCase):
             bridge.call("math.add_i32", [1, 2])
         self.assertEqual(caught.exception.code, "E3005")
         self.assertEqual(adapter.calls, [])
+
+    def test_close_waits_for_calls_already_admitted(self):
+        class BlockingAdapter:
+            def __init__(self):
+                self.started = threading.Event()
+                self.release = threading.Event()
+
+            def invoke(self, _function_id, _arguments):
+                self.started.set()
+                if not self.release.wait(2):
+                    raise RuntimeError("test adapter timed out")
+                return 7
+
+        adapter = BlockingAdapter()
+        bridge = NativeBridge(
+            adapter,
+            {
+                "math.value": {
+                    "arguments": (),
+                    "result": "i32",
+                    "capability": "native.math",
+                }
+            },
+            ("native.math",),
+        )
+        call_result = []
+        call_thread = threading.Thread(
+            target=lambda: call_result.append(bridge.call("math.value", []))
+        )
+        call_thread.start()
+        self.assertTrue(adapter.started.wait(1))
+
+        close_started = threading.Event()
+        close_finished = threading.Event()
+
+        def close_bridge():
+            close_started.set()
+            bridge.close()
+            close_finished.set()
+
+        close_thread = threading.Thread(target=close_bridge)
+        close_thread.start()
+        self.assertTrue(close_started.wait(1))
+        deadline = time.monotonic() + 1
+        while not bridge.closed and time.monotonic() < deadline:
+            time.sleep(0.001)
+        self.assertTrue(bridge.closed)
+        self.assertFalse(close_finished.is_set())
+
+        adapter.release.set()
+        call_thread.join(1)
+        close_thread.join(1)
+        self.assertFalse(call_thread.is_alive())
+        self.assertFalse(close_thread.is_alive())
+        self.assertEqual(call_result, [7])
+        self.assertTrue(close_finished.is_set())
 
     def test_close_does_not_close_host_owned_adapter(self):
         class HostOwnedAdapter(FakeNativeAdapter):
