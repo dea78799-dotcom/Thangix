@@ -15,7 +15,7 @@ MAX_NATIVE_BUFFER_BYTES = 1_048_576
 MAX_NATIVE_CALL_BYTES = 1_048_576
 MAX_NATIVE_CALLS_PER_BRIDGE = 100_000
 
-_NATIVE_TYPES = frozenset(("i32", "u32", "i64", "u32", "f32", "f64", "bool", "string", "bytes", "void"))
+_NATIVE_TYPES = frozenset(("i32", "u32", "i64", "u64", "f32", "f64", "bool", "string", "bytes", "void"))
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 _INTEGER_RANGES = {
     "i32": (-(2 ** 31), 2 ** 31 - 1),
