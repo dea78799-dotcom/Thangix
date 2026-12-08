@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 — Diagnostic source rendering
+
+- Align CLI diagnostic carets with tab expansion, combining marks, and East Asian wide characters.
+- Clamp caret placement to the visible source line while preserving the reported source column.
+- Add regression tests for tabs, Unicode width, combining marks, and long columns.
+
 ## 1.0.2 — Diagnostics hardening
 
 - Allow diagnostic producers to supply explicit stable error codes and hints.

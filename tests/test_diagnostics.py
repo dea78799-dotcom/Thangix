@@ -103,6 +103,27 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(str(error), "Division or modulo by zero")
         self.assertEqual(error.code, "E2003")
 
+    def test_caret_expands_tabs_before_error_column(self):
+        error = RuntimeErrorThangix("failure", line=1, column=3)
+        rendered = format_diagnostic(error, chr(9) + "X")
+        self.assertIn("    X", rendered)
+        self.assertTrue(rendered.splitlines()[-2].endswith("     ^"))
+
+    def test_caret_accounts_for_wide_unicode_characters(self):
+        error = RuntimeErrorThangix("failure", line=1, column=2)
+        rendered = format_diagnostic(error, "界x")
+        self.assertTrue(rendered.splitlines()[-2].endswith("   ^"))
+
+    def test_caret_ignores_combining_unicode_marks(self):
+        error = RuntimeErrorThangix("failure", line=1, column=3)
+        rendered = format_diagnostic(error, "e\\u0301x")
+        self.assertTrue(rendered.splitlines()[-2].endswith("  ^"))
+
+    def test_caret_is_clamped_to_source_line(self):
+        error = RuntimeErrorThangix("failure", line=1, column=500)
+        rendered = format_diagnostic(error, "x")
+        self.assertTrue(rendered.splitlines()[-2].endswith("  ^"))
+
 
 if __name__ == "__main__":
     unittest.main()
