@@ -2,7 +2,7 @@ from pathlib import Path
 import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
-from .diagnostics import DiagnosticError
+from .diagnostics import DiagnosticError, suggest_name
 
 MAX_CALL_DEPTH = 40
 MAX_COLLECTION_ITEMS = 100_000
@@ -11,6 +11,11 @@ MAX_TOTAL_VALUE_ITEMS = 100_000
 MAX_TOTAL_VALUE_STRING_LENGTH = 1_000_000
 MAX_VALUE_NESTING_DEPTH = 100
 MAX_INTEGER_BITS = 4096
+BUILTIN_FUNCTION_NAMES = (
+    "print", "len", "push", "pop", "upper", "lower", "trim",
+    "to_string", "to_number", "contains", "starts_with", "ends_with",
+    "replace", "range",
+)
 
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
@@ -47,21 +52,44 @@ class Environment:
     def define(self, name, value):
         self.values[name] = value
 
+    def available_names(self):
+        names = []
+        seen = set()
+        environment = self
+        while environment is not None and len(names) < 512:
+            for name in environment.values:
+                if name not in seen:
+                    seen.add(name)
+                    names.append(name)
+                    if len(names) >= 512:
+                        break
+            environment = environment.enclosing
+        return names
+
     def get(self, name):
-        if name in self.values:
-            return self.values[name]
-        if self.enclosing is not None:
-            return self.enclosing.get(name)
-        raise RuntimeErrorThangix(f"Undefined variable '{name}'", code="E2001")
+        environment = self
+        while environment is not None:
+            if name in environment.values:
+                return environment.values[name]
+            environment = environment.enclosing
+        raise RuntimeErrorThangix(
+            f"Undefined variable '{name}'",
+            code="E2001",
+            suggestion=suggest_name(name, self.available_names()),
+        )
 
     def assign(self, name, value):
-        if name in self.values:
-            self.values[name] = value
-            return
-        if self.enclosing is not None:
-            self.enclosing.assign(name, value)
-            return
-        raise RuntimeErrorThangix(f"Undefined variable '{name}'", code="E2001")
+        environment = self
+        while environment is not None:
+            if name in environment.values:
+                environment.values[name] = value
+                return
+            environment = environment.enclosing
+        raise RuntimeErrorThangix(
+            f"Undefined variable '{name}'",
+            code="E2001",
+            suggestion=suggest_name(name, self.available_names()),
+        )
 
 class ThangixFunction:
     def __init__(self, declaration, closure):
@@ -288,7 +316,11 @@ class Interpreter:
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have assignable properties", code="E2002")
             if node.name not in instance.fields:
-                raise RuntimeErrorThangix(f"Undefined property '{node.name}'", code="E2008")
+                raise RuntimeErrorThangix(
+                    f"Undefined property '{node.name}'",
+                    code="E2008",
+                    suggestion=suggest_name(node.name, instance.fields),
+                )
             value = self.evaluate(node.value)
             previous = instance.fields[node.name]
             instance.fields[node.name] = value
@@ -420,7 +452,11 @@ class Interpreter:
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
             if node.name not in instance.fields:
-                raise RuntimeErrorThangix(f"Undefined property '{node.name}'", code="E2008")
+                raise RuntimeErrorThangix(
+                    f"Undefined property '{node.name}'",
+                    code="E2008",
+                    suggestion=suggest_name(node.name, instance.fields),
+                )
             return instance.fields[node.name]
         if isinstance(node, ast.MethodCall):
             instance = self.evaluate(node.object)
@@ -438,7 +474,11 @@ class Interpreter:
                 raise RuntimeErrorThangix("Only struct instances have methods", code="E2002")
             method = instance.struct_type.methods.get(node.name)
             if method is None:
-                raise RuntimeErrorThangix(f"Undefined method '{node.name}'", code="E2008")
+                raise RuntimeErrorThangix(
+                    f"Undefined method '{node.name}'",
+                    code="E2008",
+                    suggestion=suggest_name(node.name, instance.struct_type.methods),
+                )
             return BoundMethod(method, instance.struct_type.closure, instance).call(self, arguments)
         if isinstance(node, ast.Unary):
             value = self.evaluate(node.right)
@@ -584,7 +624,14 @@ class Interpreter:
                 if result_length > MAX_COLLECTION_ITEMS:
                     raise RuntimeErrorThangix("range() result exceeds execution limit (100000 item limit)", code="E2007")
                 return list(range(start, stop, step))
-            function = self.env.get(node.name)
+            try:
+                function = self.env.get(node.name)
+            except RuntimeErrorThangix as error:
+                error.suggestion = suggest_name(
+                    node.name,
+                    (*BUILTIN_FUNCTION_NAMES, *self.env.available_names()),
+                )
+                raise
             if isinstance(function, ThangixStruct):
                 return function.instantiate(arguments)
             if not isinstance(function, ThangixFunction):

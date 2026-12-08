@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 — Smart diagnostic suggestions
+
+- Suggest a likely visible identifier for misspelled variables and assignments.
+- Suggest built-in function names when a call contains an unknown identifier.
+- Suggest existing struct fields and methods for misspelled member access.
+- Suppress suggestions when no sufficiently close or unambiguous candidate exists.
+- Display suggestions separately from stable diagnostic codes and existing hints.
+- Add regression coverage for positive, unrelated, and ambiguous matches.
+
+
 ## 1.3.0 — Runtime call-stack diagnostics
 
 - Add language-level stack traces for uncaught runtime errors across nested function and struct-method calls.
