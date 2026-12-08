@@ -94,11 +94,22 @@ trusted `NativeBridge`. It does not load libraries or resolve symbols itself.
 
 The host registration defines a fixed ABI signature and required capability for each
 function ID. Supported scalar types are `i32`, `u32`, `i64`, `u64`, `f32`,
-`f64`, `bool`, `string`, and `void` results. Booleans are not accepted as integers.
-Strings are UTF-8 and limited to 65536 bytes per argument or result. Calls are limited
-to 32 arguments and 100000 attempted calls per bridge instance. Unsupported pointers,
-callbacks, variadic functions, arbitrary library paths, and arbitrary symbol lookup are
-not exposed.
+`f64`, `bool`, `string`, and `void` results; the owned `bytes` type is also
+supported for immutable native buffers. Booleans are not accepted as integers.
+Strings are UTF-8 and limited to 65536 bytes per argument or result. Native buffers
+are immutable, own their bytes, and are limited to 1 MiB each. The combined byte-buffer
+inputs and output of one native call are limited to 1 MiB. Calls are limited to 32
+arguments and 100000 attempted calls per bridge instance.
+
+- `native.buffer_from_array(byte_array)`: creates an owned buffer from integer values in the range 0–255; booleans are rejected.
+- `native.buffer_length(buffer)`: returns the buffer length in bytes.
+- `native.buffer_get(buffer, index)`: returns one byte at a zero-based index.
+- `native.buffer_to_array(buffer)`: converts buffers of at most 100000 bytes to an integer array. For larger buffers, use `native.buffer_get()`.
+
+The bridge copies buffers at the call boundary. Adapters receive immutable owned buffers
+and must validate native output lengths before constructing a result buffer. There is no
+borrowed-memory or zero-copy API. Unsupported pointers, callbacks, variadic functions,
+arbitrary library paths, and arbitrary symbol lookup are not exposed.
 
 The host controls the adapter's lifetime. `NativeBridge.close()` is idempotent:
 it prevents new calls and waits for calls already admitted to finish. It does not close or
