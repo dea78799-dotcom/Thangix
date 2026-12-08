@@ -629,7 +629,7 @@ class Interpreter:
             except RuntimeErrorThangix as error:
                 error.suggestion = suggest_name(
                     node.name,
-                    (*self.env.available_names(), *BUILTIN_FUNCTION_NAMES),
+                    (*BUILTIN_FUNCTION_NAMES, *self.env.available_names()),
                 )
                 raise
             if isinstance(function, ThangixStruct):
