@@ -34,6 +34,12 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIsNotNone(caught.exception.line)
         self.assertIsNotNone(caught.exception.column)
 
+    def test_parser_duplicate_parameter_has_explicit_code(self):
+        tokens = Lexer("fn test(value, value) {}").tokenize()
+        with self.assertRaises(ParseError) as caught:
+            Parser(tokens).parse()
+        self.assertEqual(caught.exception.code, "E0110")
+
     def test_unsafe_import_has_specific_diagnostic(self):
         tokens = Lexer('import "../outside.thx"').tokenize()
         with self.assertRaises(ParseError) as caught:
@@ -51,6 +57,16 @@ class DiagnosticsTests(unittest.TestCase):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source(source)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
+
+    def test_runtime_division_error_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("print(10 / 0)")
+        self.assertEqual(caught.exception.code, "E2003")
+
+    def test_runtime_function_arity_error_has_explicit_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source("fn add(a, b) { return a + b }\nadd(1)")
+        self.assertEqual(caught.exception.code, "E2005")
 
     def test_format_includes_excerpt_and_hint(self):
         error = RuntimeErrorThangix("Undefined variable 'score'")
