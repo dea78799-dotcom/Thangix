@@ -29,7 +29,7 @@ Thangix source files use the `.thx` extension.
 - Dictionary key iteration and direct access to objects parsed by `json.parse()`
 - String indexing and text processing
 - Built-ins: `len()`, `push()`, `pop()`, `upper()`, `lower()`, `trim()`, `contains()`, `starts_with()`, `ends_with()`, `replace()`, `to_string()`, and `to_number()`
-- Conditions: `if` / `else`
+- Conditions: `if` / `else`\n- Multi-branch selection: `switch` / `case` / `default`
 - Logical operators: `and` / `or` (short-circuit)
 - Iteration: `for` / `in`
 - Loop control: `break` / `continue`
@@ -78,7 +78,7 @@ imports. User-defined `.thx` modules are not enabled in this version.
 |---|---|
 | E0001–E0003 | Lexer errors: invalid character, unterminated string, invalid escape |
 | E0004–E0007 | Lexer resource limits: numeric literal digits, string length, source size, token count |
-| E0101–E0114 | Parser errors: unsafe imports, syntax expectations, duplicate declarations, invalid assignment |
+| E0101–E0115 | Parser errors: unsafe imports, syntax expectations, duplicate declarations, invalid assignment |
 | E0105 | Parser statement-count limit |
 | E2001 | Undefined variable or non-callable identifier |
 | E2002 | Invalid type or value for an operation |
