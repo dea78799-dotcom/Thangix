@@ -182,6 +182,50 @@ class StandardLibraryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
                 self.execute('import file\nfile.read_text("escape.txt")', file_root=directory)
 
+    def test_file_rejects_symlink_for_every_operation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside.txt"
+            outside.write_text("protected", encoding="utf-8")
+            data = root / ".thangix_data"
+            data.mkdir()
+            try:
+                (data / "link.txt").symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symbolic links are unavailable on this platform")
+
+            operations = (
+                'file.exists("link.txt")',
+                'file.read_text("link.txt")',
+                'file.write_text("link.txt", "overwrite")',
+                'file.append_text("link.txt", "append")',
+            )
+            for operation in operations:
+                with self.subTest(operation=operation):
+                    with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                        self.execute("import file\\n" + operation, file_root=directory)
+
+            self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
+
+    def test_file_rejects_symlinked_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "secret.txt").write_text("protected", encoding="utf-8")
+            data = root / ".thangix_data"
+            data.mkdir()
+            try:
+                (data / "linked").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symbolic links are unavailable on this platform")
+
+            with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                self.execute(
+                    'import file\\nfile.read_text("linked/secret.txt")',
+                    file_root=directory,
+                )
+
     def test_file_rejects_symlinked_data_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
