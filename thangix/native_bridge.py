@@ -128,24 +128,27 @@ class NativeBridge:
         self._capabilities = granted
         self._calls = 0
         self._closed = False
-        self._lock = threading.Lock()
+        self._condition = threading.Condition()
+        self._active_calls = 0
 
     @property
     def closed(self):
-        with self._lock:
+        with self._condition:
             return self._closed
 
     def close(self):
         """Reject future calls without closing the host-owned adapter."""
-        with self._lock:
+        with self._condition:
             self._closed = True
+            while self._active_calls:
+                self._condition.wait()
 
     @property
     def registered_functions(self):
         return tuple(self._functions)
 
     def call(self, function_id, arguments):
-        with self._lock:
+        with self._condition:
             if self._closed:
                 raise NativeBridgeError(
                     "Native bridge is closed",
@@ -175,7 +178,7 @@ class NativeBridge:
             _validate_value(type_name, value, f"Argument {index + 1}")
             for index, (type_name, value) in enumerate(zip(argument_types, arguments))
         ]
-        with self._lock:
+        with self._condition:
             if self._closed:
                 raise NativeBridgeError(
                     "Native bridge is closed",
@@ -185,12 +188,19 @@ class NativeBridge:
             if self._calls >= MAX_NATIVE_CALLS_PER_BRIDGE:
                 raise NativeBridgeError("Native call limit exceeded", code="E3009")
             self._calls += 1
+            self._active_calls += 1
         try:
-            result = self._adapter.invoke(function_id, tuple(marshalled))
-        except Exception:
-            raise NativeBridgeError(
-                "Native host adapter call failed",
-                code="E3005",
-                hint="Check the trusted host adapter and native library availability.",
-            ) from None
-        return _validate_value(result_type, result, "Native result")
+            try:
+                result = self._adapter.invoke(function_id, tuple(marshalled))
+            except Exception:
+                raise NativeBridgeError(
+                    "Native host adapter call failed",
+                    code="E3005",
+                    hint="Check the trusted host adapter and native library availability.",
+                ) from None
+            return _validate_value(result_type, result, "Native result")
+        finally:
+            with self._condition:
+                self._active_calls -= 1
+                if self._active_calls == 0:
+                    self._condition.notify_all()
