@@ -77,6 +77,26 @@ with normal dictionary indexing, including nested objects and arrays.
 File operations are restricted to the `.thangix_data` directory beside the executed
 source file. Paths must be relative; absolute paths and parent-directory traversal are
 rejected. The API does not expose file deletion or unrestricted system access.
+
+On POSIX systems that provide descriptor-relative file operations and `O_NOFOLLOW`,
+the implementation opens the project root, data directory, and each parent directory
+through pinned directory descriptors. File operations do not follow symbolic links,
+and regular files with multiple hard links are rejected. New files are created with
+owner-only permissions. This prevents path-component replacement from redirecting an
+operation after its parent directory has been opened.
+
+On Windows, the interpreter opens the project root, data directory, and parent
+directories as handles with delete sharing disabled. It opens reparse points without
+following them, checks handle attributes and final paths, and rejects files with more
+than one hard link. The opened handles remain pinned until the operation completes.
+Local drive paths are supported; UNC/network paths fail closed. Platforms without the
+required native APIs use the portable path-validation fallback and retain a
+time-of-check/time-of-use limitation.
+
+These controls reduce path-redirection risks but do not make the file module a general
+security sandbox. They do not protect against every hostile filesystem or same-user
+process action, including changes made through already-open writable handles, unusual
+filesystem/filter-driver behavior, or hard-link creation after validation.
 - `file.exists(path)`: checks whether a regular file exists.
 - `file.read_text(path)`: reads UTF-8 text.
 - `file.write_text(path, text)`: creates or replaces a UTF-8 text file.
