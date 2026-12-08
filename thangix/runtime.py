@@ -2,6 +2,7 @@ from pathlib import Path
 import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
+from .native_bridge import NativeBuffer
 from .diagnostics import DiagnosticError, suggest_name
 
 MAX_CALL_DEPTH = 40
@@ -708,6 +709,9 @@ class Interpreter:
                     pending.extend((item, depth + 1, False) for item in current.values())
                 else:
                     pending.extend((item, depth + 1, False) for item in current.fields.values())
+            elif type(current) is NativeBuffer:
+                if current.size > 1_048_576:
+                    raise RuntimeErrorThangix("Native buffer exceeds 1 MiB limit", code="E2007")
             elif type(current) is str:
                 cls._validate_string_size(current)
                 identity = id(current)
@@ -811,6 +815,8 @@ class Interpreter:
                 result = f"<{current.struct_type.name} instance>"
             elif isinstance(current, ThangixStruct):
                 result = f"<struct {current.name}>"
+            elif type(current) is NativeBuffer:
+                result = repr(current)
             else:
                 result = str(current)
 
