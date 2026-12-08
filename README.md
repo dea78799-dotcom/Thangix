@@ -70,6 +70,24 @@ from the trusted standard-library allowlist. Thangix rejects file paths, URLs, e
 module names, and unknown modules; it never searches the file system or network for
 imports. User-defined `.thx` modules are not enabled in this version.
 
+## Diagnostic code families
+
+| Code | Meaning |
+|---|---|
+| E0001–E0003 | Lexer errors: invalid character, unterminated string, invalid escape |
+| E0101–E0114 | Parser errors: unsafe imports, syntax expectations, duplicate declarations, invalid assignment |
+| E2001 | Undefined variable or non-callable identifier |
+| E2002 | Invalid type or value for an operation |
+| E2003 | Division or modulo by zero |
+| E2004 | Invalid collection access or empty collection operation |
+| E2005 | Incorrect argument count |
+| E2006 | Unknown standard module |
+| E2007 | Execution resource limit exceeded |
+| E2008 | Undefined struct property or method |
+| E2009 | Invalid control-flow context |
+| E2010 | Uncaught thrown value |
+| E2099 | Unsupported internal syntax node |
+
 ## Example
 
 ```thangix
