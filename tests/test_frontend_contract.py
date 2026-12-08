@@ -1,0 +1,147 @@
+import unittest
+
+from thangix.lexer import Lexer, LexerError
+from thangix.parser import (
+    ArrayLiteral,
+    Binary,
+    Call,
+    DictionaryLiteral,
+    ExpressionStatement,
+    Let,
+    Literal,
+    Parser,
+    ParseError,
+    Unary,
+    Variable,
+)
+
+
+class LexerContractTests(unittest.TestCase):
+    def tokenize(self, source):
+        return Lexer(source).tokenize()
+
+    def test_keywords_and_identifiers_are_distinguished(self):
+        tokens = self.tokenize("let value_2 = true")
+        self.assertEqual(
+            [(token.kind, token.value) for token in tokens],
+            [
+                ("let", "let"),
+                ("IDENT", "value_2"),
+                ("=", "="),
+                ("true", "true"),
+                ("EOF", None),
+            ],
+        )
+
+    def test_integer_and_decimal_literals(self):
+        tokens = self.tokenize("0 42 3.125")
+        self.assertEqual(
+            [(token.kind, token.value) for token in tokens],
+            [
+                ("NUMBER", 0),
+                ("NUMBER", 42),
+                ("NUMBER", 3.125),
+                ("EOF", None),
+            ],
+        )
+
+    def test_string_escapes_are_decoded(self):
+        token = self.tokenize(r'"line\\nnext\\t\\"quote\\"\\slash"')[0]
+        self.assertEqual(token.kind, "STRING")
+        self.assertEqual(token.value, 'line\nnext\t"quote"\\slash')
+
+    def test_comments_end_at_newline(self):
+        tokens = self.tokenize("let a = 1 // ignored\nlet b = 2")
+        self.assertEqual(
+            [token.kind for token in tokens],
+            ["let", "IDENT", "=", "NUMBER", "NEWLINE", "let", "IDENT", "=", "NUMBER", "EOF"],
+        )
+
+    def test_semicolons_separate_statements(self):
+        tokens = self.tokenize("let a = 1; let b = 2")
+        self.assertEqual(
+            [token.kind for token in tokens],
+            ["let", "IDENT", "=", "NUMBER", "NEWLINE", "let", "IDENT", "=", "NUMBER", "EOF"],
+        )
+
+    def test_multiline_token_locations(self):
+        tokens = self.tokenize("let a = 1\n  print(a)")
+        self.assertEqual((tokens[4].line, tokens[4].column), (1, 10))
+        self.assertEqual((tokens[5].line, tokens[5].column), (2, 3))
+
+    def test_eof_location_after_trailing_newline(self):
+        eof = self.tokenize("print(1)\n")[-1]
+        self.assertEqual(eof.kind, "EOF")
+        self.assertEqual((eof.line, eof.column), (2, 1))
+
+    def test_invalid_character_is_rejected(self):
+        with self.assertRaises(LexerError):
+            self.tokenize("let value = @ 1")
+
+
+class ParserContractTests(unittest.TestCase):
+    def parse_one(self, source):
+        program = Parser(Lexer(source).tokenize()).parse()
+        self.assertEqual(len(program.statements), 1)
+        return program.statements[0].statement
+
+    def test_arithmetic_precedence_and_left_associativity(self):
+        statement = self.parse_one("let result = 10 - 3 - 2")
+        self.assertIsInstance(statement, Let)
+        expression = statement.initializer
+        self.assertIsInstance(expression, Binary)
+        self.assertEqual(expression.operator, "-")
+        self.assertIsInstance(expression.left, Binary)
+        self.assertEqual(expression.left.operator, "-")
+
+    def test_logical_precedence(self):
+        statement = self.parse_one("let result = true or false and false")
+        expression = statement.initializer
+        self.assertEqual(expression.operator, "or")
+        self.assertEqual(expression.right.operator, "and")
+
+    def test_unary_operators_bind_before_binary_operators(self):
+        statement = self.parse_one("let result = -2 * !false")
+        expression = statement.initializer
+        self.assertIsInstance(expression, Binary)
+        self.assertIsInstance(expression.left, Unary)
+        self.assertIsInstance(expression.right, Unary)
+
+    def test_parentheses_override_precedence(self):
+        statement = self.parse_one("let result = (2 + 3) * 4")
+        expression = statement.initializer
+        self.assertEqual(expression.operator, "*")
+        self.assertEqual(expression.left.operator, "+")
+
+    def test_array_trailing_comma(self):
+        statement = self.parse_one("let values = [1, 2,]")
+        self.assertIsInstance(statement.initializer, ArrayLiteral)
+        self.assertEqual(len(statement.initializer.elements), 2)
+
+    def test_dictionary_multiline_and_trailing_comma(self):
+        statement = self.parse_one('let data = {\n"name": 1,\n"active": true,\n}')
+        self.assertIsInstance(statement.initializer, DictionaryLiteral)
+        self.assertEqual([key for key, _ in statement.initializer.entries], ["name", "active"])
+
+    def test_function_call_arguments(self):
+        statement = self.parse_one("print(add(2, 3))")
+        self.assertIsInstance(statement, ExpressionStatement)
+        self.assertIsInstance(statement.expression, Call)
+        self.assertEqual(statement.expression.name, "print")
+        self.assertEqual(statement.expression.arguments[0].name, "add")
+
+    def test_parser_rejects_missing_expression(self):
+        with self.assertRaises(ParseError):
+            Parser(Lexer("let value =").tokenize()).parse()
+
+    def test_parser_rejects_missing_closing_delimiter(self):
+        with self.assertRaises(ParseError):
+            Parser(Lexer("print([1, 2)").tokenize()).parse()
+
+    def test_parser_rejects_non_string_dictionary_key(self):
+        with self.assertRaises(ParseError):
+            Parser(Lexer("let data = {1: \"value\"}").tokenize()).parse()
+
+
+if __name__ == "__main__":
+    unittest.main()
