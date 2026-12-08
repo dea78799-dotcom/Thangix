@@ -183,7 +183,7 @@ class Interpreter:
             try:
                 self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root))
             except StandardLibraryError as error:
-                raise RuntimeErrorThangix(str(error)) from None
+                raise RuntimeErrorThangix(str(error), code="E2006") from None
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
