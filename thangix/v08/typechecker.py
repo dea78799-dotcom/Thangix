@@ -16,12 +16,14 @@ class TypeChecker:
         self.entries = []
         self.loop_depth = 0
         self.expression_types = {}
+        self.scope_declared = []
 
     def check(self, program, imported_declarations=()):
         self.functions.clear()
         self.records.clear()
         self.entries.clear()
         self.expression_types.clear()
+        self.scope_declared.clear()
         imported_names = set()
         for declaration in imported_declarations:
             if not declaration.exported:
@@ -92,22 +94,28 @@ class TypeChecker:
 
     def check_block(self, block, parent_scope, return_type, loop_depth, create_scope=True):
         scope = dict(parent_scope) if create_scope else parent_scope
-        returns = False
-        for statement in block.statements:
-            statement_returns = self.check_statement(statement, scope, return_type, loop_depth)
-            returns = returns or statement_returns
-        return returns
+        declared_here = set() if create_scope else set(parent_scope)
+        self.scope_declared.append(declared_here)
+        try:
+            returns = False
+            for statement in block.statements:
+                statement_returns = self.check_statement(statement, scope, return_type, loop_depth)
+                returns = returns or statement_returns
+            return returns
+        finally:
+            self.scope_declared.pop()
 
     def check_statement(self, statement, scope, return_type, loop_depth):
         if isinstance(statement, ast.VarDecl):
             self.validate_type(statement.type_ref, allow_void=False)
             name = statement.name
-            if name in scope:
+            if name in self.scope_declared[-1]:
                 self.fail(f"Variable '{name}' is already declared in this scope")
             actual = self.check_expression(statement.initializer, scope)
             expected = statement.type_ref.name
             self.require_same(actual, expected, f"Initializer for '{name}'")
             scope[name] = (expected, statement.constant)
+            self.scope_declared[-1].add(name)
             return False
 
         if isinstance(statement, ast.Assign):
