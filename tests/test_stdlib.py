@@ -203,7 +203,7 @@ class StandardLibraryTests(unittest.TestCase):
             for operation in operations:
                 with self.subTest(operation=operation):
                     with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
-                        self.execute("import file\\n" + operation, file_root=directory)
+                        self.execute("import file\n" + operation, file_root=directory)
 
             self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
 
@@ -222,7 +222,7 @@ class StandardLibraryTests(unittest.TestCase):
 
             with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
                 self.execute(
-                    'import file\\nfile.read_text("linked/secret.txt")',
+                    'import file\nfile.read_text("linked/secret.txt")',
                     file_root=directory,
                 )
 
