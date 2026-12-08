@@ -14,13 +14,25 @@ user-defined modules, and package installation are not supported yet.
 ## Modules
 
 ### math
-- `math.pi`, `math.e`: numeric constants.
+Constants:
+- `math.pi`, `math.e`, `math.tau`.
+
+Numeric functions:
 - `math.sqrt(number)`
-- `math.floor(number)`, `math.ceil(number)`
-- `math.abs(number)`
-- `math.round(number[, digits])`
-- `math.min(number, ...)`, `math.max(number, ...)`
-- `math.pow(base, exponent)`
+- `math.floor(number)`, `math.ceil(number)`, `math.trunc(number)`
+- `math.abs(number)`, `math.round(number[, digits])`
+- `math.min(number, ...)`, `math.max(number, ...)`, `math.pow(base, exponent)`
+
+Trigonometry and logarithms:
+- `math.sin(radians)`, `math.cos(radians)`, `math.tan(radians)`
+- `math.asin(number)`, `math.acos(number)`, `math.atan(number)`, `math.atan2(y, x)`
+- `math.log(number[, base])`, `math.exp(number)`
+- `math.degrees(radians)`, `math.radians(degrees)`
+- `math.is_finite(number)`: returns whether the number is finite.
+
+Angles use radians unless the function name explicitly says degrees. Invalid domains and
+overflow are reported as Thangix standard-library errors (`E3004`); booleans are not
+accepted as numbers.
 
 ### string
 - `string.upper(text)`, `string.lower(text)`, `string.trim(text)`
