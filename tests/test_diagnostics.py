@@ -63,7 +63,7 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_standard_library_operation_failure_has_explicit_code(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            run_source('import json\njson.parse("{")')
+            run_source('import file\nfile.read_text("missing.txt")')
         self.assertEqual(caught.exception.code, "E2012")
 
     def test_runtime_error_has_statement_location(self):
