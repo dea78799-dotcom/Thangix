@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from thangix.lexer import Lexer, LexerError
 from thangix.parser import (
@@ -83,6 +84,18 @@ class LexerContractTests(unittest.TestCase):
             self.tokenize('"' + ("x" * 1_000_001) + '"')
         self.assertEqual(caught.exception.code, "E0005")
 
+    def test_source_size_limit_is_enforced(self):
+        with patch("thangix.lexer.MAX_SOURCE_SIZE", 4):
+            with self.assertRaisesRegex(LexerError, "Source exceeds 4 character limit") as caught:
+                self.tokenize("12345")
+        self.assertEqual(caught.exception.code, "E0006")
+
+    def test_token_count_limit_is_enforced(self):
+        with patch("thangix.lexer.MAX_TOKENS", 2):
+            with self.assertRaisesRegex(LexerError, "Token count exceeds 2 token limit") as caught:
+                self.tokenize("1 2 3")
+        self.assertEqual(caught.exception.code, "E0007")
+
     def test_oversized_integer_literal_is_rejected(self):
         with self.assertRaisesRegex(LexerError, "1234 digit limit") as caught:
             self.tokenize("9" * 1235)
@@ -149,6 +162,12 @@ class ParserContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ParseError, "Maximum parser nesting depth exceeded") as caught:
             Parser(Lexer(source).tokenize()).parse()
         self.assertEqual(caught.exception.code, "E0104")
+
+    def test_parser_enforces_total_statement_limit(self):
+        with patch("thangix.parser.MAX_STATEMENTS", 1):
+            with self.assertRaisesRegex(ParseError, "Program exceeds 1 statement limit") as caught:
+                Parser(Lexer("let a = 1\\nlet b = 2").tokenize()).parse()
+        self.assertEqual(caught.exception.code, "E0105")
 
     def test_parser_rejects_missing_expression(self):
         with self.assertRaises(ParseError):
