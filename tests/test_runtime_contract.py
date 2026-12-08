@@ -6,10 +6,10 @@ from thangix.runtime import Interpreter, RuntimeErrorThangix
 
 
 class RuntimeContractTests(unittest.TestCase):
-    def execute(self, source, max_steps=100000):
+    def execute(self, source, max_steps=100000, input_fn=input):
         output = []
         program = Parser(Lexer(source).tokenize()).parse()
-        Interpreter(output=output.append, max_steps=max_steps).run(program)
+        Interpreter(output=output.append, input_fn=input_fn, max_steps=max_steps).run(program)
         return output
 
     def test_nested_function_captures_enclosing_local_scope(self):
@@ -79,12 +79,11 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
 
     def test_stringification_rejects_oversized_output(self):
-        text = "x" * 500_001
-        source = f'let values = ["{text}", "{text}"]\nprint(values)'
+        source = "import io\\nlet first = io.read_line()\\nlet second = io.read_line()\\nprint([first, second])"
+        inputs = iter(["x" * 600_001, "y" * 600_001])
         with self.assertRaisesRegex(RuntimeErrorThangix, "Stringified value exceeds 1000000") as caught:
-            self.execute(source)
+            self.execute(source, input_fn=lambda _prompt: next(inputs))
         self.assertEqual(caught.exception.code, "E2007")
-
 
     def test_integer_growth_is_limited(self):
         source = (
