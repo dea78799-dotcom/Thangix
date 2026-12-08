@@ -118,6 +118,27 @@ class StandardLibraryTests(unittest.TestCase):
         )
         self.assertEqual(output, ["Thangix", "42"])
 
+    def test_io_read_number_rejects_non_finite_values(self):
+        for value in ("nan", "inf", "-inf", "1e9999"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(RuntimeErrorThangix, "number must be finite"):
+                    self.execute(
+                        'import io\nio.read_number()',
+                        input_fn=lambda prompt, value=value: value,
+                    )
+
+    def test_collections_unique_preserves_order_and_mixed_values(self):
+        self.assertEqual(
+            self.execute('import collections\nprint(collections.unique([1, "1", 2, 1, "1"]))'),
+            ["[1, 1, 2]"],
+        )
+
+    def test_collections_unique_handles_unhashable_values(self):
+        self.assertEqual(
+            self.execute("import collections\nprint(collections.unique([[1], [1], [2]]))"),
+            ["[[1], [2]]"],
+        )
+
     def test_io_print(self):
         self.assertEqual(
             self.execute('import io\nio.print("hello", 42, true)'),
