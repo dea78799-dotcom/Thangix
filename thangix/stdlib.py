@@ -300,7 +300,7 @@ class StandardModule:
         except StandardLibraryError:
             raise
         except (OSError, ValueError):
-            raise StandardLibraryError("file path must stay inside the Thangix data directory") from None
+            raise StandardLibraryError("file path must stay inside the Thangix data directory", code="E3007", hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.") from None
         return target
 
     def _call_file(self, name, arguments):
