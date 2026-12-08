@@ -1,0 +1,56 @@
+import re
+
+class DiagnosticError(Exception):
+    default_category = "runtime"
+
+    def __init__(self, message, line=None, column=None):
+        super().__init__(str(message))
+        self.message = str(message)
+        self.line = line
+        self.column = column
+        self.category = self.default_category
+        self.code, self.hint = self._classify(self.message, self.category)
+        if self.line is None:
+            match = re.search(r" at (\\d+):(\\d+)$", self.message)
+            if match:
+                self.line, self.column = int(match.group(1)), int(match.group(2))
+
+    @staticmethod
+    def _classify(message, category):
+        text = message.lower()
+        if category == "lexer":
+            if "unexpected character" in text: return "E0001", "Remove the unsupported character or replace it with a valid Thangix token."
+            if "unterminated string" in text: return "E0002", "Close the string with a matching double quote."
+            if "invalid escape" in text: return "E0003", "Use only the supported string escape sequences: \\n, \\t, \\" and \\\\."
+            return "E0099", "Check the source text near the reported position."
+        if category == "parser":
+            if "trusted standard module" in text or "file paths and external modules" in text: return "E0101", "Import a built-in standard module by its bare name, for example: import math."
+            if "expected expression" in text: return "E0102", "Add a valid value, variable, function call, or parenthesized expression."
+            if "expected" in text: return "E0103", "Check the required token and the surrounding punctuation."
+            return "E0199", "Review the syntax near the reported position."
+        if "undefined variable" in text: return "E2001", "Declare the variable with let or check its spelling and scope."
+        if "division or modulo by zero" in text: return "E2003", "Check that the divisor is not zero before this operation."
+        if "index out of range" in text or "index cannot be negative" in text: return "E2004", "Check the collection length and use a valid non-negative index."
+        if "expects" in text and "argument" in text: return "E2005", "Pass the number of arguments required by this function or method."
+        if "unknown standard module" in text: return "E2006", "Use a module included in the Thangix standard library."
+        if "execution step limit" in text or "exceeds execution limit" in text: return "E2007", "Reduce repeated work or split the program into smaller operations."
+        if any(term in text for term in ("requires a number", "requires a string", "type", "cannot compare", "requires an array", "must be an integer")): return "E2002", "Check the value types passed to this operation."
+        return "E2099", "Review the operation and the values used by this statement."
+
+    def set_location(self, line, column):
+        if self.line is None:
+            self.line, self.column = line, column
+
+
+def format_diagnostic(error, source, source_name="<input>"):
+    if not isinstance(error, DiagnosticError):
+        error = DiagnosticError(str(error))
+    location = f"{source_name}:{error.line}:{error.column}" if error.line is not None else source_name
+    lines = source.splitlines()
+    output = [f"error[{error.code}]: {error.message}", f" --> {location}"]
+    if error.line is not None and 1 <= error.line <= len(lines):
+        line_text = lines[error.line - 1]
+        width = len(str(error.line))
+        output.extend([" " * (width + 1) + " |", f" {error.line:>{width}} | {line_text}", " " * (width + 1) + " | " + " " * max(0, (error.column or 1) - 1) + "^"])
+    output.append(f" hint: {error.hint}")
+    return "\\n".join(output)
