@@ -62,15 +62,15 @@ class RuntimeContractTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'hidden'"):
             interpreter.env.get("hidden")
 
-    def test_failed_cyclic_array_assignment_rolls_back_before_catch(self):
+    def test_failed_array_assignment_rolls_back_before_catch(self):
         source = (
-            "let values = [null]\n"
-            "try { values[0] = values } catch (error) { print(error) }\n"
+            "let values = range(100000)\\n"
+            "try { values[0] = [1] } catch (error) { print(error) }\\n"
             "print(values[0])"
         )
         self.assertEqual(
             self.execute(source),
-            ["Cyclic values are not supported", "null"],
+            ["Nested value graph exceeds 100000 item limit (total collection item limit)", "0"],
         )
 
     def test_loop_depth_is_restored_after_caught_throw(self):
