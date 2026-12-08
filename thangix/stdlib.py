@@ -8,7 +8,42 @@ import time
 
 
 class StandardLibraryError(Exception):
-    pass
+    def __init__(self, message, *, code=None, hint=None):
+        super().__init__(str(message))
+        self.message = str(message)
+        self.code = code or self._classify(self.message)
+        self.hint = hint or self._hint(self.code)
+
+    @staticmethod
+    def _classify(message):
+        text = message.lower()
+        if "unknown " in text or " has no member " in text or " has no functions" in text:
+            return "E2011"
+        if "expects" in text and "argument" in text:
+            return "E2005"
+        if "cannot pop an empty array" in text:
+            return "E2004"
+        if any(term in text for term in (
+            "file path", "symbolic link", "data directory", "file does not exist",
+            "file exceeds", "unable to read", "unable to write", "input is unavailable",
+        )):
+            return "E2012"
+        if any(term in text for term in (
+            "requires", "must be", "cannot be empty", "minimum exceeds maximum",
+            "is a constant", "invalid json", "unsupported value", "invalid constant",
+        )):
+            return "E2002"
+        return "E2012"
+
+    @staticmethod
+    def _hint(code):
+        return {
+            "E2002": "Check the argument types, values, and constraints required by this operation.",
+            "E2004": "Check that the array contains an item before removing its last element.",
+            "E2005": "Pass the number of arguments required by this standard-library function.",
+            "E2011": "Check the standard-library module name and the function or member it provides.",
+            "E2012": "Check the operation's input and whether the required resource is available.",
+        }.get(code, "Review the standard-library operation and its arguments.")
 
 
 def _arity(name, args, minimum, maximum=None):
