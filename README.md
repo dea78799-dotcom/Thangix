@@ -142,7 +142,7 @@ python -m unittest discover -s tests -v
 
 GitHub Actions runs the unit tests and example programs on pushes to `main` and pull requests.
 
-See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default change-review, verification, performance-testing, and pull-request process. It minimizes repeated device-side testing while preserving CI and security checks.
+See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default change-review, verification, performance-testing, and pull-request process. It minimizes repeated device-side testing while preserving CI and security checks. The proposed [Native Integration Foundation](docs/NATIVE_INTEGRATION_DESIGN.md) documents a capability-gated native ABI direction; it is a design proposal, not an implemented FFI.
 
 ## Runtime model and limitations
 
