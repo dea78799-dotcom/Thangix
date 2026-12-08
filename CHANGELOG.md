@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add PEP 517/setuptools packaging metadata for the `thangix-lang` Python distribution, deriving the package version from `thangix.__version__` and registering the `thangix` CLI command.
+- Add CI validation that builds wheel and source distributions, installs the wheel without runtime dependencies, and smoke-tests the installed CLI outside the repository.
+- Document source installation, reproducible distribution builds, versioning, release gates, and the requirement to resolve package-name availability and licensing before public publication.
+
 - Add a capability-gated native bridge for host-registered fixed-signature scalar functions; no dynamic library loading, arbitrary symbol lookup, or raw pointer access is exposed.
 - Add strict ABI argument/result validation, per-function capability checks, UTF-8 bounds, call limits, and normalized native adapter diagnostics.
 - Verify the bridge against a compiled C shared-library fixture on Linux using a test-only adapter with fixed symbol bindings; keep dynamic loading out of the Thangix runtime.
