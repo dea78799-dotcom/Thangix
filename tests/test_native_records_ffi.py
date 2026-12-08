@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from thangix.native_bridge import NativeBridge, NativeBuffer
+from thangix.native_bridge import NativeBridge, NativeBridgeError, NativeBuffer
 from thangix.native_records import RecordField, RecordSchema, encode_record
 
 
@@ -117,10 +117,11 @@ class _ThxrFixtureTests(unittest.TestCase):
         malformed_header[0] = 0
         for malformed in (malformed_boolean, malformed_header):
             with self.subTest(malformed=bytes(malformed).hex()):
-                with self.assertRaises(Exception):
+                with self.assertRaises(NativeBridgeError) as caught:
                     self.bridge.call(
                         "fixture.validate_thxr", [NativeBuffer(malformed)]
                     )
+                self.assertEqual(caught.exception.code, "E3005")
 
 
 class NativeBridgeCThxrFixtureTests(_ThxrFixtureTests):
