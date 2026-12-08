@@ -22,7 +22,7 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_lexer_invalid_escape_points_to_escape(self):
         with self.assertRaises(LexerError) as caught:
-            Lexer('print("a\\\q")').tokenize()
+            Lexer(r'print("a\\q")').tokenize()
         self.assertEqual(caught.exception.code, "E0003")
         self.assertEqual((caught.exception.line, caught.exception.column), (1, 9))
 
