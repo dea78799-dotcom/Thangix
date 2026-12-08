@@ -78,6 +78,22 @@ class ThangixTests(unittest.TestCase):
         )
         self.assertEqual(self.execute(source), ["99"])
 
+    def test_list_module_push_respects_aggregate_item_limit(self):
+        source = (
+            "import list\n"
+            "let groups = []\n"
+            "for i in range(99) { list.push(groups, range(1000)) }\n"
+            "try { list.push(groups, range(1000)) } catch (error) { print(len(groups)) }"
+        )
+        self.assertEqual(self.execute(source), ["99"])
+
+    def test_index_assignment_rejects_aggregate_growth_atomically(self):
+        source = (
+            "let groups = [range(50000), range(49900)]\n"
+            "try { groups[0] = range(60000) } catch (error) { print(len(groups[0])) }"
+        )
+        self.assertEqual(self.execute(source), ["50000"])
+
     def test_nested_strings_respect_aggregate_character_limit(self):
         source = 'let values = ["' + ("a" * 600_000) + '", "' + ("b" * 500_000) + '"]'
         with self.assertRaisesRegex(RuntimeErrorThangix, "total string character limit"):
