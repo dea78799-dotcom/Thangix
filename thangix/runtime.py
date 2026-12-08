@@ -377,11 +377,24 @@ class Interpreter:
                     self.check_string_size(left, len(right))
                     return left + right
                 self.require_numbers(left, right, op)
-                return left + right
+                result = left + right
+                if type(result) is int:
+                    self.check_integer_size(result)
+                return result
             if op in ("-", "*", "/", "%"):
                 self.require_numbers(left, right, op)
-                if op == "-": return left - right
-                if op == "*": return left * right
+                if op == "-":
+                    result = left - right
+                    if type(result) is int:
+                        self.check_integer_size(result)
+                    return result
+                if op == "*":
+                    if type(left) is int and type(right) is int and left.bit_length() + right.bit_length() > MAX_INTEGER_BITS + 1:
+                        raise RuntimeErrorThangix("Integer size limit exceeded", code="E2007")
+                    result = left * right
+                    if type(result) is int:
+                        self.check_integer_size(result)
+                    return result
                 if right == 0: raise RuntimeErrorThangix("Division or modulo by zero", code="E2003")
                 return left / right if op == "/" else left % right
             if op in ("<", "<=", ">", ">="):
