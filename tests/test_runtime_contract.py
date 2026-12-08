@@ -47,9 +47,9 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_caught_runtime_error_restores_scope_and_keeps_outer_assignment(self):
         source = (
-            "let total = 1\\n"
-            "try { let hidden = 10\\n total = total + 4\\n print(missing) } "
-            "catch (error) { total = total + 1\\n print(error) }\\n"
+            "let total = 1\n"
+            "try { let hidden = 10\n total = total + 4\n print(missing) } "
+            "catch (error) { total = total + 1\n print(error) }\n"
             "print(total)"
         )
         output = []
@@ -64,8 +64,8 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_failed_cyclic_array_assignment_rolls_back_before_catch(self):
         source = (
-            "let values = [null]\\n"
-            "try { values[0] = values } catch (error) { print(error) }\\n"
+            "let values = [null]\n"
+            "try { values[0] = values } catch (error) { print(error) }\n"
             "print(values[0])"
         )
         self.assertEqual(
