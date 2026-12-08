@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `elif` and `else if` conditional chains with first-match evaluation and nested-branch support.
+- Add regression tests for matching, fall-through, nested conditions, and the final `else` branch.
+
 ## 1.3.0 — Runtime call-stack diagnostics
 
 - Add language-level stack traces for uncaught runtime errors across nested function and struct-method calls.
