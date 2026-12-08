@@ -95,12 +95,13 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E3002 | Standard-library argument count mismatch |
 | E3003 | Standard-library argument type mismatch |
 | E3004 | Invalid standard-library value or operation |
-| E3005 | Standard input/output failure |
+| E3005 | Standard I/O or trusted native host-bridge failure |
 | E3006 | JSON parsing or serialization failure |
 | E3007 | Blocked or invalid sandboxed file path |
 | E3008 | File read/write failure |
-| E3009 | Standard-library file or collection size limit exceeded |
+| E3009 | Standard-library or NativeBridge resource/call limit exceeded |
 | E3099 | Unclassified standard-library failure |
+| E3101 | Malformed or schema-invalid THXR structured record |
 | E4001 | Source file not found |
 | E4002 | Source file access denied |
 | E4003 | Source file could not be read or resolved |
@@ -150,7 +151,7 @@ Thangix currently uses a tree-walk interpreter implemented in Python. It is not 
 
 ## Diagnostics
 
-The v1.3.0 diagnostic system assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Parser token expectations use a stable syntax code, with dedicated codes for unsafe imports and duplicate declarations. Runtime errors now assign stable codes at their producer sites, including invalid control flow, missing struct members, missing dictionary keys, and unsupported internal nodes. Legacy classification remains as a compatibility fallback for older integrations. Source excerpts are guarded against invalid line and column values. CLI carets align with tabs, combining marks, and East Asian wide characters. The diagnostic code families are lexer `E0001–E0003`, parser `E0101–E0114`, and runtime `E2001–E2010` plus `E2099`, standard-library `E3001–E3009` plus `E3099`, and CLI source-loading errors `E4001–E4005`. Standard-library diagnostics preserve stable codes, actionable hints, and source locations when propagated through the interpreter. Uncaught runtime errors also include a language-level call stack with function and struct-method call sites; caught errors do not leak stack frames into later failures. Uncaught `throw` diagnostics preserve the original throw location. Undefined identifiers, built-in function calls, and struct properties or methods can include a conservative typo suggestion when one unambiguous visible name is sufficiently close. Existing exception classes and message text remain compatible with programs that embed the interpreter.
+The v1.3.0 diagnostic system assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Parser token expectations use a stable syntax code, with dedicated codes for unsafe imports and duplicate declarations. Runtime errors now assign stable codes at their producer sites, including invalid control flow, missing struct members, missing dictionary keys, and unsupported internal nodes. Legacy classification remains as a compatibility fallback for older integrations. Source excerpts are guarded against invalid line and column values. CLI carets align with tabs, combining marks, and East Asian wide characters. The diagnostic code families are lexer `E0001–E0003`, parser `E0101–E0114`, and runtime `E2001–E2010` plus `E2099`, standard-library `E3001–E3009` plus `E3099`, THXR codec `E3101`, and CLI source-loading errors `E4001–E4006`. Standard-library diagnostics preserve stable codes, actionable hints, and source locations when propagated through the interpreter. Uncaught runtime errors also include a language-level call stack with function and struct-method call sites; caught errors do not leak stack frames into later failures. Uncaught `throw` diagnostics preserve the original throw location. Undefined identifiers, built-in function calls, and struct properties or methods can include a conservative typo suggestion when one unambiguous visible name is sufficiently close. Existing exception classes and message text remain compatible with programs that embed the interpreter.
 
 Example CLI output:
 
