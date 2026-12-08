@@ -1,6 +1,7 @@
 """Dependency-free, repeatable benchmarks for the Thangix tree-walk runtime."""
 
 import argparse
+import cProfile
 import json
 import math
 import platform
@@ -93,12 +94,36 @@ def _measure(action, repeats):
     }, last_result
 
 
-def run_benchmarks(warmup=2, repeats=7, scale=1):
+def _profile(action, limit=10):
+    profiler = cProfile.Profile()
+    profiler.runcall(action)
+    entries = []
+    for (filename, line, function), (primitive_calls, calls, total, cumulative, _) in profiler.getstats().items():
+        entries.append({
+            "function": f"{Path(filename).name}:{line}({function})",
+            "calls": calls,
+            "primitive_calls": primitive_calls,
+            "total_time_ms": total * 1000,
+            "cumulative_time_ms": cumulative * 1000,
+        })
+    entries.sort(
+        key=lambda item: (
+            -item["cumulative_time_ms"],
+            -item["total_time_ms"],
+            item["function"],
+        )
+    )
+    return entries[:limit]
+
+
+def run_benchmarks(warmup=2, repeats=7, scale=1, profile=False):
     for name, value in (("warmup", warmup), ("repeats", repeats), ("scale", scale)):
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"{name} must be an integer")
         if value < (1 if name != "warmup" else 0):
             raise ValueError(f"{name} must be at least {1 if name != 'warmup' else 0}")
+    if not isinstance(profile, bool):
+        raise ValueError("profile must be a boolean")
 
     results = []
     for workload in DEFAULT_WORKLOADS:
@@ -127,7 +152,7 @@ def run_benchmarks(warmup=2, repeats=7, scale=1):
         parse_stats, _ = _measure(parse_only, repeats)
         execute_stats, steps = _measure(execute, repeats)
         end_to_end_stats, _ = _measure(end_to_end, repeats)
-        results.append({
+        result = {
             "name": workload.name,
             "description": workload.description,
             "interpreter_steps": steps,
@@ -138,12 +163,20 @@ def run_benchmarks(warmup=2, repeats=7, scale=1):
             "min_ms": end_to_end_stats["min_ms"],
             "max_ms": end_to_end_stats["max_ms"],
             "samples": repeats,
-        })
+        }
+        if profile:
+            result["profile"] = {
+                "parse": _profile(parse_only),
+                "execute": _profile(execute),
+                "end_to_end": _profile(end_to_end),
+                "note": "cProfile measurements are separate from benchmark timings and include profiler overhead.",
+            }
+        results.append(result)
 
     return {
         "schema_version": 1,
         "benchmark": "thangix-tree-walk",
-        "configuration": {"warmup": warmup, "repeats": repeats, "scale": scale},
+        "configuration": {"warmup": warmup, "repeats": repeats, "scale": scale, "profile": profile},
         "environment": {
             "python": sys.version.split()[0],
             "implementation": platform.python_implementation(),
@@ -156,6 +189,7 @@ def run_benchmarks(warmup=2, repeats=7, scale=1):
             "Times are local measurements, not cross-machine performance claims.",
             "Parse, execution-only, and end-to-end timings are reported separately.",
             "Use the same machine, Python build, power mode, and configuration when comparing revisions.",
+            "Optional cProfile data is collected separately and must not be compared as benchmark timing.",
         ],
     }
 
@@ -177,6 +211,13 @@ def _format_text(report):
             f"{item['end_to_end']['median_ms']:>16.3f} "
             f"{item['interpreter_steps']:>12}"
         )
+        if "profile" in item:
+            lines.append(f"  Profile top functions (end-to-end):")
+            for entry in item["profile"]["end_to_end"][:5]:
+                lines.append(
+                    f"    {entry['cumulative_time_ms']:>9.3f} ms  "
+                    f"{entry['calls']:>7} calls  {entry['function']}"
+                )
     lines.extend(["", "Measurements are machine- and Python-version-dependent."])
     return "\n".join(lines)
 
@@ -186,12 +227,13 @@ def main(argv=None):
     cli.add_argument("--warmup", type=int, default=2, help="Unmeasured execution runs per workload (default: 2)")
     cli.add_argument("--repeats", type=int, default=7, help="Measured repetitions per phase (default: 7)")
     cli.add_argument("--scale", type=int, default=1, help="Workload size multiplier (default: 1)")
+    cli.add_argument("--profile", action="store_true", help="Collect separate cProfile data for each measurement phase")
     cli.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     cli.add_argument("--output", help="Optional path for a JSON report")
     args = cli.parse_args(argv)
 
     try:
-        report = run_benchmarks(args.warmup, args.repeats, args.scale)
+        report = run_benchmarks(args.warmup, args.repeats, args.scale, profile=args.profile)
     except ValueError as error:
         cli.error(str(error))
 
