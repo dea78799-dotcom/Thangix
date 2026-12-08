@@ -70,6 +70,30 @@ class ThangixTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
             self.execute(source)
 
+    def test_source_size_limit_has_lexer_diagnostic(self):
+        from thangix.lexer import LexerError
+        with self.assertRaisesRegex(LexerError, "1000000 character input limit") as caught:
+            self.execute(" " * 1_000_001)
+        self.assertEqual(caught.exception.code, "E0004")
+
+    def test_parser_nesting_overflow_has_syntax_diagnostic(self):
+        from thangix.parser import ParseError
+        source = "print(" + "(" * 1_500 + "1" + ")" * 1_500 + ")"
+        with self.assertRaisesRegex(ParseError, "nesting depth") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E0115")
+
+    def test_runtime_recursion_overflow_has_resource_diagnostic(self):
+        from thangix.runtime import Interpreter
+
+        class OverflowInterpreter(Interpreter):
+            def execute(self, _program):
+                raise RecursionError
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Runtime nesting depth") as caught:
+            OverflowInterpreter().run(None)
+        self.assertEqual(caught.exception.code, "E2007")
+
     def test_function_without_return(self):
         self.assertEqual(self.execute('fn announce() { print("ready") }\nannounce()'), ["ready"])
 
