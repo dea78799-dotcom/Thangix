@@ -248,11 +248,11 @@ print(string.upper("hello"))
 ```
 
 The standard library modules currently available are `math`, `string`, `list`,
-`random`, `json`, `time`, `collections`, `system`, `io`, and `file`. Their complete APIs,
+`random`, `json`, `time`, `collections`, `system`, `io`, `file`, and `native`. Their complete APIs,
 argument requirements, and behavior are documented in
 [`STANDARD_LIBRARY.md`](STANDARD_LIBRARY.md).
 
-The runtime does not search the file system or network for imported modules. An unknown
+The `native` module can invoke only fixed-signature functions registered by a trusted embedding host through an explicitly injected NativeBridge; it does not load libraries or resolve arbitrary symbols. The runtime does not search the file system or network for imported modules. An unknown
 module name produces a runtime error. User-defined `.thx` modules and package installation
 are not supported in v0.10.0; this restriction will remain until a separately designed,
 reviewed module-management feature is introduced.
