@@ -51,6 +51,17 @@ class StandardLibraryTests(unittest.TestCase):
             ['[1,"ok",true]', "[1, 2]"],
         )
 
+    def test_json_rejects_excessive_nesting(self):
+        nested = "[" * 10000 + "0" + "]" * 10000
+        source = 'import json\njson.parse("' + nested + '")'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
+            self.execute(source)
+
+    def test_json_rejects_circular_values_cleanly(self):
+        source = "import json\nlet values = []\npush(values, values)\njson.stringify(values)"
+        with self.assertRaisesRegex(RuntimeErrorThangix, "unsupported value"):
+            self.execute(source)
+
     def test_time_module(self):
         self.assertEqual(self.execute("import time\nprint(time.unix() > 0)\nprint(time.unix_ms() > 0)\nprint(time.iso() != null)"), ["true", "true", "true"])
 
