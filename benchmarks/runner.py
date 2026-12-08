@@ -5,6 +5,7 @@ import cProfile
 import json
 import math
 import platform
+import pstats
 import statistics
 import sys
 import time
@@ -98,7 +99,7 @@ def _profile(action, limit=10):
     profiler = cProfile.Profile()
     profiler.runcall(action)
     entries = []
-    for (filename, line, function), (primitive_calls, calls, total, cumulative, _) in profiler.getstats().items():
+    for (filename, line, function), (primitive_calls, calls, total, cumulative, _) in pstats.Stats(profiler).stats.items():
         entries.append({
             "function": f"{Path(filename).name}:{line}({function})",
             "calls": calls,
