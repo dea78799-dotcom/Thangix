@@ -87,6 +87,20 @@ nested directories; use file names directly inside `.thangix_data`.
 
 ## Errors and behavior
 
+## Standard-library diagnostics
+
+- `E3001`: unknown module member or function.
+- `E3002`: incorrect argument count.
+- `E3003`: invalid argument type.
+- `E3004`: invalid value or operation, including non-finite input.
+- `E3005`: standard input/output failure.
+- `E3006`: JSON parsing or serialization failure.
+- `E3007`: blocked or invalid sandboxed file path.
+- `E3008`: file read/write failure.
+- `E3009`: file, string, or collection size limit exceeded.
+
+Each error includes an actionable hint and the source location of the calling Thangix statement.
+
 Unknown modules, unknown members, invalid argument counts, and invalid argument types
 raise normal Thangix runtime errors. Numeric operations reject booleans as numbers.
 List operations that mutate an array modify the original array.
