@@ -6,6 +6,8 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 
+from .host_bridge import HostBridgeError
+
 
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
@@ -272,11 +274,13 @@ MODULES = {
     }),
     "io": (None, {}),
     "file": (None, {}),
+    "web": (None, {}),
+    "gui": (None, {}),
 }
 
 
 class StandardModule:
-    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None):
+    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None, host_bridge=None):
         if name not in MODULES:
             raise StandardLibraryError(f"Unknown standard module '{name}'", code="E3001", hint="Import a module listed in the Thangix standard-library documentation.")
         self.name = name
@@ -285,6 +289,7 @@ class StandardModule:
         self.output = output
         self.stringify = stringify
         self.file_root = Path(file_root or Path.cwd()).resolve()
+        self.host_bridge = host_bridge
 
     def get(self, name):
         if name in self.constants:
@@ -296,6 +301,10 @@ class StandardModule:
             return self._call_io(name, arguments)
         if self.name == "file":
             return self._call_file(name, arguments)
+        if self.name == "web":
+            return self._call_web(name, arguments)
+        if self.name == "gui":
+            return self._call_gui(name, arguments)
         if self.function is None:
             raise StandardLibraryError(f"Module '{self.name}' has no functions", code="E3001", hint="Use one of the documented constants or functions for this module.")
         return self.function(name, arguments)
@@ -406,3 +415,121 @@ class StandardModule:
             except OSError:
                 raise StandardLibraryError(f"file.{name}(): unable to write file", code="E3008", hint="Check the file path and available write permissions.") from None
         raise StandardLibraryError(f"Unknown file function '{name}'", code="E3001", hint="Use one of the documented file functions.")
+
+    def _host_call(self, callback):
+        if self.host_bridge is None:
+            raise StandardLibraryError(
+                "This operation requires a host adapter",
+                code="E3005",
+                hint="Embed Thangix with a trusted HostBridge and explicitly granted capabilities.",
+            )
+        try:
+            return callback()
+        except HostBridgeError as error:
+            raise StandardLibraryError(str(error), code=error.code, hint=error.hint) from None
+
+    @staticmethod
+    def _ui_identifier(name, value):
+        _string(name, value)
+        if (
+            not 1 <= len(value) <= 64
+            or not value[0].isascii()
+            or not value[0].isalpha()
+            or any(not (ch.isascii() and (ch.isalnum() or ch in "_-")) for ch in value)
+        ):
+            raise StandardLibraryError(
+                f"{name} must be a 1-64 character ASCII identifier",
+                code="E3004",
+                hint="Start with an ASCII letter and use only letters, numbers, underscores, or hyphens.",
+            )
+
+    @staticmethod
+    def _ui_text(name, value, maximum=MAX_STRING_LENGTH):
+        _string(name, value)
+        if len(value) > maximum:
+            raise StandardLibraryError(
+                f"{name} exceeds {maximum} character limit",
+                code="E3009",
+                hint=f"Keep {name} at or below {maximum} characters.",
+            )
+
+    def _call_web(self, name, arguments):
+        if name == "create":
+            _arity("web.create", arguments, 1)
+            self._ui_text("web.create title", arguments[0], 256)
+            if not arguments[0]:
+                raise StandardLibraryError("web.create() title cannot be empty", code="E3004")
+            return self._host_call(lambda: self.host_bridge.create_web_app(arguments[0]))
+        if name in ("set_html", "set_css", "set_javascript"):
+            _arity(f"web.{name}", arguments, 2)
+            _string(f"web.{name}", arguments[0])
+            self._ui_text(f"web.{name} source", arguments[1])
+            return self._host_call(
+                lambda: self.host_bridge.web_operation(name, arguments[0], arguments[1])
+            )
+        if name in ("show", "close", "next_event"):
+            _arity(f"web.{name}", arguments, 1)
+            _string(f"web.{name}", arguments[0])
+            return self._host_call(
+                lambda: self.host_bridge.web_operation(name, arguments[0])
+            )
+        raise StandardLibraryError(
+            f"Unknown web function '{name}'",
+            code="E3001",
+            hint="Use create, set_html, set_css, set_javascript, show, close, or next_event.",
+        )
+
+    def _call_gui(self, name, arguments):
+        if name == "create_window":
+            _arity("gui.create_window", arguments, 3)
+            self._ui_text("gui.create_window title", arguments[0], 256)
+            if not arguments[0]:
+                raise StandardLibraryError("gui.create_window() title cannot be empty", code="E3004")
+            for dimension in arguments[1:]:
+                if type(dimension) is not int or not 1 <= dimension <= 4096:
+                    raise StandardLibraryError(
+                        "gui.create_window() width and height must be integers from 1 to 4096",
+                        code="E3004",
+                        hint="Pass positive integer window dimensions no greater than 4096.",
+                    )
+            return self._host_call(
+                lambda: self.host_bridge.create_window(arguments[0], arguments[1], arguments[2])
+            )
+        if name in ("label", "button", "text_input", "webview", "set_text", "set_enabled"):
+            _arity(f"gui.{name}", arguments, 3)
+            _string(f"gui.{name}", arguments[0])
+            self._ui_identifier(f"gui.{name} widget id", arguments[1])
+            if name == "set_enabled":
+                if type(arguments[2]) is not bool:
+                    raise StandardLibraryError("gui.set_enabled() requires a boolean value", code="E3003")
+            elif name == "webview":
+                _string("gui.webview app handle", arguments[2])
+            else:
+                self._ui_text(f"gui.{name} text", arguments[2], 4096 if name in ("button", "text_input") else MAX_STRING_LENGTH)
+            return self._host_call(
+                lambda: self.host_bridge.gui_operation(name, arguments[0], arguments[1], arguments[2])
+            )
+        if name in ("show", "close", "next_event"):
+            _arity(f"gui.{name}", arguments, 1)
+            _string(f"gui.{name} window handle", arguments[0])
+            return self._host_call(
+                lambda: self.host_bridge.gui_operation(name, arguments[0])
+            )
+        if name == "wait_event":
+            _arity("gui.wait_event", arguments, 2)
+            _string("gui.wait_event window handle", arguments[0])
+            timeout = arguments[1]
+            if type(timeout) is not int or not 0 <= timeout <= 30000:
+                raise StandardLibraryError(
+                    "gui.wait_event() timeout must be an integer from 0 to 30000 milliseconds",
+                    code="E3004",
+                    hint="Use a timeout between 0 and 30000 milliseconds.",
+                )
+            return self._host_call(
+                lambda: self.host_bridge.gui_operation(name, arguments[0], timeout)
+            )
+        raise StandardLibraryError(
+            f"Unknown gui function '{name}'",
+            code="E3001",
+            hint="Use create_window, label, button, text_input, webview, set_text, set_enabled, show, close, next_event, or wait_event.",
+        )
