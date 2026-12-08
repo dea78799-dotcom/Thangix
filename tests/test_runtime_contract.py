@@ -59,19 +59,19 @@ class RuntimeContractTests(unittest.TestCase):
 
 
     def test_stringification_rejects_cyclic_arrays(self):
-        source = "let values = [null]\\nvalues[0] = values\\nprint(values)"
+        source = "let values = [null]\nvalues[0] = values\nprint(values)"
         with self.assertRaisesRegex(RuntimeErrorThangix, "cyclic value") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
     def test_stringification_rejects_excessive_nesting(self):
         source = (
-            "let value = []\\n"
-            "let index = 0\\n"
-            "while index < 101 {\\n"
-            "  value = [value]\\n"
-            "  index = index + 1\\n"
-            "}\\n"
+            "let value = []\n"
+            "let index = 0\n"
+            "while index < 101 {\n"
+            "  value = [value]\n"
+            "  index = index + 1\n"
+            "}\n"
             "print(value)"
         )
         with self.assertRaisesRegex(RuntimeErrorThangix, "nesting exceeds 100") as caught:
@@ -80,7 +80,7 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_stringification_rejects_oversized_output(self):
         text = "x" * 500_001
-        source = f'let values = ["{text}", "{text}"]\\nprint(values)'
+        source = f'let values = ["{text}", "{text}"]\nprint(values)'
         with self.assertRaisesRegex(RuntimeErrorThangix, "Stringified value exceeds 1000000") as caught:
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
