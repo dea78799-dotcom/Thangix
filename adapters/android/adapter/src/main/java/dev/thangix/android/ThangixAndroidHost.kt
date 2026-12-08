@@ -259,7 +259,7 @@ class ThangixAndroidHost(
 
     private fun buildDocument(state: WebState): String {
         val scriptPolicy = if ("web.script" in granted) "'unsafe-inline'" else "'none'"
-        val csp = "<meta http-equiv=\"Content-Security-Policy\\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src " +
+        val csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src " +
             scriptPolicy + "; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">"
         val style = "<style>" + state.css.replace("</style", "<\\/style", ignoreCase = true) + "</style>"
         val script = if ("web.script" in granted && state.javascript.isNotEmpty()) {
