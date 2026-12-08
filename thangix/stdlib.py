@@ -161,7 +161,7 @@ def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
         try: return json.dumps(args[0], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        except (TypeError, ValueError): raise StandardLibraryError("json.stringify() received an unsupported value") from None
+        except (TypeError, ValueError, RecursionError): raise StandardLibraryError("json.stringify() received an unsupported value") from None
     if name == "parse":
         _arity("json.parse", args, 1)
         _string("json.parse", args[0])
@@ -170,7 +170,7 @@ def _json(name, args):
                 args[0],
                 parse_constant=_reject_json_constant,
             )
-        except (json.JSONDecodeError, ValueError) as error:
+        except (json.JSONDecodeError, ValueError, RecursionError) as error:
             if isinstance(error, json.JSONDecodeError):
                 detail = f"line {error.lineno}, column {error.colno}"
             else:
