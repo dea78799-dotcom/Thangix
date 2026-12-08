@@ -1,9 +1,10 @@
 from pathlib import Path
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
+from .diagnostics import DiagnosticError
 
-class RuntimeErrorThangix(Exception):
-    pass
+class RuntimeErrorThangix(DiagnosticError):
+    default_category = "runtime"
 
 class ReturnSignal(Exception):
     def __init__(self, value):
@@ -130,6 +131,7 @@ class Interpreter:
         self.max_steps = max_steps
         self.steps = 0
         self.loop_depth = 0
+        self.current_location = None
 
     def tick(self):
         self.steps += 1
@@ -155,7 +157,17 @@ class Interpreter:
 
     def execute(self, node):
         self.tick()
-        if isinstance(node, ast.Block):
+        if isinstance(node, ast.Located):
+            previous_location = self.current_location
+            self.current_location = (node.line, node.column)
+            try:
+                self.execute(node.statement)
+            except RuntimeErrorThangix as error:
+                error.set_location(node.line, node.column)
+                raise
+            finally:
+                self.current_location = previous_location
+        elif isinstance(node, ast.Block):
             for statement in node.statements:
                 self.execute(statement)
         elif isinstance(node, ast.Import):
