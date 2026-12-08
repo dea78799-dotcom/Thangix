@@ -81,6 +81,7 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E2003 | Division or modulo by zero |
 | E2004 | Invalid collection index or missing key |
 | E2005 | Incorrect argument count |
+| E2006 | Unknown or untrusted standard module |
 | E2007 | Execution resource limit exceeded |
 | E2008 | Undefined struct property or method |
 | E2009 | Invalid control-flow context |
