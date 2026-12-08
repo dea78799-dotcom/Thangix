@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — Standard-library diagnostics
+
+- Add stable standard-library diagnostic codes `E3001–E3009` with actionable hints.
+- Preserve diagnostic codes and hints when standard-library failures propagate through the runtime.
+- Attach the calling statement location to standard-library diagnostics.
+- Add regression tests for module lookup, argument count/type, math, JSON, random, list, input, and sandboxed file errors.
+- Document the standard-library diagnostic code family.
+
 ## 1.0.4 — Runtime diagnostic consistency
 
 - Assign stable codes at runtime error producer sites for invalid control flow, missing struct members, missing dictionary keys, invalid operations, and unsupported internal nodes.
