@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -5,6 +6,7 @@ from pathlib import Path
 from thangix.cli import run_source
 from thangix.parser import ParseError
 from thangix.runtime import RuntimeErrorThangix
+from thangix.windows_file_access import _is_local_drive
 
 
 class StandardLibraryTests(unittest.TestCase):
@@ -12,6 +14,20 @@ class StandardLibraryTests(unittest.TestCase):
         output = []
         run_source(source, output.append, input_fn=input_fn, file_root=file_root)
         return output
+
+    def test_windows_file_access_accepts_only_local_drive_roots(self):
+        self.assertTrue(_is_local_drive("C:"))
+        self.assertTrue(_is_local_drive("\\\\?\\C:"))
+        for drive in (
+            "",
+            "\\\\server\\share",
+            "\\\\?\\UNC\\server\\share",
+            "\\\\.\\C:",
+            "\\\\?\\GLOBALROOT",
+            "\\\\?\\Volume{12345678-1234-1234-1234-123456789abc}",
+        ):
+            with self.subTest(drive=drive):
+                self.assertFalse(_is_local_drive(drive))
 
     def test_math_module(self):
         self.assertEqual(self.execute("import math\nprint(math.sqrt(81))\nprint(math.pi > 3.0)"), ["9.0", "true"])
@@ -195,6 +211,93 @@ class StandardLibraryTests(unittest.TestCase):
                 self.skipTest("symbolic links are unavailable on this platform")
             with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
                 self.execute('import file\nfile.read_text("escape.txt")', file_root=directory)
+
+    def test_file_access_inside_existing_nested_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / ".thangix_data"
+            (data / "nested").mkdir(parents=True)
+            output = self.execute(
+                'import file\nfile.write_text("nested/notes.txt", "ok")\nprint(file.read_text("nested/notes.txt"))',
+                file_root=directory,
+            )
+            self.assertEqual(output, ["ok"])
+
+    def test_file_rejects_symlink_for_every_operation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside.txt"
+            outside.write_text("protected", encoding="utf-8")
+            data = root / ".thangix_data"
+            data.mkdir()
+            try:
+                (data / "link.txt").symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symbolic links are unavailable on this platform")
+
+            operations = (
+                'file.exists("link.txt")',
+                'file.read_text("link.txt")',
+                'file.write_text("link.txt", "overwrite")',
+                'file.append_text("link.txt", "append")',
+            )
+            for operation in operations:
+                with self.subTest(operation=operation):
+                    with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                        self.execute("import file\n" + operation, file_root=directory)
+
+            self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
+
+    @unittest.skipUnless(os.name in ("posix", "nt"), "hard-link checks require POSIX or Windows")
+    def test_file_rejects_hard_links_for_every_operation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside.txt"
+            outside.write_text("protected", encoding="utf-8")
+            data = root / ".thangix_data"
+            data.mkdir()
+            try:
+                os.link(outside, data / "linked.txt")
+            except (OSError, NotImplementedError):
+                self.skipTest("hard links are unavailable on this platform")
+
+            operations = (
+                'file.exists("linked.txt")',
+                'file.read_text("linked.txt")',
+                'file.write_text("linked.txt", "overwrite")',
+                'file.append_text("linked.txt", "append")',
+            )
+            for operation in operations:
+                with self.subTest(operation=operation):
+                    with self.assertRaisesRegex(RuntimeErrorThangix, "hard-linked files"):
+                        self.execute("import file\n" + operation, file_root=directory)
+
+            self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
+
+    def test_file_rejects_symlinked_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / ".thangix_data"
+            data.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "note.txt").write_text("protected", encoding="utf-8")
+            try:
+                (data / "linked").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symbolic links are unavailable on this platform")
+
+            operations = (
+                'file.exists("linked/note.txt")',
+                'file.read_text("linked/note.txt")',
+                'file.write_text("linked/note.txt", "overwrite")',
+                'file.append_text("linked/note.txt", "append")',
+            )
+            for operation in operations:
+                with self.subTest(operation=operation):
+                    with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                        self.execute("import file\n" + operation, file_root=directory)
+
+            self.assertEqual((outside / "note.txt").read_text(encoding="utf-8"), "protected")
 
     def test_file_rejects_symlinked_data_directory(self):
         with tempfile.TemporaryDirectory() as directory:
