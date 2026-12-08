@@ -7,6 +7,8 @@ from .diagnostics import DiagnosticError
 MAX_CALL_DEPTH = 40
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
+MAX_TOTAL_VALUE_ITEMS = 100_000
+MAX_TOTAL_VALUE_STRING_LENGTH = 1_000_000
 MAX_INTEGER_BITS = 4096
 
 class RuntimeErrorThangix(DiagnosticError):
@@ -248,7 +250,11 @@ class Interpreter:
                 raise RuntimeErrorThangix("Only struct instances have assignable properties", code="E2002")
             if node.name not in instance.fields:
                 raise RuntimeErrorThangix(f"Undefined property '{node.name}'", code="E2008")
-            instance.fields[node.name] = self.evaluate(node.value)
+            value = self.evaluate(node.value)
+            candidate = dict(instance.fields)
+            candidate[node.name] = value
+            self._validate_value(candidate)
+            instance.fields[node.name] = value
         elif isinstance(node, ast.IndexAssign):
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
@@ -257,17 +263,21 @@ class Interpreter:
                 self.validate_dictionary_key(index)
                 if index not in collection and len(collection) >= MAX_COLLECTION_ITEMS:
                     raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
-                self._validate_value(value)
+                candidate = collection.copy()
+                candidate[index] = value
+                self._validate_value(candidate)
                 collection[index] = value
             else:
                 if not isinstance(collection, list):
                     raise RuntimeErrorThangix("Indexed assignment requires an array or dictionary", code="E2002")
                 self.validate_index(collection, index)
-                self._validate_value(value)
+                candidate = collection.copy()
                 try:
-                    collection[index] = value
+                    candidate[index] = value
                 except IndexError:
                     raise RuntimeErrorThangix("Array index out of range", code="E2004") from None
+                self._validate_value(candidate)
+                collection[index] = value
         elif isinstance(node, ast.ExpressionStatement):
             self.evaluate(node.expression)
         elif isinstance(node, ast.If):
@@ -365,6 +375,8 @@ class Interpreter:
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if isinstance(instance, StandardModule):
                 try:
+                    if instance.name == "list" and node.name == "push" and len(arguments) == 2 and isinstance(arguments[0], list):
+                        self._validate_value(arguments[0] + [arguments[1]])
                     result = instance.call(node.name, arguments)
                     self._validate_value(result)
                     return result
@@ -444,7 +456,7 @@ class Interpreter:
                 self.require_array("push", array)
                 if len(array) >= MAX_COLLECTION_ITEMS:
                     raise RuntimeErrorThangix("Array exceeds 100000 item limit", code="E2007")
-                self._validate_value(value)
+                self._validate_value(array + [value])
                 array.append(value)
                 return len(array)
             if node.name == "pop":
@@ -544,10 +556,18 @@ class Interpreter:
     def _validate_value(cls, value):
         pending = [value]
         seen = set()
+        total_items = 0
+        total_string_length = 0
         while pending:
             current = pending.pop()
             if type(current) is str:
                 cls._validate_string_size(current)
+                total_string_length += len(current)
+                if total_string_length > MAX_TOTAL_VALUE_STRING_LENGTH:
+                    raise RuntimeErrorThangix(
+                        "Nested value graph exceeds 1000000 total string character limit",
+                        code="E2007",
+                    )
             elif isinstance(current, (list, dict)):
                 identity = id(current)
                 if identity in seen:
@@ -556,7 +576,29 @@ class Interpreter:
                 if len(current) > MAX_COLLECTION_ITEMS:
                     kind = "Array" if isinstance(current, list) else "Dictionary"
                     raise RuntimeErrorThangix(f"{kind} exceeds 100000 item limit", code="E2007")
-                pending.extend(current if isinstance(current, list) else current.values())
+                total_items += len(current)
+                if total_items > MAX_TOTAL_VALUE_ITEMS:
+                    raise RuntimeErrorThangix(
+                        "Nested value graph exceeds 100000 total collection item limit",
+                        code="E2007",
+                    )
+                if isinstance(current, list):
+                    pending.extend(current)
+                else:
+                    pending.extend(current.keys())
+                    pending.extend(current.values())
+            elif isinstance(current, ThangixInstance):
+                identity = id(current)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                total_items += len(current.fields)
+                if total_items > MAX_TOTAL_VALUE_ITEMS:
+                    raise RuntimeErrorThangix(
+                        "Nested value graph exceeds 100000 total collection item limit",
+                        code="E2007",
+                    )
+                pending.extend(current.fields.values())
 
     @staticmethod
     def require_builtin_arity(name, arguments, expected):
