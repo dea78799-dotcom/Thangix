@@ -294,7 +294,7 @@ class NativeBridgeTests(unittest.TestCase):
 
     def test_native_buffer_is_immutable_and_bounded(self):
         buffer = NativeBuffer(bytearray([1, 2, 3]))
-        self.assertEqual(buffer.data, b"\\x01\\x02\\x03")
+        self.assertEqual(buffer.data, bytes([1, 2, 3]))
         with self.assertRaises(AttributeError):
             buffer._data = b"changed"
         with self.assertRaises(ValueError):
