@@ -207,3 +207,18 @@ Phase J adds a host-only immutable registry and schema-bound NativeBridge signat
 Phase J does not add native loading, symbol lookup, JNI, callbacks, pointers, zero-copy, dynamic schemas, schema migrations, or platform-specific adapters. C/Rust fixture verification of record bytes remains a separate follow-up gate.
 
 - Regression coverage is in `tests/test_native_bridge.py`: exact schema lookup, immutable registry, missing registry/version, host-side record round-trip, wrong-schema rejection before adapter invocation, malformed output rejection, and aggregate input/output preflight.
+
+
+## 14. Phase L NativeBridge stability audit
+
+Phase L adds regression coverage for the shared resource and lifecycle invariants across
+mixed ABI types:
+- record plus bytes inputs are preflighted together before adapter invocation;
+- record input plus bytes output share the same 1 MiB aggregate budget;
+- bytes input plus record output share the same 1 MiB aggregate budget;
+- non-contiguous memoryviews are copied into independent immutable NativeBuffers;
+- adapter exceptions release the active-call slot so bridge closure can complete.
+
+These are regression tests only. They do not expand the Thangix source API, native ABI
+types, loader surface, or host capability set. The exact CI commit and platform results
+must be recorded in the Phase L pull request before the audit is marked complete.
