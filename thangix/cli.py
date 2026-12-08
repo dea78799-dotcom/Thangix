@@ -1,11 +1,16 @@
 import argparse
 import sys
 from pathlib import Path
+
 from . import __version__
 from .diagnostics import DiagnosticError, format_diagnostic
 from .lexer import Lexer
 from .parser import Parser
 from .runtime import Interpreter
+
+
+class CLIDiagnosticError(DiagnosticError):
+    default_category = "cli"
 
 
 def run_source(source, output=print, input_fn=input, file_root=None):
@@ -14,30 +19,84 @@ def run_source(source, output=print, input_fn=input, file_root=None):
     Interpreter(output=output, input_fn=input_fn, file_root=file_root).run(program)
 
 
-def main():
+def _report_error(error, source, source_name):
+    print(format_diagnostic(error, source, source_name), file=sys.stderr)
+    return 1
+
+
+def _read_source(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise CLIDiagnosticError(
+            "Source file does not exist.",
+            code="E4001",
+            hint="Check the path and file name, then try again.",
+        ) from None
+    except PermissionError:
+        raise CLIDiagnosticError(
+            "Permission denied while reading the source file.",
+            code="E4002",
+            hint="Choose a source file you have permission to read.",
+        ) from None
+    except UnicodeDecodeError:
+        raise CLIDiagnosticError(
+            "Source file is not valid UTF-8 text.",
+            code="E4004",
+            hint="Save the .thx source file using UTF-8 encoding.",
+        ) from None
+    except (OSError, ValueError):
+        raise CLIDiagnosticError(
+            "Unable to read the source file.",
+            code="E4003",
+            hint="Check that the path refers to a readable regular file.",
+        ) from None
+
+
+def main(argv=None):
     cli = argparse.ArgumentParser(
         prog="thangix",
-        description=f"Thangix programming language v{__version__}"
+        description=f"Thangix programming language v{__version__}",
+        allow_abbrev=False,
+    )
+    cli.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
     )
     cli.add_argument("file", help="Path to a .thx source file")
-    args = cli.parse_args()
+    args = cli.parse_args(argv)
     path = Path(args.file)
+
     if path.suffix != ".thx":
-        print("Error: source files must use the .thx extension.", file=sys.stderr)
-        return 2
+        return _report_error(
+            CLIDiagnosticError(
+                "Source files must use the .thx extension.",
+                code="E4005",
+                hint="Rename the source file with a .thx extension.",
+            ),
+            "",
+            str(path),
+        )
+
     try:
-        source = path.read_text(encoding="utf-8")
-    except OSError as error:
-        print(f"error[E0000]: {error}\n --> {path}", file=sys.stderr)
-        return 1
+        source = _read_source(path)
+        resolved_path = path.resolve()
+    except CLIDiagnosticError as error:
+        return _report_error(error, "", str(path))
+    except (OSError, RuntimeError):
+        error = CLIDiagnosticError(
+            "Unable to resolve the source file path.",
+            code="E4003",
+            hint="Check the path and ensure it does not contain a symbolic-link loop.",
+        )
+        return _report_error(error, "", str(path))
+
     try:
-        tokens = Lexer(source).tokenize()
-        program = Parser(tokens).parse()
-        Interpreter(file_root=path.resolve().parent).run(program)
+        run_source(source, file_root=resolved_path.parent)
         return 0
     except DiagnosticError as error:
-        print(format_diagnostic(error, source, str(path)), file=sys.stderr)
-        return 1
+        return _report_error(error, source, str(path))
 
 
 if __name__ == "__main__":
