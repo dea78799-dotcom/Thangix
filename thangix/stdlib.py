@@ -271,7 +271,7 @@ def _collections(name, args):
 
 
 MODULES = {
-    "math": (_math, {"pi": math.pi, "e": math.e}),
+    "math": (_math, {"pi": math.pi, "e": math.e, "tau": math.tau}),
     "string": (_string_module, {}),
     "list": (_list, {}),
     "random": (_random, {}),
