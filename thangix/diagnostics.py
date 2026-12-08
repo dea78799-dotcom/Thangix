@@ -51,10 +51,14 @@ class DiagnosticError(Exception):
             return "E2005", "Pass the number of arguments required by this function or method."
         if "unknown standard module" in text:
             return "E2006", "Use a module included in the Thangix standard library."
+        if text.startswith("unknown ") or " has no member " in text or " has no functions" in text:
+            return "E2011", "Check the standard-library module name and the member or function it provides."
         if "execution step limit" in text or "exceeds execution limit" in text:
             return "E2007", "Reduce repeated work or split the program into smaller operations."
         if any(term in text for term in ("requires a number", "requires a string", "type", "cannot compare", "requires an array", "must be an integer")):
             return "E2002", "Check the value types passed to this operation."
+        if any(text.startswith(prefix) for prefix in ("math.", "string.", "list.", "random.", "json.", "time.", "collections.", "io.", "file.")):
+            return "E2012", "Check the standard-library operation and its input or file-system conditions."
         return "E2099", "Review the operation and the values used by this statement."
 
     def set_location(self, line, column):
