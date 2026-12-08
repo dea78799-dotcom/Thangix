@@ -270,7 +270,7 @@ Built-ins validate argument counts and types.
 
 ## Execution safety
 
-The interpreter enforces an execution-step limit to stop programs that run indefinitely. This is a resource guard, not a security sandbox.
+The interpreter enforces an execution-step limit to stop programs that run indefinitely and a default maximum call depth of 40 for nested function and method calls. Exceeding either limit raises a Thangix runtime error (`E2007`). Call-depth accounting is restored when calls return or fail. These are resource guards, not a security sandbox.
 
 ## Current exclusions
 

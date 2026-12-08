@@ -3,6 +3,8 @@ from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError
 
+MAX_CALL_DEPTH = 40
+
 class RuntimeErrorThangix(DiagnosticError):
     default_category = "runtime"
 
@@ -58,6 +60,9 @@ class ThangixFunction:
         local = Environment(self.closure)
         for name, value in zip(self.declaration.parameters, arguments):
             local.define(name, value)
+        if interpreter.call_depth >= interpreter.max_call_depth:
+            raise RuntimeErrorThangix("Function call depth limit exceeded", code="E2007")
+        interpreter.call_depth += 1
         previous_loop_depth = interpreter.loop_depth
         interpreter.loop_depth = 0
         try:
@@ -70,6 +75,7 @@ class ThangixFunction:
             return None
         finally:
             interpreter.loop_depth = previous_loop_depth
+            interpreter.call_depth -= 1
 
 class ThangixStruct:
     def __init__(self, declaration, closure):
@@ -108,6 +114,9 @@ class BoundMethod:
         local.define("self", self.instance)
         for name, value in zip(self.declaration.parameters, arguments):
             local.define(name, value)
+        if interpreter.call_depth >= interpreter.max_call_depth:
+            raise RuntimeErrorThangix("Function call depth limit exceeded", code="E2007")
+        interpreter.call_depth += 1
         previous_loop_depth = interpreter.loop_depth
         interpreter.loop_depth = 0
         try:
@@ -120,6 +129,7 @@ class BoundMethod:
             return None
         finally:
             interpreter.loop_depth = previous_loop_depth
+            interpreter.call_depth -= 1
 
 
 class Interpreter:
@@ -130,6 +140,8 @@ class Interpreter:
         self.file_root = Path(file_root or Path.cwd()).resolve()
         self.max_steps = max_steps
         self.steps = 0
+        self.max_call_depth = MAX_CALL_DEPTH
+        self.call_depth = 0
         self.loop_depth = 0
         self.current_location = None
         self.last_location = None
