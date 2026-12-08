@@ -4,7 +4,7 @@ import math
 MAX_NUMBER_DIGITS = 1234
 MAX_STRING_LENGTH = 1_000_000
 
-KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
+KEYWORDS = {"let", "print", "if", "elif", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
 
 from .diagnostics import DiagnosticError
 
