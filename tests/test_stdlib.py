@@ -232,7 +232,7 @@ class StandardLibraryTests(unittest.TestCase):
 
             self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
 
-    @unittest.skipUnless(os.name == "posix", "descriptor-relative hard-link checks are POSIX-specific")
+    @unittest.skipUnless(os.name in ("posix", "nt"), "hard-link checks require POSIX or Windows")
     def test_file_rejects_hard_links_for_every_operation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -257,6 +257,32 @@ class StandardLibraryTests(unittest.TestCase):
                         self.execute("import file\n" + operation, file_root=directory)
 
             self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
+
+    def test_file_rejects_symlinked_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / ".thangix_data"
+            data.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "note.txt").write_text("protected", encoding="utf-8")
+            try:
+                (data / "linked").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symbolic links are unavailable on this platform")
+
+            operations = (
+                'file.exists("linked/note.txt")',
+                'file.read_text("linked/note.txt")',
+                'file.write_text("linked/note.txt", "overwrite")',
+                'file.append_text("linked/note.txt", "append")',
+            )
+            for operation in operations:
+                with self.subTest(operation=operation):
+                    with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                        self.execute("import file\n" + operation, file_root=directory)
+
+            self.assertEqual((outside / "note.txt").read_text(encoding="utf-8"), "protected")
 
     def test_file_rejects_symlinked_data_directory(self):
         with tempfile.TemporaryDirectory() as directory:
