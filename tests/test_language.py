@@ -111,6 +111,38 @@ class ThangixTests(unittest.TestCase):
             ["1"],
         )
 
+    def test_nested_value_graph_accepts_maximum_depth(self):
+        self.execute(
+            "let value = null\n"
+            "for i in range(100) { value = [value] }"
+        )
+
+    def test_nested_value_graph_rejects_depth_over_limit(self):
+        source = (
+            "let value = null\n"
+            "for i in range(101) { value = [value] }"
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "100 level nesting depth limit"):
+            self.execute(source)
+
+    def test_shared_collection_checks_deepest_reference_path(self):
+        source = (
+            "let shared = null\n"
+            "for i in range(99) { shared = [shared] }\n"
+            "let root = [shared, [shared]]"
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "100 level nesting depth limit"):
+            self.execute(source)
+
+    def test_deep_cyclic_collection_validation_terminates(self):
+        source = (
+            "let value = null\n"
+            "for i in range(50) { value = [value] }\n"
+            "push(value, value)\n"
+            "print(len(value))"
+        )
+        self.assertEqual(self.execute(source), ["2"])
+
     def test_function_without_return(self):
         self.assertEqual(self.execute('fn announce() { print("ready") }\nannounce()'), ["ready"])
 
