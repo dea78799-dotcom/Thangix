@@ -147,7 +147,7 @@ def secure_file_call(file_root, name, relative, text=None):
         return len(text)
     except FileAccessError:
         raise
-    except OSError as error:
+    except (OSError, ValueError) as error:
         if error.errno in (errno.ELOOP, errno.ENOTDIR):
             raise FileAccessError("symbolic links are not allowed in file paths") from None
         if error.errno == errno.ENOENT and name == "read_text":
