@@ -230,7 +230,6 @@ class NativeBridge:
         )
 
         input_bytes = 0
-        marshalled = []
         for index, (type_spec, value) in enumerate(zip(argument_types, arguments)):
             label = f"Argument {index + 1}"
             if type(type_spec) is NativeRecordType:
@@ -240,20 +239,23 @@ class NativeBridge:
                         f"{label} must be a decoded record matching its registered schema version",
                         code="E3003",
                     )
+                input_bytes += value.encoded_size
+            elif type_spec == "bytes" and type(value) is NativeBuffer:
+                input_bytes += value.size
+            if input_bytes > MAX_NATIVE_CALL_BYTES:
+                raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
+
+        marshalled = []
+        for index, (type_spec, value) in enumerate(zip(argument_types, arguments)):
+            label = f"Argument {index + 1}"
+            if type(type_spec) is NativeRecordType:
+                schema = self._schema_registry.resolve(type_spec.schema_id, type_spec.version)
                 try:
-                    buffer = encode_record(schema, value.values)
+                    marshalled.append(encode_record(schema, value.values))
                 except NativeRecordError as error:
                     raise NativeBridgeError(str(error), code=error.code) from None
-                input_bytes += buffer.size
-                if input_bytes > MAX_NATIVE_CALL_BYTES:
-                    raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
-                marshalled.append(buffer)
-                continue
-            if type_spec == "bytes" and type(value) is NativeBuffer:
-                input_bytes += value.size
-                if input_bytes > MAX_NATIVE_CALL_BYTES:
-                    raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
-            marshalled.append(_validate_value(type_spec, value, label))
+            else:
+                marshalled.append(_validate_value(type_spec, value, label))
         with self._condition:
             if self._closed:
                 raise NativeBridgeError(
