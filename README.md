@@ -86,6 +86,8 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E2008 | Undefined struct property or method |
 | E2009 | Invalid control-flow context |
 | E2010 | Uncaught thrown value |
+| E2011 | Unknown standard-library function or member |
+| E2012 | Standard-library operation failure |
 | E2099 | Unsupported internal syntax node |
 
 ## Example
@@ -124,7 +126,7 @@ Thangix currently uses a tree-walk interpreter implemented in Python. It is not 
 
 ## Diagnostics
 
-Diagnostics in v1.0.2 assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Parser token expectations use a stable syntax code, with dedicated codes for unsafe imports and duplicate declarations. Legacy classification remains as a compatibility fallback for runtime and parser call sites not yet migrated. Source excerpts are guarded against invalid line and column values. Existing exception classes and message text remain compatible with programs that embed the interpreter.
+Diagnostics in v1.0.2 assigns explicit stable codes at lexer failures, key parser validation points, and core runtime failures such as undefined variables, division by zero, invalid indexes, argument-count mismatches, and execution limits. Standard-library failures distinguish invalid inputs, unknown members, and operation failures. The formatter aligns source carets across tabs and wide Unicode characters while preserving exception classes and human-readable messages. Legacy classification remains as a compatibility fallback for call sites not yet migrated.
 
 Example CLI output:
 
