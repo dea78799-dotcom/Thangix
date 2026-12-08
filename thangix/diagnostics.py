@@ -65,7 +65,7 @@ class DiagnosticError(Exception):
 def _display_width(value):
     width = 0
     for character in value:
-        if character == "\\t":
+        if character == "\t":
             width += 4 - (width % 4)
         elif unicodedata.combining(character):
             continue
