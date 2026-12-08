@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add capability-checked `web` and `gui` standard modules through an explicit host adapter, including embedded WebView support and bounded event values.
+- Add a host bridge contract for Android and browser adapters; no native renderer or Android-specific implementation is claimed in this change.
+- Add regression tests for capability enforcement, opaque handles, GUI/Web integration, and adapter failures.
+
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
