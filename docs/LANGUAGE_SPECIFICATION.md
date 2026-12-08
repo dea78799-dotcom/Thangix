@@ -100,8 +100,10 @@ print(len(user))
 ```thangix
 if score >= 100 {
     print("passed")
-} else {
+} else if score >= 50 {
     print("keep learning")
+} else {
+    print("try again")
 }
 
 let i = 0
