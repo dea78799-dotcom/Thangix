@@ -82,10 +82,10 @@ class Parser:
             return True
         return False
     def check_any(self, *kinds): return self.peek().kind in kinds
-    def consume(self, kind, message):
+    def consume(self, kind, message, *, code="E0103"):
         if self.check(kind): return self.advance()
         t = self.peek()
-        raise ParseError(f"{message} at {t.line}:{t.column}")
+        raise ParseError(f"{message} at {t.line}:{t.column}", t.line, t.column, code=code)
     def skip_newlines(self):
         while self.match("NEWLINE"): pass
 
@@ -109,7 +109,8 @@ class Parser:
         if self.match("import"):
             return Import(self.consume(
                 "IDENT",
-                "Expected a trusted standard module name after 'import'; file paths and external modules are not allowed"
+                "Expected a trusted standard module name after 'import'; file paths and external modules are not allowed",
+                code="E0101"
             ).value)
         if self.match("struct"):
             name = self.consume("IDENT", "Expected struct name").value
@@ -127,7 +128,7 @@ class Parser:
                         while self.match(","):
                             parameters.append(self.consume("IDENT", "Expected parameter name").value)
                     if len(parameters) != len(set(parameters)):
-                        raise ParseError("Duplicate method parameter")
+                        raise ParseError("Duplicate method parameter", code="E0110")
                     self.consume(")", "Expected ')' after method parameters")
                     self.skip_newlines()
                     methods.append(Function(method_name, parameters, self.block()))
@@ -137,12 +138,12 @@ class Parser:
                 self.skip_newlines()
             self.consume("}", "Expected '}' after struct body")
             if len(fields) != len(set(fields)):
-                raise ParseError("Duplicate struct field")
+                raise ParseError("Duplicate struct field", code="E0111")
             method_names = [method.name for method in methods]
             if len(method_names) != len(set(method_names)):
-                raise ParseError("Duplicate struct method")
+                raise ParseError("Duplicate struct method", code="E0112")
             if set(fields) & set(method_names):
-                raise ParseError("A struct field and method cannot share a name")
+                raise ParseError("A struct field and method cannot share a name", code="E0113")
             return Struct(name, fields, methods)
         if self.match("fn"):
             name = self.consume("IDENT", "Expected function name").value
@@ -153,7 +154,7 @@ class Parser:
                 while self.match(","):
                     parameters.append(self.consume("IDENT", "Expected parameter name").value)
             if len(parameters) != len(set(parameters)):
-                raise ParseError("Duplicate function parameter")
+                raise ParseError("Duplicate function parameter", code="E0110")
             self.consume(")", "Expected ')' after parameters")
             self.skip_newlines()
             return Function(name, parameters, self.block())
@@ -220,7 +221,7 @@ class Parser:
                     return IndexAssign(target.collection, target.index, value)
                 if isinstance(target, Get):
                     return Set(target.object, target.name, value)
-                raise ParseError("Invalid assignment target")
+                raise ParseError("Invalid assignment target", code="E0114")
             self.current = start
         return ExpressionStatement(self.expression())
 
