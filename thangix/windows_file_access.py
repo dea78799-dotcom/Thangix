@@ -266,7 +266,7 @@ def secure_file_call(file_root, name, relative, text=None):
         if name == "exists":
             try:
                 file_handle = _open_handle(
-                    api, expected, _FILE_READ_ATTRIBUTES, _OPEN_EXISTING
+                    api, expected, _FILE_READ_ATTRIBUTES, _OPEN_EXISTING, directory=True
                 )
             except FileAccessError as error:
                 if str(error) == "file does not exist" or str(error) == "directory does not exist":
@@ -280,7 +280,7 @@ def secure_file_call(file_root, name, relative, text=None):
         if name in ("write_text", "append_text"):
             access |= _FILE_WRITE_DATA | _FILE_APPEND_DATA
             disposition = _OPEN_ALWAYS
-        file_handle = _open_handle(api, expected, access, disposition)
+        file_handle = _open_handle(api, expected, access, disposition, directory=True)
         standard = _inspect_file(api, file_handle, expected)
 
         import msvcrt
