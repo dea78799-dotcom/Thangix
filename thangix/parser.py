@@ -99,7 +99,11 @@ class Parser:
 
     def statement(self):
         token = self.peek()
-        return Located(self._statement(), token.line, token.column)
+        try:
+            return Located(self._statement(), token.line, token.column)
+        except ParseError as error:
+            error.set_location(token.line, token.column)
+            raise
 
     def _statement(self):
         if self.match("import"):
