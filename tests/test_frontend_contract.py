@@ -44,7 +44,7 @@ class LexerContractTests(unittest.TestCase):
         )
 
     def test_string_escapes_are_decoded(self):
-        token = self.tokenize(r'"line\\nnext\\t\\"quote\\"\\slash"')[0]
+        token = self.tokenize(r'"line\nnext\t\"quote\"\\slash"')[0]
         self.assertEqual(token.kind, "STRING")
         self.assertEqual(token.value, 'line\nnext\t"quote"\\slash')
 
