@@ -118,5 +118,7 @@ class RuntimeContractTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "must be finite") as caught:
             self.execute('print(to_number("1e999"))')
         self.assertEqual(caught.exception.code, "E2007")
-\nif __name__ == "__main__":
+
+
+if __name__ == "__main__":
     unittest.main()
