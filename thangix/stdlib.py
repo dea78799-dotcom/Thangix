@@ -341,7 +341,7 @@ class StandardModule:
             or bool(windows_relative.drive)
             or ".." in relative.parts
             or ".." in windows_relative.parts
-            or "\\x00" in value
+            or "\x00" in value
         ):
             raise StandardLibraryError("file path must stay inside the Thangix data directory", code="E3007", hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.")
         root = self.file_root / ".thangix_data"
