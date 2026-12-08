@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v0.10.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v0.11.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -107,7 +107,7 @@ Thangix currently uses a tree-walk interpreter implemented in Python. It is not 
 
 ## Diagnostics
 
-Diagnostics v1.0.0 provides stable error codes, source locations, source-line excerpts, carets, and actionable hints for lexer, parser, and runtime errors. Existing exception classes and message text remain compatible with programs that embed the interpreter.
+Diagnostics v1.1.0 provides stable error codes, source locations, source-line excerpts, aligned carets, and actionable hints for lexer, parser, and runtime errors. Explicit codes can be assigned at error sites. Caret alignment accounts for tabs and wide Unicode characters. Existing exception classes and message text remain compatible with programs that embed the interpreter.
 
 Example CLI output:
 
