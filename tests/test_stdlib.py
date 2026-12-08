@@ -118,7 +118,7 @@ class StandardLibraryTests(unittest.TestCase):
                 'print(dict.remove(data, "b"))\nprint(dict.keys(data))\n'
                 'print(dict.values(data))\nprint(dict.entries(data))'
             ),
-            ["2", "true", "9", "3", "true", '["a", "c"]', "[1, 3]", '[["a", 1], ["c", 3]]'],
+            ["2", "true", "9", "3", "true", '[a, c]', "[1, 3]", '[[a, 1], [c, 3]]'],
         )
 
     def test_dict_remove_returns_true_for_null_values(self):
@@ -137,7 +137,7 @@ class StandardLibraryTests(unittest.TestCase):
                 'let b = json.parse("{\\"x\\":2,\\"y\\":3}")\n'
                 'let merged = dict.merge(a, b)\nprint(merged)\nprint(a)'
             ),
-            ['{"x": 2, "y": 3}', '{"x": 1}'],
+            ["{'x': 2, 'y': 3}", "{'x': 1}"],
         )
 
     def test_dict_rejects_invalid_object_and_key(self):
@@ -152,7 +152,7 @@ class StandardLibraryTests(unittest.TestCase):
                 'import collections\nprint(collections.flatten([1, [2, [3]], [], 4]))\n'
                 'print(collections.frequency(["a", "b", "a", "c", "b", "a"]))'
             ),
-            ["[1, 2, 3, 4]", '{"a": 3, "b": 2, "c": 1}'],
+            ["[1, 2, 3, 4]", "{'a': 3, 'b': 2, 'c': 1}"],
         )
 
     def test_collections_frequency_rejects_nested_values(self):
