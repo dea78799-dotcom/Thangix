@@ -112,7 +112,7 @@ class StandardLibraryTests(unittest.TestCase):
     def test_dict_module_operations(self):
         self.assertEqual(
             self.execute(
-                'import dict\nlet data = json.parse("{\\"a\\":1,\\"b\\":2}")\n'
+                'import dict\nimport json\nlet data = json.parse("{\\"a\\":1,\\"b\\":2}")\n'
                 'print(dict.size(data))\nprint(dict.has(data, "a"))\n'
                 'print(dict.get(data, "missing", 9))\nprint(dict.set(data, "c", 3))\n'
                 'print(dict.remove(data, "b"))\nprint(dict.keys(data))\n'
@@ -124,7 +124,7 @@ class StandardLibraryTests(unittest.TestCase):
     def test_dict_merge_returns_new_dictionary(self):
         self.assertEqual(
             self.execute(
-                'import dict\nlet a = json.parse("{\\"x\\":1}")\n'
+                'import dict\nimport json\nlet a = json.parse("{\\"x\\":1}")\n'
                 'let b = json.parse("{\\"x\\":2,\\"y\\":3}")\n'
                 'let merged = dict.merge(a, b)\nprint(merged)\nprint(a)'
             ),
@@ -135,7 +135,7 @@ class StandardLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires a dictionary"):
             self.execute('import dict\ndict.size([1])')
         with self.assertRaisesRegex(RuntimeErrorThangix, "key must be a string"):
-            self.execute('import dict\ndict.get(json.parse("{\\"a\\":1}"), 1)')
+            self.execute('import dict\nimport json\ndict.get(json.parse("{\\"a\\":1}"), 1)')
 
     def test_collections_flatten_and_frequency(self):
         self.assertEqual(
