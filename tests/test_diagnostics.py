@@ -67,6 +67,27 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(str(error), "Division or modulo by zero")
         self.assertEqual(error.code, "E2003")
 
+    def test_explicit_diagnostic_code_overrides_legacy_message_classification(self):
+        error = RuntimeErrorThangix("custom message", code="E2998", hint="Use a supported value.")
+        self.assertEqual(error.code, "E2998")
+        self.assertEqual(error.hint, "Use a supported value.")
+
+    def test_caret_accounts_for_tabs(self):
+        error = RuntimeErrorThangix("problem", line=1, column=3)
+        rendered = format_diagnostic(error, "\\tX")
+        self.assertIn("    X\\n   |     ^", rendered)
+
+    def test_caret_accounts_for_wide_unicode_characters(self):
+        error = RuntimeErrorThangix("problem", line=1, column=2)
+        rendered = format_diagnostic(error, "界x")
+        self.assertIn("界x\\n   |   ^", rendered)
+
+    def test_location_outside_source_does_not_crash(self):
+        error = RuntimeErrorThangix("problem", line=99, column=1)
+        rendered = format_diagnostic(error, "one line")
+        self.assertIn("<input>:99:1", rendered)
+        self.assertIn("hint:", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
