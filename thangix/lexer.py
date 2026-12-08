@@ -1,6 +1,7 @@
 from .tokens import Token
 import math
 
+MAX_SOURCE_LENGTH = 1_000_000
 MAX_NUMBER_DIGITS = 1234
 
 KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
@@ -33,6 +34,8 @@ class Lexer:
         return ch
 
     def tokenize(self):
+        if len(self.source) > MAX_SOURCE_LENGTH:
+            raise LexerError("Source exceeds 1000000 character input limit", 1, 1, code="E0004")
         result = []
         while self.peek() != "\0":
             ch = self.peek()
