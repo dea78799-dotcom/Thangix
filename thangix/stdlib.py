@@ -104,7 +104,18 @@ def _string_module(name, args):
             raise StandardLibraryError(f"string.{name}() result exceeds execution limit (1 MB)")
         return result
     if name == "split":
-        if len(args) == 1: return value.split()
+        if len(args) == 1:
+            count = 0
+            inside_word = False
+            for character in value:
+                if character.isspace():
+                    inside_word = False
+                elif not inside_word:
+                    count += 1
+                    inside_word = True
+                    if count > MAX_COLLECTION_ITEMS:
+                        raise StandardLibraryError("string.split() result exceeds execution limit (100,000 items)")
+            return value.split()
         _string("string.split", args[1])
         if not args[1]:
             raise StandardLibraryError("string.split() separator cannot be empty")
@@ -183,12 +194,19 @@ def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
         try:
-            result = json.dumps(args[0], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-            if len(result) > MAX_STRING_LENGTH:
-                raise StandardLibraryError("json.stringify() result exceeds execution limit (1 MB)")
-            return result
-        except (TypeError, ValueError, RecursionError):
+            encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            chunks = []
+            total_length = 0
+            for chunk in encoder.iterencode(args[0]):
+                total_length += len(chunk)
+                if total_length > MAX_STRING_LENGTH:
+                    raise StandardLibraryError("json.stringify() result exceeds execution limit (1 MB)")
+                chunks.append(chunk)
+            return "".join(chunks)
+        except (TypeError, ValueError):
             raise StandardLibraryError("json.stringify() received an unsupported value") from None
+        except RecursionError:
+            raise StandardLibraryError("json.stringify() nesting exceeds execution limit") from None
     if name == "parse":
         _arity("json.parse", args, 1)
         _string("json.parse", args[0])
@@ -308,7 +326,10 @@ class StandardModule:
 
     def _call_io(self, name, arguments):
         if name == "print":
-            self.output(" ".join(self.stringify(value) for value in arguments))
+            parts = [self.stringify(value) for value in arguments]
+            if sum(map(len, parts)) + max(0, len(parts) - 1) > MAX_STRING_LENGTH:
+                raise StandardLibraryError("io.print() output exceeds execution limit (1 MB)")
+            self.output(" ".join(parts))
             return None
         if name in ("read_line", "read_number"):
             _arity(f"io.{name}", arguments, 0, 1)
