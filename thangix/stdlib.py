@@ -31,6 +31,7 @@ class StandardLibraryError(Exception):
         if any(term in text for term in (
             "requires", "must be", "cannot be empty", "minimum exceeds maximum",
             "is a constant", "invalid json", "unsupported value", "invalid constant",
+            "not a valid number",
         )):
             return "E2002"
         return "E2012"
