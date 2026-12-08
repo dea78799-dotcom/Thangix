@@ -323,7 +323,7 @@ class Interpreter:
                 try:
                     return instance.call(node.name, arguments)
                 except StandardLibraryError as error:
-                    raise RuntimeErrorThangix(str(error)) from None
+                    raise RuntimeErrorThangix(str(error), code=error.code, hint=error.hint) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have methods", code="E2002")
             method = instance.struct_type.methods.get(node.name)
