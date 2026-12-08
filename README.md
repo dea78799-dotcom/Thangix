@@ -47,7 +47,7 @@ Thangix source files use the `.thx` extension.
 - Parentheses and operator precedence
 - Runtime execution-step limit
 - Frontend resource limits: 5 MB source files, 500,000 tokens, and 100,000 parsed statements
-- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`
+- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, `file`, and `native`
 
 ## Standard library example
 
@@ -146,7 +146,7 @@ See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default
 
 ## Runtime model and limitations
 
-Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
+Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet. Native calls are available only through an explicitly injected, capability-gated host bridge; Thangix does not load arbitrary native libraries.
 
 ## Diagnostics
 
