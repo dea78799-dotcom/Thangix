@@ -116,7 +116,7 @@ adapters and registrations that the embedding application explicitly trusts.
 - `E3006`: JSON parsing or serialization failure.
 - `E3007`: blocked or invalid sandboxed file path.
 - `E3008`: file read/write failure.
-- `E3009`: file, string, or collection size limit exceeded.
+- `E3009`: file, string, collection, or native bridge size/call limit exceeded.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
