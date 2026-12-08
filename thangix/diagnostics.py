@@ -61,6 +61,20 @@ class DiagnosticError(Exception):
             self.line, self.column = line, column
 
 
+def _display_width(value):
+    width = 0
+    for character in value:
+        if character == "\\t":
+            width += 4 - (width % 4)
+        elif unicodedata.combining(character):
+            continue
+        elif unicodedata.east_asian_width(character) in ("W", "F"):
+            width += 2
+        else:
+            width += 1
+    return width
+
+
 def format_diagnostic(error, source, source_name="<input>"):
     if not isinstance(error, DiagnosticError):
         error = DiagnosticError(str(error))
@@ -71,14 +85,16 @@ def format_diagnostic(error, source, source_name="<input>"):
 
     if error.line is not None and 1 <= error.line <= len(lines):
         line_text = lines[error.line - 1]
-        width = len(str(error.line))
+        expanded_line = line_text.expandtabs(4)
         column = max(1, error.column or 1)
-        caret_padding = " " * min(column - 1, len(line_text))
+        prefix = line_text[:min(column - 1, len(line_text))]
+        caret_padding = " " * _display_width(prefix.expandtabs(4))
+        width = len(str(error.line))
         output.extend([
             " " * (width + 1) + " |",
-            f" {error.line:>{width}} | {line_text}",
+            f" {error.line:>{width}} | {expanded_line}",
             " " * (width + 1) + " | " + caret_padding + "^",
         ])
 
     output.append(f" hint: {error.hint}")
-    return "\n".join(output)
+    return "\\n".join(output)
