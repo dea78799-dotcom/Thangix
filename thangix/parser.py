@@ -82,10 +82,10 @@ class Parser:
             return True
         return False
     def check_any(self, *kinds): return self.peek().kind in kinds
-    def consume(self, kind, message):
+    def consume(self, kind, message, code="E0103"):
         if self.check(kind): return self.advance()
         t = self.peek()
-        raise ParseError(f"{message} at {t.line}:{t.column}", t.line, t.column, code="E0103")
+        raise ParseError(f"{message} at {t.line}:{t.column}", t.line, t.column, code=code)
     def skip_newlines(self):
         while self.match("NEWLINE"): pass
 
@@ -109,7 +109,7 @@ class Parser:
         if self.match("import"):
             return Import(self.consume(
                 "IDENT",
-                "Expected a trusted standard module name after 'import'; file paths and external modules are not allowed"
+                "Expected a trusted standard module name after 'import'; file paths and external modules are not allowed", "E0101"
             ).value)
         if self.match("struct"):
             name = self.consume("IDENT", "Expected struct name").value
