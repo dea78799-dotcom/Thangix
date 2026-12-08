@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `switch` / `case` / `default` multi-branch selection with single selector evaluation and first-match behavior.
+- Keep boolean matching distinct from numeric matching and reject non-scalar switch values.
+- Add parser diagnostics and regression tests for switch branch structure and runtime semantics.
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
