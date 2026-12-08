@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v0.9.1** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v0.10.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -103,3 +103,19 @@ GitHub Actions runs the unit tests and example programs on pushes to `main` and 
 ## Runtime model and limitations
 
 Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
+
+
+## Diagnostics
+
+Diagnostics v1.0.0 provides stable error codes, source locations, source-line excerpts, carets, and actionable hints for lexer, parser, and runtime errors. Existing exception classes and message text remain compatible with programs that embed the interpreter.
+
+Example CLI output:
+
+```text
+error[E2001]: Undefined variable 'score'
+ --> main.thx:4:7
+  |
+4 | print(score)
+  |       ^
+ hint: Declare the variable with let or check its spelling and scope.
+```
