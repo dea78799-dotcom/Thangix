@@ -1,4 +1,6 @@
-# Changelog
+# Unreleased
+
+- Add a design proposal for capability-gated native interoperability, a restricted C ABI profile, and staged native integration verification. No native FFI or dynamic library loading is implemented by this documentation change.
 
 ## 1.4.0 — Smart diagnostic suggestions
 
