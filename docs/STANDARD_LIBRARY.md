@@ -75,10 +75,18 @@ source file. Paths must be relative; absolute paths, parent-directory traversal,
 symbolic links in the data directory or requested path are rejected. The API does not
 expose file deletion or unrestricted system access.
 
-The path checks protect against ordinary path traversal and pre-existing symbolic links.
-They are not a race-free security boundary against another process that can concurrently
-replace directories or files between validation and the operating-system file operation.
-Do not use the file module as a sandbox against a hostile process with write access to the
+On POSIX systems that provide descriptor-relative file operations and O_NOFOLLOW,
+the implementation opens the data directory and each parent directory through pinned
+directory descriptors. File operations do not follow symbolic links, and regular files
+with multiple hard links are rejected. This prevents path-component replacement from
+redirecting an operation after its parent directory has been opened.
+
+On Windows and platforms without the required POSIX APIs, the interpreter uses the
+portable path-validation fallback. That fallback still has a time-of-check/time-of-use
+window if another process can concurrently replace filesystem entries. The POSIX path
+also does not defend against every form of hostile filesystem manipulation, such as
+mount-point changes or a process that can modify the opened file itself. Do not treat
+the file module as a security sandbox against a hostile process with write access to the
 same filesystem locations.
 - `file.exists(path)`: checks whether a regular file exists.
 - `file.read_text(path)`: reads UTF-8 text.
