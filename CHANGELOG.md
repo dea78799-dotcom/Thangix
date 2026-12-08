@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — CLI diagnostics
+
+- Add stable CLI diagnostic codes `E4001–E4005` for missing, inaccessible, unreadable, invalid UTF-8, and incorrectly named source files.
+- Route CLI source-loading and interpreter failures through the shared diagnostic formatter.
+- Reuse `run_source()` in the CLI to keep command-line and embedded execution behavior consistent.
+- Add `--version` and disable ambiguous abbreviated CLI options.
+- Add CLI regression tests for file loading, diagnostic output, version reporting, and successful execution.
+
 ## 1.1.0 — Standard-library diagnostics
 
 - Add stable standard-library diagnostic codes `E3001–E3009` with actionable hints.
