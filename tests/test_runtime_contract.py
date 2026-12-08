@@ -12,6 +12,42 @@ class RuntimeContractTests(unittest.TestCase):
         Interpreter(output=output.append, max_steps=max_steps).run(program)
         return output
 
+    def test_array_scalar_replacement_skips_full_graph_validation(self):
+        class TrackingInterpreter(Interpreter):
+            def __init__(self):
+                self.value_validation_calls = 0
+                super().__init__(output=lambda value: None)
+
+            def _validate_value(self, value, additional_items=()):
+                self.value_validation_calls += 1
+                return super()._validate_value(value, additional_items)
+
+        for replacement in ("1", "1.5", "true", "null"):
+            with self.subTest(replacement=replacement):
+                program = Parser(
+                    Lexer(f"let values = [0]\nvalues[0] = {replacement}").tokenize()
+                ).parse()
+                interpreter = TrackingInterpreter()
+                interpreter.run(program)
+                self.assertEqual(interpreter.value_validation_calls, 1)
+
+    def test_array_string_replacement_keeps_full_graph_validation(self):
+        class TrackingInterpreter(Interpreter):
+            def __init__(self):
+                self.value_validation_calls = 0
+                super().__init__(output=lambda value: None)
+
+            def _validate_value(self, value, additional_items=()):
+                self.value_validation_calls += 1
+                return super()._validate_value(value, additional_items)
+
+        program = Parser(
+            Lexer('let values = [0]\nvalues[0] = "safe"').tokenize()
+        ).parse()
+        interpreter = TrackingInterpreter()
+        interpreter.run(program)
+        self.assertEqual(interpreter.value_validation_calls, 2)
+
     def test_nested_function_captures_enclosing_local_scope(self):
         source = (
             "fn outer(value) {\n"
