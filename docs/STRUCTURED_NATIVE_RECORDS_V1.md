@@ -221,4 +221,4 @@ mixed ABI types:
 
 These are regression tests only. They do not expand the Thangix source API, native ABI
 types, loader surface, or host capability set. The exact CI commit and platform results
-must be recorded in the Phase L pull request before the audit is marked complete.
+must be recorded in the Phase L pull request before the audit is marked complete. The tests are intentionally limited to host-side regression behavior and do not authorize additional native capabilities.
