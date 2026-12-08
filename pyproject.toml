@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thangix-lang"
+dynamic = ["version"]
+description = "An experimental general-purpose programming language and interpreter."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: Other/Proprietary License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Interpreters",
+]
+
+[project.scripts]
+thangix = "thangix.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "thangix.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["thangix*"]
+exclude = ["tests*", "examples*", "website*"]
