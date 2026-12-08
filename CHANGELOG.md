@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Reset transient execution, loop, call-depth, and source-location state for each `Interpreter.run()` call while preserving intentional top-level globals for multi-run and REPL-style embedding.
+- Add regression tests for interpreter reuse after runtime errors and execution-limit failures.
+
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
