@@ -8,6 +8,8 @@ on:
       - "thangix/**"
       - "tests/**"
       - "examples/**"
+      - "pyproject.toml"
+      - "README.md"
       - ".github/workflows/tests.yml"
   pull_request:
     branches: [main]
@@ -15,6 +17,8 @@ on:
       - "thangix/**"
       - "tests/**"
       - "examples/**"
+      - "pyproject.toml"
+      - "README.md"
       - ".github/workflows/tests.yml"
 
 # Cancel older runs for the same branch when a newer commit arrives.
@@ -68,3 +72,60 @@ jobs:
         run: python -m thangix examples/structs.thx
       - name: Run standard library example
         run: python -m thangix examples/standard_library.thx
+
+  package:
+    name: Build and smoke-test Python distributions
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel and source distribution
+        run: |
+          python -m pip install --upgrade build
+          python -m build --sdist --wheel
+      - name: Install wheel and verify installed CLI outside the source tree
+        run: |
+          python -m pip install --no-deps dist/*.whl
+          python - <<'PY'
+          import os
+          import pathlib
+          import subprocess
+          import tempfile
+
+          repository = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+          with tempfile.TemporaryDirectory() as working_directory:
+              version = subprocess.run(
+                  ["thangix", "--version"],
+                  cwd=working_directory,
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              if version.stdout.strip() != "thangix 1.4.0":
+                  raise SystemExit(f"Unexpected CLI version: {version.stdout!r}")
+
+              example = subprocess.run(
+                  ["thangix", str(repository / "examples" / "hello.thx")],
+                  cwd=working_directory,
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              if "Hello from Thangix" not in example.stdout:
+                  raise SystemExit(f"Installed CLI smoke test failed: {example.stdout!r}")
+
+              module = subprocess.run(
+                  [os.environ.get("PYTHON", "python"), "-m", "thangix", "--version"],
+                  cwd=working_directory,
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              if module.stdout.strip() != "thangix 1.4.0":
+                  raise SystemExit(f"Unexpected module CLI version: {module.stdout!r}")
+          PY
