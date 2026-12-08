@@ -4,7 +4,7 @@ import math
 CAPABILITIES = frozenset(("web.content", "web.script", "gui.window"))
 _OPERATION_CAPABILITIES = {
     "web.create": ("web.content",),
-    "web.set_html": ("web.content",),
+    "web.set_html": ("web.content", "web.script"),
     "web.set_css": ("web.content",),
     "web.set_javascript": ("web.script",),
     "web.show": ("web.content",),
