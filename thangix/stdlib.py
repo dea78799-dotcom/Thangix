@@ -117,7 +117,7 @@ def _string_module(name, args):
                 raise StandardLibraryError("string.split() result exceeds 100000 item limit", code="E3009", hint="Split the text into no more than 100000 items.")
             result = value.split(args[1])
         if len(result) > MAX_COLLECTION_ITEMS:
-            raise StandardLibraryError("string.split() result exceeds 100000 item limit")
+            raise StandardLibraryError("string.split() result exceeds 100000 item limit", code="E3009", hint="Split the text into no more than 100000 items.")
         return result
     if name in ("contains", "starts_with", "ends_with"):
         _string(f"string.{name}", args[1])
