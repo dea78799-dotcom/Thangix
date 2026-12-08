@@ -217,6 +217,16 @@ class StandardLibraryTests(unittest.TestCase):
         self.assertTrue(caught.exception.hint)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
 
+
+    def test_io_output_failure_has_stable_diagnostic(self):
+        def unavailable(_value):
+            raise OSError
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source('import io\\nio.print("hello")', output=unavailable)
+        self.assertEqual(caught.exception.code, "E3005")
+        self.assertTrue(caught.exception.hint)
+        self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
+
     def test_file_size_limit_has_dedicated_code(self):
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / ".thangix_data"
