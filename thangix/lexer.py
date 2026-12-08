@@ -1,4 +1,7 @@
 from .tokens import Token
+import math
+
+MAX_NUMBER_DIGITS = 1234
 
 KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
 
@@ -72,7 +75,14 @@ class Lexer:
             chars.append(self.advance())
             while self.peek().isdigit():
                 chars.append(self.advance())
-            return Token("NUMBER", float("".join(chars)), line, col)
+            if len(chars) > MAX_NUMBER_DIGITS:
+                raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
+            value = float("".join(chars))
+            if not math.isfinite(value):
+                raise LexerError("Numeric literal is outside the supported range", line, col, code="E0004")
+            return Token("NUMBER", value, line, col)
+        if len(chars) > MAX_NUMBER_DIGITS:
+            raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
         return Token("NUMBER", int("".join(chars)), line, col)
 
     def identifier(self):
