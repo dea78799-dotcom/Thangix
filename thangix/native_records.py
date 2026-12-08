@@ -103,16 +103,19 @@ _RECORD_TOKEN = object()
 class NativeRecord:
     """Immutable decoded record bound to one immutable schema definition."""
 
-    __slots__ = ("_schema", "_values")
+    __slots__ = ("_schema", "_values", "_encoded_size")
 
-    def __init__(self, schema, values, *, _token=None):
+    def __init__(self, schema, values, *, _token=None, encoded_size=None):
         if _token is not _RECORD_TOKEN or type(schema) is not RecordSchema:
             raise TypeError("NativeRecord instances are created by decode_record()")
         values = tuple(values)
         if len(values) != len(schema.fields):
             raise ValueError("record value count does not match schema")
+        if type(encoded_size) is not int or not THXR_HEADER_SIZE <= encoded_size <= MAX_RECORD_BYTES:
+            raise ValueError("decoded record size is invalid")
         object.__setattr__(self, "_schema", schema)
         object.__setattr__(self, "_values", values)
+        object.__setattr__(self, "_encoded_size", encoded_size)
 
     def __setattr__(self, _name, _value):
         raise AttributeError("NativeRecord is immutable")
@@ -128,6 +131,11 @@ class NativeRecord:
     @property
     def version(self):
         return self._schema.version
+
+    @property
+    def encoded_size(self):
+        """Canonical encoded size, retained for pre-allocation call-budget checks."""
+        return self._encoded_size
 
     @property
     def values(self):
@@ -310,7 +318,7 @@ def decode_record(schema, encoded):
         values.append(value)
     if offset != len(data):
         raise NativeRecordError("record contains trailing payload bytes")
-    return NativeRecord(schema, values, _token=_RECORD_TOKEN)
+    return NativeRecord(schema, values, _token=_RECORD_TOKEN, encoded_size=len(data))
 
 
 @dataclass(frozen=True, slots=True)
