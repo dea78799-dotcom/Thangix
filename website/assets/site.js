@@ -183,6 +183,7 @@ greet(language)</textarea><div class="panel-head"><span>Thangix source</span><bu
     const link = event.target.closest("a");
     if (!link || link.origin !== window.location.origin || !link.pathname.startsWith("/")) return;
     if (link.target === "_blank" || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.hash && link.pathname === window.location.pathname) return;
     event.preventDefault();
     history.pushState({}, "", link.pathname + link.hash);
     render();
