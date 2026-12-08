@@ -22,12 +22,12 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_lexer_invalid_escape_points_to_escape(self):
         with self.assertRaises(LexerError) as caught:
-            Lexer(r'print("a\q")').tokenize()
+            Lexer(r'print("a\\q")').tokenize()
         self.assertEqual(caught.exception.code, "E0003")
         self.assertEqual((caught.exception.line, caught.exception.column), (1, 9))
 
     def test_parser_error_has_code_and_location(self):
-        tokens = Lexer("let value =\n").tokenize()
+        tokens = Lexer("let value =\\n").tokenize()
         with self.assertRaises(ParseError) as caught:
             Parser(tokens).parse()
         self.assertEqual(caught.exception.category, "parser")
@@ -42,12 +42,12 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_runtime_error_has_statement_location(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            run_source("let value = 1\nprint(missing)")
+            run_source("let value = 1\\nprint(missing)")
         self.assertEqual(caught.exception.code, "E2001")
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
 
     def test_nested_function_error_uses_failing_statement_location(self):
-        source = "fn fail() {\n  print(missing)\n}\nfail()"
+        source = "fn fail() {\\n  print(missing)\\n}\\nfail()"
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source(source)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 3))
@@ -55,7 +55,7 @@ class DiagnosticsTests(unittest.TestCase):
     def test_format_includes_excerpt_and_hint(self):
         error = RuntimeErrorThangix("Undefined variable 'score'")
         error.set_location(2, 7)
-        rendered = format_diagnostic(error, "let score = 1\nprint(missing)", "main.thx")
+        rendered = format_diagnostic(error, "let score = 1\\nprint(missing)", "main.thx")
         self.assertIn("error[E2001]", rendered)
         self.assertIn("main.thx:2:7", rendered)
         self.assertIn("print(missing)", rendered)
@@ -74,13 +74,15 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_caret_accounts_for_tabs(self):
         error = RuntimeErrorThangix("problem", line=1, column=3)
-        rendered = format_diagnostic(error, "\\tX")
-        self.assertIn("    X\\n   |     ^", rendered)
+        rendered = format_diagnostic(error, chr(9) + "X")
+        self.assertIn("    X", rendered)
+        self.assertTrue(rendered.splitlines()[-2].endswith("     ^"))
 
     def test_caret_accounts_for_wide_unicode_characters(self):
         error = RuntimeErrorThangix("problem", line=1, column=2)
         rendered = format_diagnostic(error, "界x")
-        self.assertIn("界x\\n   |   ^", rendered)
+        self.assertIn("界x", rendered)
+        self.assertTrue(rendered.splitlines()[-2].endswith("   ^"))
 
     def test_location_outside_source_does_not_crash(self):
         error = RuntimeErrorThangix("problem", line=99, column=1)
