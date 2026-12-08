@@ -26,8 +26,14 @@ class ContinueSignal(Exception):
     pass
 
 class ThrowSignal(Exception):
-    def __init__(self, value):
+    def __init__(self, value, location=None):
         self.value = value
+        self.location = location
+        self.stack_trace = []
+
+    def add_stack_frame(self, name, location):
+        line, column = location if location is not None else (None, None)
+        self.stack_trace.append((name, line, column))
 
 class Environment:
     def __init__(self, enclosing=None):
@@ -74,12 +80,19 @@ class ThangixFunction:
         interpreter.loop_depth = 0
         try:
             try:
-                interpreter.execute_block(self.declaration.body, local)
-            except ReturnSignal as signal:
-                return signal.value
-            except (BreakSignal, ContinueSignal):
-                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop", code="E2009")
-            return None
+                try:
+                    interpreter.execute_block(self.declaration.body, local)
+                except ReturnSignal as signal:
+                    return signal.value
+                except (BreakSignal, ContinueSignal):
+                    raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop", code="E2009")
+                return None
+            except RuntimeErrorThangix as error:
+                error.add_stack_frame(self.declaration.name, interpreter.current_location)
+                raise
+            except ThrowSignal as signal:
+                signal.add_stack_frame(self.declaration.name, interpreter.current_location)
+                raise
         finally:
             interpreter.loop_depth = previous_loop_depth
             interpreter.call_depth -= 1
@@ -128,12 +141,25 @@ class BoundMethod:
         interpreter.loop_depth = 0
         try:
             try:
-                interpreter.execute_block(self.declaration.body, local)
-            except ReturnSignal as signal:
-                return signal.value
-            except (BreakSignal, ContinueSignal):
-                raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop", code="E2009")
-            return None
+                try:
+                    interpreter.execute_block(self.declaration.body, local)
+                except ReturnSignal as signal:
+                    return signal.value
+                except (BreakSignal, ContinueSignal):
+                    raise RuntimeErrorThangix("'break' and 'continue' can only be used inside a loop", code="E2009")
+                return None
+            except RuntimeErrorThangix as error:
+                error.add_stack_frame(
+                    f"{self.instance.struct_type.name}.{self.declaration.name}",
+                    interpreter.current_location,
+                )
+                raise
+            except ThrowSignal as signal:
+                signal.add_stack_frame(
+                    f"{self.instance.struct_type.name}.{self.declaration.name}",
+                    interpreter.current_location,
+                )
+                raise
         finally:
             interpreter.loop_depth = previous_loop_depth
             interpreter.call_depth -= 1
@@ -168,8 +194,11 @@ class Interpreter:
             raise error from None
         except ThrowSignal as signal:
             error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
-            if self.last_location is not None:
+            if signal.location is not None:
+                error.set_location(*signal.location)
+            elif self.last_location is not None:
                 error.set_location(*self.last_location)
+            error.stack_trace.extend(signal.stack_trace)
             raise error from None
 
     def standard_library_error(self, error):
@@ -221,7 +250,7 @@ class Interpreter:
             value = None if node.value is None else self.evaluate(node.value)
             raise ReturnSignal(value)
         elif isinstance(node, ast.Throw):
-            raise ThrowSignal(self.evaluate(node.value))
+            raise ThrowSignal(self.evaluate(node.value), self.current_location)
         elif isinstance(node, ast.TryCatch):
             try:
                 self.execute_block(node.try_branch, Environment(self.env))
