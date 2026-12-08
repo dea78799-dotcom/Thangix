@@ -63,14 +63,15 @@ class ThangixTests(unittest.TestCase):
 
     def test_string_concatenation_rejects_oversized_result(self):
         source = 'let value = "' + ("a" * 500001) + '" + "' + ("b" * 500000) + '"'
-        with self.assertRaisesRegex(LexerError, "String literal exceeds 1000000 character limit") as caught:
+        with self.assertRaisesRegex(RuntimeErrorThangix, "String exceeds 1000000 character limit") as caught:
             self.execute(source)
-        self.assertEqual(caught.exception.code, "E0005")
+        self.assertEqual(caught.exception.code, "E2007")
 
     def test_string_literal_rejects_oversized_value(self):
         source = 'print("' + ("x" * 1_000_001) + '")'
-        with self.assertRaisesRegex(RuntimeErrorThangix, "1000000 character limit"):
+        with self.assertRaisesRegex(LexerError, "String literal exceeds 1000000 character limit") as caught:
             self.execute(source)
+        self.assertEqual(caught.exception.code, "E0005")
 
     def test_nested_collections_respect_aggregate_item_limit(self):
         source = (
