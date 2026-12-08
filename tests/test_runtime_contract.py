@@ -88,12 +88,12 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_integer_growth_is_limited(self):
         source = (
-            "let value = 1\\n"
-            "let index = 0\\n"
-            "while index < 4096 {\\n"
-            "  value = value * 2\\n"
-            "  index = index + 1\\n"
-            "}\\n"
+            "let value = 1\n"
+            "let index = 0\n"
+            "while index < 4096 {\n"
+            "  value = value * 2\n"
+            "  index = index + 1\n"
+            "}\n"
             "print(value)"
         )
         with self.assertRaisesRegex(RuntimeErrorThangix, "Integer multiplication exceeds 4096-bit limit") as caught:
@@ -102,12 +102,12 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_float_overflow_is_rejected(self):
         source = (
-            "let value = 1.0\\n"
-            "let index = 0\\n"
-            "while index < 400 {\\n"
-            "  value = value * 10.0\\n"
-            "  index = index + 1\\n"
-            "}\\n"
+            "let value = 1.0\n"
+            "let index = 0\n"
+            "while index < 400 {\n"
+            "  value = value * 10.0\n"
+            "  index = index + 1\n"
+            "}\n"
             "print(value)"
         )
         with self.assertRaisesRegex(RuntimeErrorThangix, "must be finite") as caught:
