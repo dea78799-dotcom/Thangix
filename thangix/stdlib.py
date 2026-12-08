@@ -408,7 +408,7 @@ class StandardModule:
                 hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.",
             )
 
-        if secure_file_access_supported():
+        if windows_file_access_supported() or secure_file_access_supported():
             try:
                 text = arguments[1] if name in ("write_text", "append_text") else None
                 return (
@@ -418,7 +418,7 @@ class StandardModule:
                 )
             except FileAccessError as error:
                 message = str(error)
-                if message == "file does not exist":
+                if message in ("file does not exist", "directory does not exist") and name == "read_text":
                     raise StandardLibraryError(
                         "file.read_text(): file does not exist",
                         code="E3008",
@@ -446,6 +446,8 @@ class StandardModule:
                     "symbolic links" in message
                     or "hard-linked files" in message
                     or "file path must name a file" in message
+                    or "resolved outside" in message
+                    or "file path component" in message
                 ):
                     raise StandardLibraryError(
                         message,
