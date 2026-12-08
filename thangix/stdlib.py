@@ -64,6 +64,9 @@ def _math(name, args):
         _number(f"math.{name}", value)
     if name == "round" and len(args) == 2 and type(args[1]) is not int:
         raise StandardLibraryError("math.round() digits must be an integer")
+    if name == "pow" and type(args[0]) is int and type(args[1]) is int and args[1] > 0:
+        if args[0] not in (-1, 0, 1) and args[0].bit_length() * args[1] > 4_096:
+            raise StandardLibraryError("math.pow() result exceeds execution limit")
     try:
         return getattr(math, name)(*args) if name in ("sqrt", "floor", "ceil") else {
             "abs": abs, "round": round, "min": min, "max": max, "pow": pow
