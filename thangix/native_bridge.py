@@ -208,13 +208,16 @@ class NativeBridge:
                 f"Native function expects {len(argument_types)} argument(s), got {len(arguments)}",
                 code="E3002",
             )
+        input_bytes = 0
+        for type_name, value in zip(argument_types, arguments):
+            if type_name == "bytes" and type(value) is NativeBuffer:
+                input_bytes += value.size
+                if input_bytes > MAX_NATIVE_CALL_BYTES:
+                    raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
         marshalled = [
             _validate_value(type_name, value, f"Argument {index + 1}")
             for index, (type_name, value) in enumerate(zip(argument_types, arguments))
         ]
-        input_bytes = sum(value.size for value in marshalled if type(value) is NativeBuffer)
-        if input_bytes > MAX_NATIVE_CALL_BYTES:
-            raise NativeBridgeError("Native call input exceeds the 1 MiB aggregate byte limit", code="E3009")
         with self._condition:
             if self._closed:
                 raise NativeBridgeError(
@@ -235,11 +238,9 @@ class NativeBridge:
                     code="E3005",
                     hint="Check the trusted host adapter and native library availability.",
                 ) from None
-            validated_result = _validate_value(result_type, result, "Native result")
-            output_bytes = validated_result.size if type(validated_result) is NativeBuffer else 0
-            if input_bytes + output_bytes > MAX_NATIVE_CALL_BYTES:
+            if result_type == "bytes" and type(result) is NativeBuffer and input_bytes + result.size > MAX_NATIVE_CALL_BYTES:
                 raise NativeBridgeError("Native call input and output exceed the 1 MiB aggregate byte limit", code="E3009")
-            return validated_result
+            return _validate_value(result_type, result, "Native result")
         finally:
             with self._condition:
                 self._active_calls -= 1
