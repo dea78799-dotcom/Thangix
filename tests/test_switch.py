@@ -85,6 +85,14 @@ class SwitchCaseTests(unittest.TestCase):
         with self.assertRaises(ParseError):
             self.execute('switch 1 { default { print("first") } default { print("second") } }')
 
+    def test_switch_rejects_non_scalar_case_value(self):
+        with self.assertRaises(RuntimeErrorThangix):
+            self.execute('switch 1 { case [1, 2] { print("one") } }')
+
+    def test_empty_switch_is_rejected(self):
+        with self.assertRaises(ParseError):
+            self.execute('switch 1 {}')
+
     def test_switch_rejects_non_scalar_selector(self):
         with self.assertRaises(RuntimeErrorThangix):
             self.execute('switch [1, 2] { case 1 { print("one") } }')
