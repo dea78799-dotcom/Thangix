@@ -78,6 +78,11 @@ class LexerContractTests(unittest.TestCase):
 
 
 
+    def test_oversized_string_literal_is_rejected_during_lexing(self):
+        with self.assertRaisesRegex(LexerError, "String literal exceeds 1000000") as caught:
+            self.tokenize('"' + ("x" * 1_000_001) + '"')
+        self.assertEqual(caught.exception.code, "E0005")
+
     def test_oversized_integer_literal_is_rejected(self):
         with self.assertRaisesRegex(LexerError, "1234 digit limit") as caught:
             self.tokenize("9" * 1235)
