@@ -12,6 +12,9 @@ before it crosses the native boundary.
 
 Both fixtures validate the complete 20-byte header, schema identity, field count,
 payload length, integer bytes, canonical boolean, string length, and UTF-8 payload.
+The golden vector is 34 bytes total: a 20-byte header and a 14-byte payload. Its
+little-endian signed integer is -42, the boolean byte is exactly 0x01, and the
+string is the five UTF-8 bytes for `hello`.
 They reject a modified header or invalid boolean and echo only the exact accepted
 record. The tests also verify that malformed records are rejected by both native
 implementations.
