@@ -43,7 +43,7 @@ class HostBridgeTests(unittest.TestCase):
             'let page = web.create("Thangix App")\n'
             'web.set_html(page, "<main>Hello</main>")\n'
             'web.set_css(page, "main { color: navy; }")\n'
-            'web.set_javascript(page, "document.title = \\"Ready\\";")\n'
+            'web.set_javascript(page, "document.title = document.title;")\n'
             'let window = gui.create_window("Desktop", 900, 600)\n'
             'gui.label(window, "heading", "Welcome")\n'
             'gui.button(window, "save", "Save")\n'
