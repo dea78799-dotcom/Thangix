@@ -172,6 +172,16 @@ class StandardLibraryTests(unittest.TestCase):
                 "AB",
             )
 
+    def test_file_access_inside_existing_nested_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / ".thangix_data"
+            (data / "nested").mkdir(parents=True)
+            output = self.execute(
+                'import file\\nfile.write_text("nested/notes.txt", "ok")\\nprint(file.read_text("nested/notes.txt"))',
+                file_root=directory,
+            )
+            self.assertEqual(output, ["ok"])
+
     def test_file_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeErrorThangix, "data directory"):
