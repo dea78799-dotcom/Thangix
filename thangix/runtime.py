@@ -410,7 +410,10 @@ class Interpreter:
         if isinstance(node, ast.Call):
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if node.name == "print":
-                self.output(" ".join(self.stringify(value) for value in arguments))
+                parts = [self.stringify(value) for value in arguments]
+                if sum(map(len, parts)) + max(0, len(parts) - 1) > MAX_STRING_LENGTH:
+                    raise RuntimeErrorThangix("Print output length limit exceeded", code="E2007")
+                self.output(" ".join(parts))
                 return None
             if node.name == "len":
                 self.require_builtin_arity("len", arguments, 1)
@@ -554,16 +557,38 @@ class Interpreter:
 
     @staticmethod
     def stringify(value):
-        if value is True: return "true"
-        if value is False: return "false"
-        if value is None: return "null"
-        if isinstance(value, list):
-            return "[" + ", ".join(Interpreter.stringify(item) for item in value) + "]"
-        if isinstance(value, dict):
-            items = (f"{key!r}: {Interpreter.stringify(item)}" for key, item in value.items())
-            return "{" + ", ".join(items) + "}"
-        if isinstance(value, ThangixInstance):
-            return f"<{value.struct_type.name} instance>"
-        if isinstance(value, ThangixStruct):
-            return f"<struct {value.name}>"
-        return str(value)
+        if value is True:
+            result = "true"
+        elif value is False:
+            result = "false"
+        elif value is None:
+            result = "null"
+        elif isinstance(value, list):
+            parts = []
+            total = 2
+            for item in value:
+                rendered = Interpreter.stringify(item)
+                total += len(rendered) + (2 if parts else 0)
+                if total > MAX_STRING_LENGTH:
+                    raise RuntimeErrorThangix("String length limit exceeded", code="E2007")
+                parts.append(rendered)
+            result = "[" + ", ".join(parts) + "]"
+        elif isinstance(value, dict):
+            parts = []
+            total = 2
+            for key, item in value.items():
+                rendered = f"{key!r}: {Interpreter.stringify(item)}"
+                total += len(rendered) + (2 if parts else 0)
+                if total > MAX_STRING_LENGTH:
+                    raise RuntimeErrorThangix("String length limit exceeded", code="E2007")
+                parts.append(rendered)
+            result = "{" + ", ".join(parts) + "}"
+        elif isinstance(value, ThangixInstance):
+            result = f"<{value.struct_type.name} instance>"
+        elif isinstance(value, ThangixStruct):
+            result = f"<struct {value.name}>"
+        else:
+            result = str(value)
+        if len(result) > MAX_STRING_LENGTH:
+            raise RuntimeErrorThangix("String length limit exceeded", code="E2007")
+        return result
