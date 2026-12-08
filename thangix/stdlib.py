@@ -47,12 +47,17 @@ def _array(name, value):
 
 
 def _math(name, args):
-    if name in ("pi", "e"):
+    if name in ("pi", "e", "tau"):
         if args:
             raise StandardLibraryError(f"math.{name} is a constant", code="E3001", hint="Read this constant without calling it.")
         return getattr(math, name)
+
     arities = {
-        "sqrt": 1, "floor": 1, "ceil": 1, "abs": 1,
+        "sqrt": 1, "floor": 1, "ceil": 1, "trunc": 1, "abs": 1,
+        "sin": 1, "cos": 1, "tan": 1,
+        "asin": 1, "acos": 1, "atan": 1, "atan2": 2,
+        "log": (1, 2), "exp": 1, "degrees": 1, "radians": 1,
+        "is_finite": 1,
         "round": (1, 2), "min": (1, 10000), "max": (1, 10000),
         "pow": 2,
     }
@@ -67,10 +72,18 @@ def _math(name, args):
         _number(f"math.{name}", value)
     if name == "round" and len(args) == 2 and type(args[1]) is not int:
         raise StandardLibraryError("math.round() digits must be an integer", code="E3003", hint="Pass an integer as the optional digits argument.")
+    functions = {
+        "sqrt": math.sqrt, "floor": math.floor, "ceil": math.ceil,
+        "trunc": math.trunc, "abs": abs,
+        "sin": math.sin, "cos": math.cos, "tan": math.tan,
+        "asin": math.asin, "acos": math.acos, "atan": math.atan,
+        "atan2": math.atan2, "log": math.log, "exp": math.exp,
+        "degrees": math.degrees, "radians": math.radians,
+        "is_finite": math.isfinite,
+        "round": round, "min": min, "max": max, "pow": math.pow,
+    }
     try:
-        return getattr(math, name)(*args) if name in ("sqrt", "floor", "ceil") else {
-            "abs": abs, "round": round, "min": min, "max": max, "pow": pow
-        }[name](*args)
+        return functions[name](*args)
     except (ValueError, OverflowError, ZeroDivisionError, TypeError):
         raise StandardLibraryError(
             f"math.{name}(): invalid operation for the supplied arguments",
