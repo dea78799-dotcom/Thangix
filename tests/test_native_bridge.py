@@ -64,7 +64,7 @@ class NativeBridgeTests(unittest.TestCase):
 
     def test_native_call_requires_configured_bridge(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute("import native" + chr(10) + 'native.call("math.add_i32", [1, 2])', bridge)
+            self.execute("import native" + chr(10) + 'native.call("math.add_i32", [1, 2])')
         self.assertEqual(caught.exception.code, "E3005")
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
 
@@ -78,7 +78,7 @@ class NativeBridgeTests(unittest.TestCase):
     def test_missing_capability_is_rejected_before_adapter_call(self):
         bridge, adapter = self.make_bridge(capabilities=())
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute('import native\nnative.call("math.add_i32", [1, 2])', bridge)
+            self.execute("import native" + chr(10) + 'native.call("math.add_i32", [1, 2])', bridge)
         self.assertEqual(caught.exception.code, "E3005")
         self.assertEqual(adapter.calls, [])
 
