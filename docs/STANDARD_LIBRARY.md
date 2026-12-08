@@ -85,39 +85,12 @@ rejected. The API does not expose file deletion or unrestricted system access.
 Read and write operations have a 1 MB limit per file. The file module does not create
 nested directories; use file names directly inside `.thangix_data`.
 
-## Errors and behavior
-
-## Standard-library diagnostics
-
-- `E3001`: unknown module member or function.
-- `E3002`: incorrect argument count.
-- `E3003`: invalid argument type.
-- `E3004`: invalid value or operation, including non-finite input.
-- `E3005`: standard input/output failure.
-- `E3006`: JSON parsing or serialization failure.
-- `E3007`: blocked or invalid sandboxed file path.
-- `E3008`: file read/write failure.
-- `E3009`: file, string, or collection size limit exceeded.
-
-Each error includes an actionable hint and the source location of the calling Thangix statement.
-
-Unknown modules, unknown members, invalid argument counts, and invalid argument types
-raise normal Thangix runtime errors. Numeric operations reject booleans as numbers.
-List operations that mutate an array modify the original array.
-
-## Current exclusions
-
-The standard library does not include network access, process execution, or arbitrary
-host-language imports. File access is restricted to the project-local `.thangix_data`
-directory and bounded text operations.
-
-
 ### web
 
 The `web` module builds local web content for a trusted host WebView adapter. It does not start a web server or provide unrestricted network navigation.
 
 - `web.create(title)`: creates a local web application and returns an opaque handle.
-- `web.set_html(app, html)`: sets the HTML document.
+- `web.set_html(app, html)`: sets the HTML document; requires both `web.content` and `web.script` because HTML may contain executable scripts.
 - `web.set_css(app, css)`: sets the page stylesheet.
 - `web.set_javascript(app, source)`: sets page JavaScript; requires the separate `web.script` capability.
 - `web.show(app)`: asks the host to display the page.
@@ -153,3 +126,29 @@ The bridge exposes a fixed operation allowlist, validates opaque handles and hos
 A platform adapter is responsible for enforcing its WebView security policy: use a local origin, block untrusted navigation and remote content by default, do not inject privileged native objects into page JavaScript, and keep file access disabled unless a separately reviewed capability is introduced. A WebView is not a security sandbox by itself.
 
 The Python interpreter currently has no built-in Android or desktop renderer. Android rendering requires a separately implemented and reviewed Kotlin/Android adapter; browser rendering requires a separately implemented Web adapter. The same Thangix API can then be used by both adapters.
+
+## Errors and behavior
+
+## Standard-library diagnostics
+
+- `E3001`: unknown module member or function.
+- `E3002`: incorrect argument count.
+- `E3003`: invalid argument type.
+- `E3004`: invalid value or operation, including non-finite input.
+- `E3005`: standard input/output failure.
+- `E3006`: JSON parsing or serialization failure.
+- `E3007`: blocked or invalid sandboxed file path.
+- `E3008`: file read/write failure.
+- `E3009`: file, string, or collection size limit exceeded.
+
+Each error includes an actionable hint and the source location of the calling Thangix statement.
+
+Unknown modules, unknown members, invalid argument counts, and invalid argument types
+raise normal Thangix runtime errors. Numeric operations reject booleans as numbers.
+List operations that mutate an array modify the original array.
+
+## Current exclusions
+
+The standard library does not include network access, process execution, or arbitrary
+host-language imports. File access is restricted to the project-local `.thangix_data`
+directory and bounded text operations.
