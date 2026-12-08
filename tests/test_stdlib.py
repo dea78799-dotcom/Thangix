@@ -17,6 +17,18 @@ class StandardLibraryTests(unittest.TestCase):
         self.assertEqual(self.execute("import math\nprint(math.sqrt(81))\nprint(math.pi > 3.0)"), ["9.0", "true"])
 
 
+    def test_math_trigonometry_and_logarithms(self):
+        output = self.execute(
+            "import math\\n"
+            "print(math.sin(0))\\n"
+            "print(math.cos(0))\\n"
+            "print(math.log(1))\\n"
+            "print(math.log(8, 2))\\n"
+            "print(math.degrees(math.pi))\\n"
+            "print(math.radians(180) == math.pi)"
+        )
+        self.assertEqual(output, ["0.0", "1.0", "0.0", "3.0", "180.0", "true"])
+
     def test_math_domain_errors_are_normalized(self):
         cases = (
             "import math\nmath.sqrt(-1)",
