@@ -132,6 +132,29 @@ class SystemAPIContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E4006")
         self.assertEqual(adapter.calls, [])
 
+    def test_nested_non_json_values_and_non_string_keys_are_rejected(self):
+        api = SystemAPI(
+            RecordingAdapter("ok"),
+            [descriptor(request_fields=(("payload", dict),))],
+            CapabilityManager(["system.fs.read"]),
+        )
+        for payload in ({"nested": (1, 2)}, {1: "not-a-string-key"}):
+            with self.subTest(payload=payload), self.assertRaises(SystemAPIError) as caught:
+                api.invoke("fs.read", {"payload": payload})
+            self.assertEqual(caught.exception.code, "E4002")
+
+    def test_cyclic_request_is_rejected(self):
+        api = SystemAPI(
+            RecordingAdapter("ok"),
+            [descriptor(request_fields=(("payload", list),))],
+            CapabilityManager(["system.fs.read"]),
+        )
+        cyclic = []
+        cyclic.append(cyclic)
+        with self.assertRaises(SystemAPIError) as caught:
+            api.invoke("fs.read", {"payload": cyclic})
+        self.assertEqual(caught.exception.code, "E4002")
+
     def test_invalid_adapter_result_type_is_rejected(self):
         api, _ = self.make_api(result=42)
         with self.assertRaises(SystemAPIError) as caught:
