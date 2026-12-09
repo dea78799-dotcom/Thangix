@@ -105,7 +105,7 @@ The internal error categories are:
 - `E4006` — resource quota exceeded;
 - `E4007` — operation unsupported by this host adapter.
 
-These are System API internal categories, not user-facing language diagnostics. They are separate from the existing E0000/E0100/E2000/E3000 diagnostic families and must be reviewed before any future mapping into Thangix diagnostics.
+These are System API internal categories, not user-facing language diagnostics. E4001-E4004, E4006, and E4007 are emitted by the current contract layer; E4005 is reserved for future deadline enforcement and is not emitted yet. They are separate from the existing E0000/E0100/E2000/E3000 diagnostic families and must be reviewed before any future mapping into Thangix diagnostics.
 
 Host exceptions must be normalized. Do not pass raw exception objects, stack traces, filesystem paths, command output, or sensitive environment data into diagnostics by default.
 
@@ -174,7 +174,7 @@ Phase 1.1 implementation currently provides:
 2. A deny-by-default, thread-safe CapabilityManager with explicit grant/revoke operations.
 3. A host adapter protocol injected by trusted embedding code.
 4. Bounded JSON-compatible request/response copying, strict nested-value checks, and byte limits.
-5. Normalized internal errors, call/concurrency limits, and close/wait lifecycle behavior.
+5. Normalized internal errors (E4001-E4004, E4006, E4007; E4005 reserved), call/concurrency limits, and close/wait lifecycle behavior.
 6. Contract tests for authorization, schema validation, size limits, adapter failures, quotas, concurrency, and cleanup.
 
 Remaining gates before any public runtime integration:
