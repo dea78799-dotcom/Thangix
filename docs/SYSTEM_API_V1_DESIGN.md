@@ -1,6 +1,6 @@
 # Thangix System API v1 — Foundation Design
 
-Status: Phase 1 architecture contract. Design only; no runtime implementation or language syntax is introduced.
+Status: Phase 1 design plus Phase 1.1 host-contract primitives. The internal Python contract is implemented and tested, but it is not registered as a Thangix standard module and performs no operating-system operations.
 
 ## 1. Purpose and scope
 
@@ -13,7 +13,7 @@ This phase defines:
 - resource-accounting requirements;
 - compatibility and implementation gates.
 
-This phase does not implement filesystem, environment, process, PTY, networking, async execution, Android integration, JNI, or a public Thangix source API.
+This phase does not implement filesystem, environment, process, PTY, networking, async execution, Android integration, JNI, or a public Thangix source API. Phase 1.1 adds only the internal host contract and capability gate.
 
 ## 2. Current repository constraints
 
@@ -52,7 +52,7 @@ The interpreter must not call arbitrary operating-system APIs directly. The adap
 
 ## 4. Host adapter contract
 
-The eventual internal adapter contract must expose only named, versioned operations. It must not expose a generic `call(name, arbitrary_args)` escape hatch to Thangix source.
+The internal adapter contract exposes only host-registered, named, versioned operations. It is not exposed to Thangix source and does not provide a generic `call(name, arbitrary_args)` escape hatch.
 
 Each operation definition specifies:
 - stable operation identifier and API version;
@@ -90,7 +90,7 @@ Rules:
 5. Hosts may grant a narrower policy than the capability name suggests, such as one directory root or a fixed executable allowlist.
 6. Error messages must not reveal secrets, host paths, environment values, or policy internals.
 
-These names are reserved design identifiers, not implemented capabilities in this phase.
+These names are reserved design identifiers. The CapabilityManager can grant/revoke identifiers for internal host-mediated tests, but no capability is exposed to Thangix programs or connected to an operating-system operation.
 
 ## 6. Request, result, and error contract
 
@@ -105,7 +105,7 @@ The internal error categories are:
 - `E4006` — resource quota exceeded;
 - `E4007` — operation unsupported by this host adapter.
 
-These are proposed System API internal categories only. They must be reconciled with the existing diagnostics registry before implementation; do not reserve or publish them as stable language diagnostics until that audit is complete.
+These are System API internal categories, not user-facing language diagnostics. They are separate from the existing E0000/E0100/E2000/E3000 diagnostic families and must be reviewed before any future mapping into Thangix diagnostics.
 
 Host exceptions must be normalized. Do not pass raw exception objects, stack traces, filesystem paths, command output, or sensitive environment data into diagnostics by default.
 
@@ -169,16 +169,21 @@ No JNI, dynamic library loading, arbitrary symbol lookup, `ctypes`, `cffi`, `dlo
 
 ## 11. Phase 1 acceptance gates
 
-Before runtime code is added:
-1. Review this contract against the current main runtime, diagnostics, file module, and security branches.
-2. Define the exact adapter protocol and immutable operation descriptors.
-3. Reconcile error codes with the existing diagnostics registry.
-4. Define central quota accounting and cancellation/lifecycle rules.
-5. Add contract tests for deny-by-default, exact request validation, host failure normalization, unsupported operations, and cleanup.
-6. Run the existing test suite and cross-platform CI on the exact implementation commit.
-7. Complete a security review before exposing any operation to Thangix source.
+Phase 1.1 implementation currently provides:
+1. Immutable operation descriptors with fixed request fields and response types.
+2. A deny-by-default, thread-safe CapabilityManager with explicit grant/revoke operations.
+3. A host adapter protocol injected by trusted embedding code.
+4. Bounded JSON-compatible request/response copying, strict nested-value checks, and byte limits.
+5. Normalized internal errors, call/concurrency limits, and close/wait lifecycle behavior.
+6. Contract tests for authorization, schema validation, size limits, adapter failures, quotas, concurrency, and cleanup.
 
-Phase 1 is complete only when these gates are met. This document alone is not evidence of a working System API.
+Remaining gates before any public runtime integration:
+- Run the full existing suite and cross-platform CI on the exact implementation commit.
+- Review the implementation and tests for concurrency, denial, and resource-accounting edge cases.
+- Reconcile internal error categories with the diagnostics registry before exposing them to language users.
+- Complete a security review before exposing any operation to Thangix source.
+
+The current implementation is only a host-side contract layer. It does not make System API operations available to Thangix programs.
 
 ## 12. Non-goals
 
