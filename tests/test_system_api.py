@@ -178,6 +178,17 @@ class SystemAPIContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E4004")
         self.assertNotIn("secret", str(caught.exception))
 
+    def test_unsupported_adapter_operation_has_distinct_error(self):
+        api = SystemAPI(
+            RecordingAdapter(error=NotImplementedError("host detail")),
+            [descriptor()],
+            CapabilityManager(["system.fs.read"]),
+        )
+        with self.assertRaises(SystemAPIError) as caught:
+            api.invoke("fs.read", {"path": "a"})
+        self.assertEqual(caught.exception.code, "E4007")
+        self.assertNotIn("host detail", str(caught.exception))
+
     def test_call_limit_counts_attempts_that_reach_admission(self):
         api, adapter = self.make_api(max_calls=1)
         self.assertEqual(api.invoke("fs.read", {"path": "a"}), "ok")
