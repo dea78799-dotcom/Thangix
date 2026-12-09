@@ -74,6 +74,8 @@ class CapabilityManager:
     """Thread-safe, deny-by-default capability grants owned by the embedding host."""
 
     def __init__(self, grants=()):
+        if type(grants) is str:
+            raise ValueError("capability grants must be an iterable of identifiers")
         try:
             values = tuple(grants)
         except TypeError:
@@ -123,8 +125,52 @@ class HostAdapter(Protocol):
         ...
 
 
+def _validate_json_tree(value, *, depth=0, seen=None, budget=None):
+    if seen is None:
+        seen = set()
+    if budget is None:
+        budget = [0]
+    if depth > 100:
+        raise ValueError("JSON nesting limit exceeded")
+    budget[0] += 1
+    if budget[0] > 100_000:
+        raise ValueError("JSON item limit exceeded")
+    value_type = type(value)
+    if value is None or value_type in (str, bool):
+        if value_type is str:
+            value.encode("utf-8")
+        return
+    if value_type is int:
+        if value.bit_length() > 4096:
+            raise ValueError("JSON integer limit exceeded")
+        return
+    if value_type is float:
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ValueError("JSON numbers must be finite")
+        return
+    if value_type not in (list, dict):
+        raise ValueError("unsupported JSON value type")
+    identity = id(value)
+    if identity in seen:
+        raise ValueError("cyclic JSON value")
+    seen.add(identity)
+    try:
+        if value_type is list:
+            for item in value:
+                _validate_json_tree(item, depth=depth + 1, seen=seen, budget=budget)
+        else:
+            for key, item in value.items():
+                if type(key) is not str:
+                    raise ValueError("JSON object keys must be strings")
+                key.encode("utf-8")
+                _validate_json_tree(item, depth=depth + 1, seen=seen, budget=budget)
+    finally:
+        seen.remove(identity)
+
+
 def _encode_bounded(value, limit, label):
     try:
+        _validate_json_tree(value)
         encoded = json.dumps(
             value,
             ensure_ascii=False,
