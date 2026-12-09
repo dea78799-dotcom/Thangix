@@ -265,6 +265,12 @@ class SystemAPI:
         try:
             try:
                 result = self._adapter.execute(operation, safe_request)
+            except NotImplementedError:
+                raise SystemAPIError(
+                    "System operation is unsupported by this host adapter",
+                    code="E4007",
+                    hint="Use a host adapter that explicitly supports this registered operation.",
+                ) from None
             except Exception:
                 raise SystemAPIError(
                     "Trusted host adapter operation failed",
