@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 — Read-only device metadata
+
+- Add a portable `device` module for host name, OS release, CPU architecture/count, RAM, and working-filesystem capacity.
+- Return `null` rather than invent manufacturer, model, manufacture date, or unavailable hardware values.
+- Add regression tests for supported values, unavailable metadata, argument validation, and unknown APIs.
+
+
 ## 1.6.0 — Read-only network metadata
 
 - Add the `network` standard module with host name, interface-name, and route-selected local IPv4 inspection.
