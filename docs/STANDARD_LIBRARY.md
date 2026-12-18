@@ -1,4 +1,4 @@
-# Thangix Standard Library v0.3.0
+# Thangix Standard Library v0.4.0
 
 The standard library is shipped with the Thangix interpreter. It does not require
 third-party Python packages. Import a module once before using it:
@@ -82,6 +82,17 @@ a VPN, or another active route. Wi-Fi-specific address discovery requires a
 platform-specific integration and is not provided by this portable API. If no IPv4
 route is available, the function raises diagnostic `E3010`.
 
+### device
+- `device.name()`: operating-system host name.
+- `device.device_type()`: `mobile` when the Python runtime exposes Android API-level metadata; `desktop` for Windows, macOS, and Linux; otherwise `unknown`.
+- `device.os_name()`, `device.os_version()`: host operating-system name and release.
+- `device.cpu_architecture()`, `device.cpu_count()`: processor architecture and logical CPU count.
+- `device.ram_total()`: physical memory in bytes when the host exposes portable `sysconf` values; otherwise `null`.
+- `device.storage_total()`: total bytes on the filesystem containing the current working directory; otherwise `null`.
+- `device.manufacturer()`, `device.model()`, `device.manufacture_date()`: return `null` because the portable Python runtime has no reliable cross-platform source for these hardware identity fields.
+
+Hardware identity and manufacture date are not guessed. Android, Windows, Linux, and macOS may expose additional vendor-specific metadata through separate platform integrations in a future version. RAM and storage values are byte counts, not formatted GB values.
+
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
 - `io.read_line([prompt])`: reads one line of text.
@@ -113,6 +124,7 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3008`: file read/write failure.
 - `E3009`: file, string, or collection size limit exceeded.
 - `E3010`: network or host interface information is unavailable.
+- Device metadata functions return `null` when the host does not expose a reliable value; this is not an error.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
