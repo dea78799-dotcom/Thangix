@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Runtime scalar array update optimization
+
+- Avoid a full nested-value graph scan when an existing array element is replaced with a non-string scalar; numeric replacements still receive integer/finite-number validation.
+- Retain full graph validation for strings and nested values, preserving aggregate string, collection-size, cycle, and nesting-depth guards.
+- Add regression tests proving the fast path is used only for safe scalar replacements.
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
