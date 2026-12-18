@@ -155,7 +155,7 @@ class StandardLibraryTests(unittest.TestCase):
     def test_device_identifies_android_only_with_runtime_signal(self):
         with patch("thangix.stdlib.sys.getandroidapilevel", create=True, return_value=35):
             self.assertEqual(
-                self.execute("import device\\nprint(device.device_type())"),
+                self.execute("import device\nprint(device.device_type())"),
                 ["mobile"],
             )
 
