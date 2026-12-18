@@ -2,6 +2,7 @@ import datetime
 import json
 import math
 import platform
+import sys
 from pathlib import Path, PureWindowsPath
 import random
 import time
@@ -267,6 +268,8 @@ MODULES = {
     "collections": (_collections, {}),
     "system": (None, {
         "name": platform.system(),
+        "platform": sys.platform,
+        "architecture": platform.machine() or "unknown",
         "version": platform.python_version(),
         "implementation": platform.python_implementation(),
     }),
