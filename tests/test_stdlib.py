@@ -114,6 +114,49 @@ class StandardLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown network function"):
             self.execute("import network\nnetwork.scan()")
 
+
+    def test_device_metadata_and_unavailable_fields(self):
+        with patch("thangix.stdlib.socket.gethostname", return_value="test-host"), patch(
+            "thangix.stdlib.platform.system", return_value="Linux"
+        ), patch("thangix.stdlib.platform.release", return_value="6.1"), patch(
+            "thangix.stdlib.platform.machine", return_value="aarch64"
+        ), patch("thangix.stdlib.os.cpu_count", return_value=8), patch(
+            "thangix.stdlib.os.sysconf", side_effect=[100, 4096]
+        ), patch("thangix.stdlib.shutil.disk_usage") as disk_usage:
+            disk_usage.return_value.total = 500000
+            self.assertEqual(
+                self.execute(
+                    "import device\\n"
+                    "print(device.name())\\n"
+                    "print(device.device_type())\\n"
+                    "print(device.os_name())\\n"
+                    "print(device.os_version())\\n"
+                    "print(device.cpu_architecture())\\n"
+                    "print(device.cpu_count())\\n"
+                    "print(device.ram_total())\\n"
+                    "print(device.storage_total())\\n"
+                    "print(device.manufacturer())\\n"
+                    "print(device.model())\\n"
+                    "print(device.manufacture_date())"
+                ),
+                ["test-host", "desktop", "Linux", "6.1", "aarch64", "8", "409600", "500000", "null", "null", "null"],
+            )
+
+    def test_device_unavailable_hardware_metadata_returns_null(self):
+        with patch("thangix.stdlib.os.sysconf", side_effect=ValueError("unsupported")), patch(
+            "thangix.stdlib.shutil.disk_usage", side_effect=OSError("unavailable")
+        ):
+            self.assertEqual(
+                self.execute("import device\\nprint(device.ram_total())\\nprint(device.storage_total())"),
+                ["null", "null"],
+            )
+
+    def test_device_rejects_arguments_and_unknown_functions(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "expects 0 argument"):
+            self.execute("import device\\ndevice.model(1)")
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown device function"):
+            self.execute("import device\\ndevice.scan()")
+
     def test_system_module_constants(self):
         self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.platform != "")\nprint(system.architecture != "")\nprint(system.version != "")\nprint(system.implementation != "")'), ["true", "true", "true", "true", "true"])
 
@@ -289,7 +332,7 @@ class StandardLibraryTests(unittest.TestCase):
 
 
     def test_unknown_standard_library_apis_have_stable_codes(self):
-        modules = ("math", "string", "list", "random", "json", "time", "collections", "network", "io", "file")
+        modules = ("math", "string", "list", "random", "json", "time", "collections", "network", "device", "io", "file")
         for module in modules:
             with self.subTest(module=module), tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises(RuntimeErrorThangix) as caught:
