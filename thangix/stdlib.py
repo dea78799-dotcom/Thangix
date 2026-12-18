@@ -441,25 +441,27 @@ class StandardModule:
             or relative.is_absolute()
             or windows_relative.is_absolute()
             or bool(windows_relative.drive)
-            or ".." in relative.parts
-            or ".." in windows_relative.parts
-            or "/" in value
-            or "\\" in value
-            or value in (".", "..")
             or "\x00" in value
         ):
             raise StandardLibraryError(
                 "file path must stay inside the Thangix data directory",
                 code="E3007",
-                hint="Use one relative file name inside .thangix_data; absolute paths, separators, and parent traversal are blocked.",
+                hint="Use a relative file path inside .thangix_data; absolute paths and parent traversal are blocked.",
             )
-        return value
+        parts = tuple(value.replace("\\", "/").split("/"))
+        if any(part in ("", ".", "..") for part in parts):
+            raise StandardLibraryError(
+                "file path must stay inside the Thangix data directory",
+                code="E3007",
+                hint="Use a normalized relative file path without empty, current-directory, or parent-directory segments.",
+            )
+        return parts
 
     def _file_open_fd(self, value, mode):
-        """Open one sandbox file without following links or reparse points."""
-        leaf = self._file_path(value)
+        """Open a sandbox file using directory-relative handles and no-follow checks."""
+        parts = self._file_path(value)
         if os.name == "nt":
-            return self._windows_file_open(leaf, mode)
+            return self._windows_file_open(parts, mode)
 
         import errno
         import stat
@@ -472,34 +474,41 @@ class StandardModule:
                 hint="This platform lacks the directory-handle and no-follow primitives required for safe sandbox access.",
             )
 
-        root_fd = None
+        directory_fds = []
+        fd = None
         try:
             root_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
             if hasattr(os, "O_CLOEXEC"):
                 root_flags |= os.O_CLOEXEC
             base_fd = os.open(str(self.file_root), root_flags)
+            directory_fds.append(base_fd)
             try:
+                os.mkdir(".thangix_data", mode=0o700, dir_fd=base_fd)
+            except FileExistsError:
+                pass
+            try:
+                current_fd = os.open(".thangix_data", root_flags, dir_fd=base_fd)
+            except OSError as error:
+                if error.errno in (errno.ELOOP, errno.ENOTDIR):
+                    raise StandardLibraryError("Thangix data directory cannot be a symbolic link", code="E3007", hint="Use a normal .thangix_data directory, not a symbolic link.") from None
+                raise
+            directory_fds.append(current_fd)
+
+            for part in parts[:-1]:
                 try:
-                    os.mkdir(".thangix_data", mode=0o700, dir_fd=base_fd)
-                except FileExistsError:
-                    pass
-                try:
-                    root_fd = os.open(".thangix_data", root_flags, dir_fd=base_fd)
+                    current_fd = os.open(part, root_flags, dir_fd=current_fd)
                 except OSError as error:
                     if error.errno in (errno.ELOOP, errno.ENOTDIR):
-                        raise StandardLibraryError("Thangix data directory cannot be a symbolic link", code="E3007", hint="Use a normal .thangix_data directory, not a symbolic link.") from None
+                        raise StandardLibraryError("symbolic links are not allowed in file paths", code="E3007", hint="Use regular directories inside .thangix_data without symbolic links.") from None
                     raise
-            finally:
-                os.close(base_fd)
+                directory_fds.append(current_fd)
 
             flags = os.O_NOFOLLOW
             if hasattr(os, "O_CLOEXEC"):
                 flags |= os.O_CLOEXEC
             if hasattr(os, "O_NONBLOCK"):
                 flags |= os.O_NONBLOCK
-            if mode == "read":
-                flags |= os.O_RDONLY
-            elif mode == "exists":
+            if mode in ("read", "exists"):
                 flags |= os.O_RDONLY
             elif mode == "write":
                 flags |= os.O_WRONLY | os.O_CREAT
@@ -509,7 +518,7 @@ class StandardModule:
                 raise ValueError("invalid sandbox open mode")
 
             try:
-                fd = os.open(leaf, flags, 0o600, dir_fd=root_fd)
+                fd = os.open(parts[-1], flags, 0o600, dir_fd=current_fd)
             except FileNotFoundError:
                 if mode == "exists":
                     return None
@@ -517,12 +526,15 @@ class StandardModule:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode):
                 os.close(fd)
+                fd = None
                 raise StandardLibraryError(
                     "file operation target is not a regular file",
                     code="E3008",
                     hint="Choose a regular file name inside .thangix_data.",
                 )
-            return fd
+            result_fd = fd
+            fd = None
+            return result_fd
         except StandardLibraryError:
             raise
         except FileNotFoundError:
@@ -540,10 +552,12 @@ class StandardModule:
                 hint="Check the file path, permissions, and platform file-sandbox support.",
             ) from None
         finally:
-            if root_fd is not None:
-                os.close(root_fd)
+            if fd is not None:
+                os.close(fd)
+            for directory_fd in reversed(directory_fds):
+                os.close(directory_fd)
 
-    def _windows_file_open(self, leaf, mode):
+    def _windows_file_open(self, parts, mode):
         # Open the reparse point itself, inspect the resulting handle, and only
         # then expose the handle to Python for reading or writing.
         import ctypes
@@ -629,7 +643,21 @@ class StandardModule:
                     hint="Use a normal .thangix_data directory, not a symbolic link or junction.",
                 )
             canonical_root = ntpath.normcase(final_path(root_handle))
-            target_path = root_path / leaf
+            parent_path = root_path
+            for part in parts[:-1]:
+                parent_path = parent_path / part
+                parent_handle = open_handle(parent_path, FILE_READ_ATTRIBUTES, OPEN_EXISTING, True)
+                try:
+                    parent_attrs = attributes(parent_handle)
+                    if not (parent_attrs & FILE_ATTRIBUTE_DIRECTORY) or (parent_attrs & FILE_ATTRIBUTE_REPARSE_POINT):
+                        raise StandardLibraryError(
+                            "symbolic links or reparse points are not allowed in parent directories",
+                            code="E3007",
+                            hint="Use regular directories inside .thangix_data without links or junctions.",
+                        )
+                finally:
+                    close_handle(parent_handle)
+            target_path = parent_path / parts[-1]
             access = GENERIC_READ if mode in ("read", "exists") else GENERIC_WRITE
             disposition = OPEN_EXISTING if mode in ("read", "exists") else OPEN_ALWAYS
             file_handle = open_handle(target_path, access, disposition)
@@ -643,7 +671,7 @@ class StandardModule:
             canonical_target = ntpath.normcase(final_path(file_handle))
             if not canonical_target.startswith(canonical_root + "\\"):
                 raise StandardLibraryError(
-                    "file path escapes the Thangix data directory",
+                    "symbolic link or reparse point escapes the Thangix data directory",
                     code="E3007",
                     hint="Use a regular file directly inside .thangix_data.",
                 )
