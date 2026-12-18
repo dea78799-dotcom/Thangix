@@ -84,7 +84,7 @@ route is available, the function raises diagnostic `E3010`.
 
 ### device
 - `device.name()`: operating-system host name.
-- `device.device_type()`: `mobile` when the Python runtime exposes Android API-level metadata; `desktop` for Windows, macOS, and Linux; otherwise `unknown`.
+- `device.device_type()`: `mobile` when the Python runtime exposes Android API-level metadata; `desktop` for Windows and macOS; Linux is `unknown` unless the runtime positively identifies Android.
 - `device.os_name()`, `device.os_version()`: host operating-system name and release.
 - `device.cpu_architecture()`, `device.cpu_count()`: processor architecture and logical CPU count.
 - `device.ram_total()`: physical memory in bytes when the host exposes portable `sysconf` values; otherwise `null`.
