@@ -322,7 +322,7 @@ def _device(name, args):
         if callable(getattr(sys, "getandroidapilevel", None)):
             return "mobile"
         system = platform.system().lower()
-        if system in ("windows", "darwin", "linux"):
+        if system in ("windows", "darwin"):
             return "desktop"
         return "unknown"
     if name == "os_name":
