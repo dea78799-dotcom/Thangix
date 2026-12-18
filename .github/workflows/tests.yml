@@ -17,6 +17,8 @@ on:
       - "thangix/**"
       - "tests/**"
       - "examples/**"
+      - "benchmarks/**"
+      - "docs/BENCHMARKING.md"
       - ".github/workflows/tests.yml"
 
 # Cancel older runs for the same branch when a newer commit arrives.
