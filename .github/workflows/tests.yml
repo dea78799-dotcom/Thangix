@@ -8,6 +8,8 @@ on:
       - "thangix/**"
       - "tests/**"
       - "examples/**"
+      - "benchmarks/**"
+      - "docs/BENCHMARKING.md"
       - ".github/workflows/tests.yml"
   pull_request:
     branches: [main]
