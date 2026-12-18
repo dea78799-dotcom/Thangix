@@ -437,73 +437,270 @@ class StandardModule:
         relative = Path(value)
         windows_relative = PureWindowsPath(value)
         if (
-            relative.is_absolute()
+            not value
+            or relative.is_absolute()
             or windows_relative.is_absolute()
             or bool(windows_relative.drive)
             or ".." in relative.parts
             or ".." in windows_relative.parts
+            or "/" in value
+            or "\\" in value
+            or value in (".", "..")
             or "\x00" in value
         ):
-            raise StandardLibraryError("file path must stay inside the Thangix data directory", code="E3007", hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.")
-        root = self.file_root / ".thangix_data"
-        if root.is_symlink():
-            raise StandardLibraryError("Thangix data directory cannot be a symbolic link", code="E3007", hint="Use a normal .thangix_data directory, not a symbolic link.")
+            raise StandardLibraryError(
+                "file path must stay inside the Thangix data directory",
+                code="E3007",
+                hint="Use one relative file name inside .thangix_data; absolute paths, separators, and parent traversal are blocked.",
+            )
+        return value
+
+    def _file_open_fd(self, value, mode):
+        """Open one sandbox file without following links or reparse points."""
+        leaf = self._file_path(value)
+        if os.name == "nt":
+            return self._windows_file_open(leaf, mode)
+
+        required = ("O_NOFOLLOW", "O_DIRECTORY")
+        if any(not hasattr(os, flag) for flag in required) or os.open not in os.supports_dir_fd:
+            raise StandardLibraryError(
+                "file sandbox: secure file operations are unavailable on this platform",
+                code="E3008",
+                hint="This platform lacks the directory-handle and no-follow primitives required for safe sandbox access.",
+            )
+
+        root_fd = None
         try:
-            root.mkdir(parents=True, exist_ok=True)
-            root = root.resolve()
-            candidate = root
-            for part in relative.parts:
-                candidate = candidate / part
-                if candidate.is_symlink():
-                    raise StandardLibraryError(
-                        "symbolic links are not allowed in file paths",
-                        code="E3007",
-                        hint="Use a regular file path inside .thangix_data without symbolic links.",
-                    )
-            target = candidate.resolve()
-            target.relative_to(root)
+            root_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            if hasattr(os, "O_CLOEXEC"):
+                root_flags |= os.O_CLOEXEC
+            base_fd = os.open(str(self.file_root), root_flags)
+            try:
+                try:
+                    os.mkdir(".thangix_data", mode=0o700, dir_fd=base_fd)
+                except FileExistsError:
+                    pass
+                root_fd = os.open(".thangix_data", root_flags, dir_fd=base_fd)
+            finally:
+                os.close(base_fd)
+
+            flags = os.O_NOFOLLOW
+            if hasattr(os, "O_CLOEXEC"):
+                flags |= os.O_CLOEXEC
+            if hasattr(os, "O_NONBLOCK"):
+                flags |= os.O_NONBLOCK
+            if mode == "read":
+                flags |= os.O_RDONLY
+            elif mode == "exists":
+                flags |= os.O_RDONLY
+            elif mode == "write":
+                flags |= os.O_WRONLY | os.O_CREAT
+            elif mode == "append":
+                flags |= os.O_WRONLY | os.O_CREAT | os.O_APPEND
+            else:
+                raise ValueError("invalid sandbox open mode")
+
+            try:
+                fd = os.open(leaf, flags, 0o600, dir_fd=root_fd)
+            except FileNotFoundError:
+                if mode == "exists":
+                    return None
+                raise
+            info = os.fstat(fd)
+            if not __import__("stat").S_ISREG(info.st_mode):
+                os.close(fd)
+                raise StandardLibraryError(
+                    "file operation target is not a regular file",
+                    code="E3008",
+                    hint="Choose a regular file name inside .thangix_data.",
+                )
+            return fd
+        except StandardLibraryError:
+            raise
+        except (OSError, ValueError, NotImplementedError):
+            raise StandardLibraryError(
+                "file sandbox: unable to safely open the requested file",
+                code="E3008",
+                hint="Check the file path, permissions, and platform file-sandbox support.",
+            ) from None
+        finally:
+            if root_fd is not None:
+                os.close(root_fd)
+
+    def _windows_file_open(self, leaf, mode):
+        # Open the reparse point itself, inspect the resulting handle, and only
+        # then expose the handle to Python for reading or writing.
+        import ctypes
+        import msvcrt
+        import ntpath
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create_file = kernel32.CreateFileW
+        create_file.argtypes = (
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+        )
+        create_file.restype = wintypes.HANDLE
+        get_info = kernel32.GetFileInformationByHandleEx
+        get_info.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+        get_info.restype = wintypes.BOOL
+        get_final = kernel32.GetFinalPathNameByHandleW
+        get_final.argtypes = (wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
+        get_final.restype = wintypes.DWORD
+        close_handle = kernel32.CloseHandle
+        close_handle.argtypes = (wintypes.HANDLE,)
+        close_handle.restype = wintypes.BOOL
+
+        class FileAttributeTagInfo(ctypes.Structure):
+            _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
+
+        invalid = ctypes.c_void_p(-1).value
+        FILE_READ_ATTRIBUTES = 0x0080
+        GENERIC_READ = 0x80000000
+        GENERIC_WRITE = 0x40000000
+        FILE_SHARE = 0x1 | 0x2 | 0x4
+        OPEN_EXISTING = 3
+        OPEN_ALWAYS = 4
+        FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+        FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
+        FILE_ATTRIBUTE_DIRECTORY = 0x10
+        FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+        FileAttributeTagInfoClass = 9
+        FILE_NAME_NORMALIZED = 0
+        VOLUME_NAME_DOS = 0
+
+        def open_handle(path, access, disposition, directory=False):
+            flags = FILE_FLAG_OPEN_REPARSE_POINT
+            if directory:
+                flags |= FILE_FLAG_BACKUP_SEMANTICS
+            handle = create_file(
+                str(path), access, FILE_SHARE, None, disposition, flags, None
+            )
+            if handle == invalid:
+                raise OSError(ctypes.get_last_error(), "CreateFileW failed")
+            return handle
+
+        def attributes(handle):
+            info = FileAttributeTagInfo()
+            if not get_info(handle, FileAttributeTagInfoClass, ctypes.byref(info), ctypes.sizeof(info)):
+                raise OSError(ctypes.get_last_error(), "GetFileInformationByHandleEx failed")
+            return info.FileAttributes
+
+        def final_path(handle):
+            size = get_final(handle, None, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS)
+            if not size:
+                raise OSError(ctypes.get_last_error(), "GetFinalPathNameByHandleW failed")
+            buffer = ctypes.create_unicode_buffer(size + 1)
+            if not get_final(handle, buffer, len(buffer), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS):
+                raise OSError(ctypes.get_last_error(), "GetFinalPathNameByHandleW failed")
+            return buffer.value.rstrip("\\/")
+
+        root_handle = file_handle = None
+        fd = None
+        try:
+            root_path = self.file_root / ".thangix_data"
+            try:
+                os.mkdir(root_path)
+            except FileExistsError:
+                pass
+            root_handle = open_handle(root_path, FILE_READ_ATTRIBUTES, OPEN_EXISTING, True)
+            root_attrs = attributes(root_handle)
+            if not (root_attrs & FILE_ATTRIBUTE_DIRECTORY) or (root_attrs & FILE_ATTRIBUTE_REPARSE_POINT):
+                raise StandardLibraryError(
+                    "Thangix data directory cannot be a reparse point",
+                    code="E3007",
+                    hint="Use a normal .thangix_data directory, not a symbolic link or junction.",
+                )
+            canonical_root = ntpath.normcase(final_path(root_handle))
+            target_path = root_path / leaf
+            access = GENERIC_READ if mode in ("read", "exists") else GENERIC_WRITE
+            disposition = OPEN_EXISTING if mode in ("read", "exists") else OPEN_ALWAYS
+            file_handle = open_handle(target_path, access, disposition)
+            attrs = attributes(file_handle)
+            if attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT):
+                raise StandardLibraryError(
+                    "file operation target is not a regular file",
+                    code="E3008",
+                    hint="Choose a regular file name inside .thangix_data without links or directories.",
+                )
+            canonical_target = ntpath.normcase(final_path(file_handle))
+            if not canonical_target.startswith(canonical_root + "\\"):
+                raise StandardLibraryError(
+                    "file path escapes the Thangix data directory",
+                    code="E3007",
+                    hint="Use a regular file directly inside .thangix_data.",
+                )
+            os_flags = os.O_RDONLY if mode in ("read", "exists") else os.O_WRONLY
+            if mode == "append":
+                os_flags |= os.O_APPEND
+            os_flags |= getattr(os, "O_BINARY", 0)
+            fd = msvcrt.open_osfhandle(int(file_handle), os_flags)
+            file_handle = None
+            return fd
         except StandardLibraryError:
             raise
         except (OSError, ValueError):
-            raise StandardLibraryError("file path must stay inside the Thangix data directory", code="E3007", hint="Use a relative file name inside .thangix_data; parent traversal and absolute paths are blocked.") from None
-        return target
+            raise StandardLibraryError(
+                "file sandbox: unable to safely open the requested file",
+                code="E3008",
+                hint="Check the file path, permissions, and Windows reparse-point support.",
+            ) from None
+        finally:
+            if fd is None and file_handle is not None:
+                close_handle(file_handle)
+            if root_handle is not None:
+                close_handle(root_handle)
 
     def _call_file(self, name, arguments):
         if name == "exists":
             _arity("file.exists", arguments, 1)
-            return self._file_path(arguments[0]).is_file()
+            try:
+                fd = self._file_open_fd(arguments[0], "exists")
+                if fd is None:
+                    return False
+                os.close(fd)
+                return True
+            except StandardLibraryError:
+                raise
+            except OSError:
+                return False
         if name == "read_text":
             _arity("file.read_text", arguments, 1)
-            target = self._file_path(arguments[0])
+            fd = self._file_open_fd(arguments[0], "read")
             try:
-                if not target.is_file():
-                    raise StandardLibraryError("file.read_text(): file does not exist", code="E3008", hint="Create the file with file.write_text() or check its name.")
-                with target.open("rb") as stream:
+                with os.fdopen(fd, "rb") as stream:
                     content = stream.read(1_000_001)
                 if len(content) > 1_000_000:
                     raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit", code="E3009", hint="Use a text file no larger than 1 MB.")
                 return content.decode("utf-8")
+            except FileNotFoundError:
+                raise StandardLibraryError("file.read_text(): file does not exist", code="E3008", hint="Create the file with file.write_text() or check its name.") from None
             except (OSError, UnicodeDecodeError):
                 raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file", code="E3008", hint="Check that the file exists, is readable, and contains valid UTF-8 text.") from None
         if name in ("write_text", "append_text"):
             _arity(f"file.{name}", arguments, 2)
-            target = self._file_path(arguments[0])
             _string(f"file.{name}", arguments[1])
-            encoded_size = len(arguments[1].encode("utf-8"))
+            text = arguments[1]
+            encoded_size = len(text.encode("utf-8"))
             if encoded_size > 1_000_000:
                 raise StandardLibraryError(f"file.{name}(): text exceeds 1 MB limit", code="E3009", hint="Write no more than 1 MB of UTF-8 text per file.")
+            fd = self._file_open_fd(arguments[0], "append" if name == "append_text" else "write")
             try:
-                if target.exists() and not target.is_file():
-                    raise StandardLibraryError(f"file.{name}(): target is not a file", code="E3008", hint="Choose a regular file name inside .thangix_data.")
+                info = os.fstat(fd)
                 if name == "append_text":
-                    existing_size = target.stat().st_size if target.exists() else 0
-                    if existing_size + encoded_size > 1_000_000:
+                    if info.st_size + encoded_size > 1_000_000:
                         raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit", code="E3009", hint="Keep the resulting file at or below 1 MB.")
-                    with target.open("a", encoding="utf-8") as stream:
-                        stream.write(arguments[1])
                 else:
-                    target.write_text(arguments[1], encoding="utf-8")
-                return len(arguments[1])
+                    os.ftruncate(fd, 0)
+                with os.fdopen(fd, "a" if name == "append_text" else "w", encoding="utf-8") as stream:
+                    stream.write(text)
+                return len(text)
+            except StandardLibraryError:
+                os.close(fd)
+                raise
             except OSError:
+                os.close(fd)
                 raise StandardLibraryError(f"file.{name}(): unable to write file", code="E3008", hint="Check the file path and available write permissions.") from None
         raise StandardLibraryError(f"Unknown file function '{name}'", code="E3001", hint="Use one of the documented file functions.")
+
