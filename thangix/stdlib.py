@@ -597,8 +597,8 @@ class StandardModule:
         GENERIC_READ = 0x80000000
         GENERIC_WRITE = 0x40000000
         FILE_SHARE = 0x1 | 0x2 | 0x4
+        CREATE_NEW = 1
         OPEN_EXISTING = 3
-        OPEN_ALWAYS = 4
         FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
         FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
         FILE_ATTRIBUTE_DIRECTORY = 0x10
@@ -667,10 +667,25 @@ class StandardModule:
                 finally:
                     close_handle(parent_handle)
             target_path = parent_path / parts[-1]
-            access = GENERIC_READ if mode in ("read", "exists") else GENERIC_WRITE | DELETE_ACCESS
-            disposition = OPEN_EXISTING if mode in ("read", "exists") else OPEN_ALWAYS
-            file_handle = open_handle(target_path, access, disposition)
-            file_created = mode in ("write", "append") and ctypes.get_last_error() != 183
+            if mode in ("read", "exists"):
+                file_handle = open_handle(target_path, GENERIC_READ, OPEN_EXISTING)
+            else:
+                try:
+                    file_handle = open_handle(target_path, GENERIC_WRITE, OPEN_EXISTING)
+                except OSError as open_error:
+                    open_code = getattr(open_error, "winerror", None) or open_error.errno
+                    if open_code not in (2, 3):
+                        raise
+                    try:
+                        file_handle = open_handle(
+                            target_path, GENERIC_WRITE | DELETE_ACCESS, CREATE_NEW
+                        )
+                        file_created = True
+                    except OSError as create_error:
+                        create_code = getattr(create_error, "winerror", None) or create_error.errno
+                        if create_code not in (80, 183):
+                            raise
+                        file_handle = open_handle(target_path, GENERIC_WRITE, OPEN_EXISTING)
             attrs = attributes(file_handle)
             if attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT):
                 raise StandardLibraryError(
