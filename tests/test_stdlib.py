@@ -126,17 +126,17 @@ class StandardLibraryTests(unittest.TestCase):
             disk_usage.return_value.total = 500000
             self.assertEqual(
                 self.execute(
-                    "import device\\n"
-                    "print(device.name())\\n"
-                    "print(device.device_type())\\n"
-                    "print(device.os_name())\\n"
-                    "print(device.os_version())\\n"
-                    "print(device.cpu_architecture())\\n"
-                    "print(device.cpu_count())\\n"
-                    "print(device.ram_total())\\n"
-                    "print(device.storage_total())\\n"
-                    "print(device.manufacturer())\\n"
-                    "print(device.model())\\n"
+                    "import device\n"
+                    "print(device.name())\n"
+                    "print(device.device_type())\n"
+                    "print(device.os_name())\n"
+                    "print(device.os_version())\n"
+                    "print(device.cpu_architecture())\n"
+                    "print(device.cpu_count())\n"
+                    "print(device.ram_total())\n"
+                    "print(device.storage_total())\n"
+                    "print(device.manufacturer())\n"
+                    "print(device.model())\n"
                     "print(device.manufacture_date())"
                 ),
                 ["test-host", "desktop", "Linux", "6.1", "aarch64", "8", "409600", "500000", "null", "null", "null"],
@@ -147,15 +147,15 @@ class StandardLibraryTests(unittest.TestCase):
             "thangix.stdlib.shutil.disk_usage", side_effect=OSError("unavailable")
         ):
             self.assertEqual(
-                self.execute("import device\\nprint(device.ram_total())\\nprint(device.storage_total())"),
+                self.execute("import device\nprint(device.ram_total())\nprint(device.storage_total())"),
                 ["null", "null"],
             )
 
     def test_device_rejects_arguments_and_unknown_functions(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "expects 0 argument"):
-            self.execute("import device\\ndevice.model(1)")
+            self.execute("import device\ndevice.model(1)")
         with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown device function"):
-            self.execute("import device\\ndevice.scan()")
+            self.execute("import device\ndevice.scan()")
 
     def test_system_module_constants(self):
         self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.platform != "")\nprint(system.architecture != "")\nprint(system.version != "")\nprint(system.implementation != "")'), ["true", "true", "true", "true", "true"])
