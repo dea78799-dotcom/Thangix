@@ -121,7 +121,7 @@ class StandardLibraryTests(unittest.TestCase):
         ), patch("thangix.stdlib.platform.release", return_value="6.1"), patch(
             "thangix.stdlib.platform.machine", return_value="aarch64"
         ), patch("thangix.stdlib.os.cpu_count", return_value=8), patch(
-            "thangix.stdlib.os.sysconf", side_effect=[100, 4096]
+            "thangix.stdlib.os.sysconf", side_effect=[100, 4096], create=True
         ), patch("thangix.stdlib.shutil.disk_usage") as disk_usage:
             disk_usage.return_value.total = 500000
             self.assertEqual(
@@ -143,7 +143,7 @@ class StandardLibraryTests(unittest.TestCase):
             )
 
     def test_device_unavailable_hardware_metadata_returns_null(self):
-        with patch("thangix.stdlib.os.sysconf", side_effect=ValueError("unsupported")), patch(
+        with patch("thangix.stdlib.os.sysconf", side_effect=ValueError("unsupported"), create=True), patch(
             "thangix.stdlib.shutil.disk_usage", side_effect=OSError("unavailable")
         ):
             self.assertEqual(
