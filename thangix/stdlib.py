@@ -5,6 +5,7 @@ import platform
 import sys
 from pathlib import Path, PureWindowsPath
 import random
+import socket
 import time
 
 
@@ -258,6 +259,52 @@ def _collections(name, args):
     raise StandardLibraryError(f"Unknown collections function '{name}'", code="E3001", hint="Check the collections module API for supported functions.")
 
 
+def _network(name, args):
+    _arity(f"network.{name}", args, 0)
+    if name == "hostname":
+        try:
+            return socket.gethostname()
+        except OSError:
+            raise StandardLibraryError(
+                "network.hostname(): host name is unavailable",
+                code="E3010",
+                hint="Check whether the operating system can provide the host name.",
+            ) from None
+    if name == "interfaces":
+        try:
+            return [interface_name for _, interface_name in socket.if_nameindex()]
+        except (AttributeError, OSError):
+            raise StandardLibraryError(
+                "network.interfaces(): interface information is unavailable",
+                code="E3010",
+                hint="The current platform may not expose interface enumeration.",
+            ) from None
+    if name == "local_ip":
+        probe = None
+        try:
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            # UDP connect selects the route without sending application data.
+            probe.connect(("192.0.2.1", 80))
+            address = probe.getsockname()[0]
+            if not address or address == "0.0.0.0":
+                raise OSError("no usable local IPv4 address")
+            return address
+        except OSError:
+            raise StandardLibraryError(
+                "network.local_ip(): no active IPv4 route is available",
+                code="E3010",
+                hint="Connect to a network and try again. This reports the route-selected local IPv4 address, not necessarily a Wi-Fi address.",
+            ) from None
+        finally:
+            if probe is not None:
+                probe.close()
+    raise StandardLibraryError(
+        f"Unknown network function '{name}'",
+        code="E3001",
+        hint="Use network.hostname(), network.interfaces(), or network.local_ip().",
+    )
+
+
 MODULES = {
     "math": (_math, {"pi": math.pi, "e": math.e}),
     "string": (_string_module, {}),
@@ -266,6 +313,7 @@ MODULES = {
     "json": (_json, {}),
     "time": (_time, {}),
     "collections": (_collections, {}),
+    "network": (_network, {}),
     "system": (None, {
         "name": platform.system(),
         "platform": sys.platform,
