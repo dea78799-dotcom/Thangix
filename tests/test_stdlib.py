@@ -276,10 +276,16 @@ class StandardLibraryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeErrorThangix, "data directory"):
                 self.execute('import file\nfile.exists("/tmp/outside.txt")', file_root=directory)
 
-    def test_file_rejects_nested_paths(self):
+    def test_file_supports_existing_nested_directories(self):
         with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(RuntimeErrorThangix, "data directory"):
-                self.execute('import file\nfile.write_text("nested/notes.txt", "blocked")', file_root=directory)
+            nested = Path(directory) / ".thangix_data" / "nested"
+            nested.mkdir(parents=True)
+            output = self.execute(
+                'import file\nfile.write_text("nested/notes.txt", "safe")\nprint(file.read_text("nested/notes.txt"))',
+                file_root=directory,
+            )
+            self.assertEqual(output, ["safe"])
+            self.assertEqual((nested / "notes.txt").read_text(encoding="utf-8"), "safe")
 
     def test_file_blocks_symlink_swap_at_open_time(self):
         if os.name != "posix" or not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
