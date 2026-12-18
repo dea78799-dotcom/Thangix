@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -274,6 +275,43 @@ class StandardLibraryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeErrorThangix, "data directory"):
                 self.execute('import file\nfile.exists("/tmp/outside.txt")', file_root=directory)
+
+    def test_file_supports_existing_nested_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            nested = Path(directory) / ".thangix_data" / "nested"
+            nested.mkdir(parents=True)
+            output = self.execute(
+                'import file\nfile.write_text("nested/notes.txt", "safe")\nprint(file.read_text("nested/notes.txt"))',
+                file_root=directory,
+            )
+            self.assertEqual(output, ["safe"])
+            self.assertEqual((nested / "notes.txt").read_text(encoding="utf-8"), "safe")
+
+    def test_file_blocks_symlink_swap_at_open_time(self):
+        if os.name != "posix" or not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
+            self.skipTest("descriptor-relative no-follow opens are not available")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / ".thangix_data"
+            data.mkdir()
+            (data / "race.txt").write_text("safe", encoding="utf-8")
+            outside = root / "outside.txt"
+            outside.write_text("protected", encoding="utf-8")
+            original_open = os.open
+            swapped = False
+
+            def swap_before_leaf_open(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if path == "race.txt" and kwargs.get("dir_fd") is not None and not swapped:
+                    swapped = True
+                    (data / "race.txt").unlink()
+                    (data / "race.txt").symlink_to(outside)
+                return original_open(path, flags, *args, **kwargs)
+
+            with patch("thangix.stdlib.os.open", side_effect=swap_before_leaf_open):
+                with self.assertRaisesRegex(RuntimeErrorThangix, "symbolic links"):
+                    self.execute('import file\nfile.read_text("race.txt")', file_root=directory)
+            self.assertEqual(outside.read_text(encoding="utf-8"), "protected")
 
     def test_file_rejects_symlink_escape(self):
         with tempfile.TemporaryDirectory() as directory:
