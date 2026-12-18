@@ -461,6 +461,9 @@ class StandardModule:
         if os.name == "nt":
             return self._windows_file_open(leaf, mode)
 
+        import errno
+        import stat
+
         required = ("O_NOFOLLOW", "O_DIRECTORY")
         if any(not hasattr(os, flag) for flag in required) or os.open not in os.supports_dir_fd:
             raise StandardLibraryError(
@@ -507,7 +510,7 @@ class StandardModule:
                     return None
                 raise
             info = os.fstat(fd)
-            if not __import__("stat").S_ISREG(info.st_mode):
+            if not stat.S_ISREG(info.st_mode):
                 os.close(fd)
                 raise StandardLibraryError(
                     "file operation target is not a regular file",
@@ -517,7 +520,15 @@ class StandardModule:
             return fd
         except StandardLibraryError:
             raise
-        except (OSError, ValueError, NotImplementedError):
+        except FileNotFoundError:
+            if mode == "read":
+                raise StandardLibraryError("file.read_text(): file does not exist", code="E3008", hint="Create the file with file.write_text() or check its name.") from None
+            if mode == "exists":
+                return None
+            raise StandardLibraryError("file sandbox: unable to safely open the requested file", code="E3008", hint="Check the file path and permissions.") from None
+        except OSError as error:
+            if error.errno in (errno.ELOOP, getattr(errno, "EMLINK", -1)):
+                raise StandardLibraryError("symbolic links are not allowed in file paths", code="E3007", hint="Use a regular file path inside .thangix_data without symbolic links.") from None
             raise StandardLibraryError(
                 "file sandbox: unable to safely open the requested file",
                 code="E3008",
@@ -620,8 +631,8 @@ class StandardModule:
             attrs = attributes(file_handle)
             if attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT):
                 raise StandardLibraryError(
-                    "file operation target is not a regular file",
-                    code="E3008",
+                    "symbolic links or reparse points are not allowed; target must be a regular file",
+                    code="E3007",
                     hint="Choose a regular file name inside .thangix_data without links or directories.",
                 )
             canonical_target = ntpath.normcase(final_path(file_handle))
@@ -640,7 +651,18 @@ class StandardModule:
             return fd
         except StandardLibraryError:
             raise
-        except (OSError, ValueError):
+        except OSError:
+            win_error = ctypes.get_last_error()
+            if mode == "exists" and win_error in (2, 3):
+                return None
+            if mode == "read" and win_error in (2, 3):
+                raise StandardLibraryError("file.read_text(): file does not exist", code="E3008", hint="Create the file with file.write_text() or check its name.") from None
+            raise StandardLibraryError(
+                "file sandbox: unable to safely open the requested file",
+                code="E3008",
+                hint="Check the file path, permissions, and Windows reparse-point support.",
+            ) from None
+        except ValueError:
             raise StandardLibraryError(
                 "file sandbox: unable to safely open the requested file",
                 code="E3008",
@@ -669,7 +691,9 @@ class StandardModule:
             _arity("file.read_text", arguments, 1)
             fd = self._file_open_fd(arguments[0], "read")
             try:
-                with os.fdopen(fd, "rb") as stream:
+                stream = os.fdopen(fd, "rb")
+                fd = None
+                with stream:
                     content = stream.read(1_000_001)
                 if len(content) > 1_000_000:
                     raise StandardLibraryError("file.read_text(): file exceeds 1 MB limit", code="E3009", hint="Use a text file no larger than 1 MB.")
@@ -677,6 +701,8 @@ class StandardModule:
             except FileNotFoundError:
                 raise StandardLibraryError("file.read_text(): file does not exist", code="E3008", hint="Create the file with file.write_text() or check its name.") from None
             except (OSError, UnicodeDecodeError):
+                if fd is not None:
+                    os.close(fd)
                 raise StandardLibraryError("file.read_text(): unable to read UTF-8 text file", code="E3008", hint="Check that the file exists, is readable, and contains valid UTF-8 text.") from None
         if name in ("write_text", "append_text"):
             _arity(f"file.{name}", arguments, 2)
@@ -693,14 +719,18 @@ class StandardModule:
                         raise StandardLibraryError("file.append_text(): file exceeds 1 MB limit", code="E3009", hint="Keep the resulting file at or below 1 MB.")
                 else:
                     os.ftruncate(fd, 0)
-                with os.fdopen(fd, "a" if name == "append_text" else "w", encoding="utf-8") as stream:
+                stream = os.fdopen(fd, "a" if name == "append_text" else "w", encoding="utf-8")
+                fd = None
+                with stream:
                     stream.write(text)
                 return len(text)
             except StandardLibraryError:
-                os.close(fd)
+                if fd is not None:
+                    os.close(fd)
                 raise
             except OSError:
-                os.close(fd)
+                if fd is not None:
+                    os.close(fd)
                 raise StandardLibraryError(f"file.{name}(): unable to write file", code="E3008", hint="Check the file path and available write permissions.") from None
         raise StandardLibraryError(f"Unknown file function '{name}'", code="E3001", hint="Use one of the documented file functions.")
 
