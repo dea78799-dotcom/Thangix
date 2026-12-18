@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 — Read-only network metadata
+
+- Add the `network` standard module with host name, interface-name, and route-selected local IPv4 inspection.
+- Keep the API read-only and dependency-free; no network requests, packet access, or process execution are exposed.
+- Document that the selected local address is not guaranteed to be Wi-Fi-specific.
+- Add regression tests for successful inspection, unavailable routes, invalid arguments, and unknown APIs.
+
+
 ## 1.5.0 — System runtime metadata
 
 - Expose the host platform identifier through `system.platform`.
