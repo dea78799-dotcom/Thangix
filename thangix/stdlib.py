@@ -1,7 +1,9 @@
 import datetime
 import json
 import math
+import os
 import platform
+import shutil
 import sys
 from pathlib import Path, PureWindowsPath
 import random
@@ -305,6 +307,53 @@ def _network(name, args):
     )
 
 
+
+def _device(name, args):
+    _arity(f"device.{name}", args, 0)
+    if name == "name":
+        try:
+            return socket.gethostname()
+        except OSError:
+            return None
+    if name == "manufacturer" or name == "model" or name == "manufacture_date":
+        # These values have no portable, trustworthy Python standard-library source.
+        return None
+    if name == "device_type":
+        if callable(getattr(sys, "getandroidapilevel", None)):
+            return "mobile"
+        system = platform.system().lower()
+        if system in ("windows", "darwin", "linux"):
+            return "desktop"
+        return "unknown"
+    if name == "os_name":
+        return platform.system() or "unknown"
+    if name == "os_version":
+        return platform.release() or None
+    if name == "cpu_architecture":
+        return platform.machine() or "unknown"
+    if name == "cpu_count":
+        return os.cpu_count()
+    if name == "ram_total":
+        try:
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if type(pages) is int and type(page_size) is int and pages > 0 and page_size > 0:
+                return pages * page_size
+        except (AttributeError, OSError, ValueError):
+            pass
+        return None
+    if name == "storage_total":
+        try:
+            return shutil.disk_usage(Path.cwd()).total
+        except OSError:
+            return None
+    raise StandardLibraryError(
+        f"Unknown device function '{name}'",
+        code="E3001",
+        hint="Check the device module API for supported functions.",
+    )
+
+
 MODULES = {
     "math": (_math, {"pi": math.pi, "e": math.e}),
     "string": (_string_module, {}),
@@ -314,6 +363,7 @@ MODULES = {
     "time": (_time, {}),
     "collections": (_collections, {}),
     "network": (_network, {}),
+    "device": (_device, {}),
     "system": (None, {
         "name": platform.system(),
         "platform": sys.platform,
