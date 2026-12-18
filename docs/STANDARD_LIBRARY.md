@@ -1,4 +1,4 @@
-# Thangix Standard Library v0.1.0
+# Thangix Standard Library v0.2.0
 
 The standard library is shipped with the Thangix interpreter. It does not require
 third-party Python packages. Import a module once before using it:
@@ -65,6 +65,8 @@ with normal dictionary indexing, including nested objects and arrays.
 
 ### system
 - `system.name`: host operating-system name.
+- `system.platform`: Python platform identifier (for example, `linux` or `win32`).
+- `system.architecture`: host machine architecture (for example, `aarch64` or `x86_64`); returns `unknown` if unavailable.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
 
