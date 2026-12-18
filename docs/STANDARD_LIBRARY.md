@@ -100,9 +100,10 @@ Hardware identity and manufacture date are not guessed. Android, Windows, Linux,
 
 ### file
 File operations are restricted to the `.thangix_data` directory beside the executed
-source file. Use one relative file name directly inside that directory; absolute paths,
-path separators, parent-directory traversal, symbolic links, and Windows reparse points
-are rejected. The API does not expose file deletion or unrestricted system access.
+source file. Paths must be relative and remain inside that directory; absolute paths,
+parent-directory traversal, symbolic links, and Windows reparse points are rejected.
+Existing nested directories are supported but are not created automatically. The API
+does not expose file deletion or unrestricted system access.
 
 The implementation opens the sandbox directory and file through OS handles rather than
 validating a path and reopening it later. POSIX uses descriptor-relative opens with
