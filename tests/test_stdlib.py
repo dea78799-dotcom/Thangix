@@ -139,7 +139,7 @@ class StandardLibraryTests(unittest.TestCase):
                     "print(device.model())\n"
                     "print(device.manufacture_date())"
                 ),
-                ["test-host", "desktop", "Linux", "6.1", "aarch64", "8", "409600", "500000", "null", "null", "null"],
+                ["test-host", "unknown", "Linux", "6.1", "aarch64", "8", "409600", "500000", "null", "null", "null"],
             )
 
     def test_device_unavailable_hardware_metadata_returns_null(self):
