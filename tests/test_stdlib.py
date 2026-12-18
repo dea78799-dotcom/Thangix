@@ -151,6 +151,14 @@ class StandardLibraryTests(unittest.TestCase):
                 ["null", "null"],
             )
 
+
+    def test_device_identifies_android_only_with_runtime_signal(self):
+        with patch("thangix.stdlib.sys.getandroidapilevel", create=True, return_value=35):
+            self.assertEqual(
+                self.execute("import device\\nprint(device.device_type())"),
+                ["mobile"],
+            )
+
     def test_device_rejects_arguments_and_unknown_functions(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "expects 0 argument"):
             self.execute("import device\ndevice.model(1)")
