@@ -1,4 +1,4 @@
-# Thangix Standard Library v0.2.0
+# Thangix Standard Library v0.3.0
 
 The standard library is shipped with the Thangix interpreter. It does not require
 third-party Python packages. Import a module once before using it:
@@ -70,6 +70,18 @@ with normal dictionary indexing, including nested objects and arrays.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
 
+### network
+- `network.hostname()`: returns the operating-system host name.
+- `network.interfaces()`: returns the interface names exposed by the host platform.
+- `network.local_ip()`: returns the route-selected local IPv4 address.
+
+`network.local_ip()` uses a UDP socket to ask the operating system which local
+address would be used for a route. It does not send application data to the probe
+address. The result is not guaranteed to belong to Wi-Fi: it may belong to Ethernet,
+a VPN, or another active route. Wi-Fi-specific address discovery requires a
+platform-specific integration and is not provided by this portable API. If no IPv4
+route is available, the function raises diagnostic `E3010`.
+
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
 - `io.read_line([prompt])`: reads one line of text.
@@ -100,6 +112,7 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3007`: blocked or invalid sandboxed file path.
 - `E3008`: file read/write failure.
 - `E3009`: file, string, or collection size limit exceeded.
+- `E3010`: network or host interface information is unavailable.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
@@ -109,6 +122,6 @@ List operations that mutate an array modify the original array.
 
 ## Current exclusions
 
-The standard library does not include network access, process execution, or arbitrary
-host-language imports. File access is restricted to the project-local `.thangix_data`
+The standard library provides limited read-only network metadata; it does not provide
+network requests, packet access, process execution, or arbitrary host-language imports. File access is restricted to the project-local `.thangix_data`
 directory and bounded text operations.
