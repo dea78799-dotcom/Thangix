@@ -72,7 +72,7 @@ class StandardLibraryTests(unittest.TestCase):
         )
 
     def test_system_module_constants(self):
-        self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.version != "")'), ["true", "true"])
+        self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.platform != "")\nprint(system.architecture != "")\nprint(system.version != "")\nprint(system.implementation != "")'), ["true", "true", "true", "true", "true"])
 
     def test_unknown_module(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown standard module"):
