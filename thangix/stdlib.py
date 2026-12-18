@@ -467,7 +467,7 @@ class StandardModule:
         import stat
 
         required = ("O_NOFOLLOW", "O_DIRECTORY")
-        if any(not hasattr(os, flag) for flag in required) or os.open not in os.supports_dir_fd:
+        if any(not hasattr(os, flag) for flag in required) or not any(getattr(function, "__name__", None) == "open" for function in os.supports_dir_fd):
             raise StandardLibraryError(
                 "file sandbox: secure file operations are unavailable on this platform",
                 code="E3008",
