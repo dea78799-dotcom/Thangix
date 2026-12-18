@@ -483,7 +483,12 @@ class StandardModule:
                     os.mkdir(".thangix_data", mode=0o700, dir_fd=base_fd)
                 except FileExistsError:
                     pass
-                root_fd = os.open(".thangix_data", root_flags, dir_fd=base_fd)
+                try:
+                    root_fd = os.open(".thangix_data", root_flags, dir_fd=base_fd)
+                except OSError as error:
+                    if error.errno in (errno.ELOOP, errno.ENOTDIR):
+                        raise StandardLibraryError("Thangix data directory cannot be a symbolic link", code="E3007", hint="Use a normal .thangix_data directory, not a symbolic link.") from None
+                    raise
             finally:
                 os.close(base_fd)
 
@@ -619,7 +624,7 @@ class StandardModule:
             root_attrs = attributes(root_handle)
             if not (root_attrs & FILE_ATTRIBUTE_DIRECTORY) or (root_attrs & FILE_ATTRIBUTE_REPARSE_POINT):
                 raise StandardLibraryError(
-                    "Thangix data directory cannot be a reparse point",
+                    "Thangix data directory cannot be a symbolic link or reparse point",
                     code="E3007",
                     hint="Use a normal .thangix_data directory, not a symbolic link or junction.",
                 )
@@ -651,8 +656,8 @@ class StandardModule:
             return fd
         except StandardLibraryError:
             raise
-        except OSError:
-            win_error = ctypes.get_last_error()
+        except OSError as error:
+            win_error = getattr(error, "winerror", None) or error.errno or ctypes.get_last_error()
             if mode == "exists" and win_error in (2, 3):
                 return None
             if mode == "read" and win_error in (2, 3):
