@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v1.5.0** (standard library v0.2.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v1.6.0** (standard library v0.3.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -47,8 +47,9 @@ Thangix source files use the `.thx` extension.
 - Parentheses and operator precedence
 - Runtime execution-step limit
 - Frontend resource limits: 5 MB source files, 500,000 tokens, and 100,000 parsed statements
-- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `io`, and `file`
+- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `network`, `io`, and `file`
 - Read-only system metadata: `system.name`, `system.platform`, `system.architecture`, `system.version`, and `system.implementation`
+- Read-only network metadata: `network.hostname()`, `network.interfaces()`, and `network.local_ip()`
 
 ## Standard library example
 
@@ -100,7 +101,8 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E3006 | JSON parsing or serialization failure |
 | E3007 | Blocked or invalid sandboxed file path |
 | E3008 | File read/write failure |
-| E3009 | Standard-library file or collection size limit exceeded |\n| E3010 | Network or host interface information is unavailable |
+| E3009 | Standard-library file or collection size limit exceeded |
+| E3010 | Network or host interface information is unavailable |
 | E3099 | Unclassified standard-library failure |
 | E4001 | Source file not found |
 | E4002 | Source file access denied |
