@@ -596,7 +596,7 @@ class StandardModule:
         DELETE_ACCESS = 0x00010000
         GENERIC_READ = 0x80000000
         GENERIC_WRITE = 0x40000000
-        FILE_SHARE = 0x1 | 0x2 | 0x4
+        FILE_SHARE = 0x1 | 0x2
         CREATE_NEW = 1
         OPEN_EXISTING = 3
         FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
@@ -637,6 +637,7 @@ class StandardModule:
         root_handle = file_handle = None
         fd = None
         file_created = False
+        parent_handles = []
         try:
             root_path = self.file_root / ".thangix_data"
             try:
@@ -656,16 +657,14 @@ class StandardModule:
             for part in parts[:-1]:
                 parent_path = parent_path / part
                 parent_handle = open_handle(parent_path, FILE_READ_ATTRIBUTES, OPEN_EXISTING, True)
-                try:
-                    parent_attrs = attributes(parent_handle)
-                    if not (parent_attrs & FILE_ATTRIBUTE_DIRECTORY) or (parent_attrs & FILE_ATTRIBUTE_REPARSE_POINT):
-                        raise StandardLibraryError(
-                            "symbolic links or reparse points are not allowed in parent directories",
-                            code="E3007",
-                            hint="Use regular directories inside .thangix_data without links or junctions.",
-                        )
-                finally:
-                    close_handle(parent_handle)
+                parent_handles.append(parent_handle)
+                parent_attrs = attributes(parent_handle)
+                if not (parent_attrs & FILE_ATTRIBUTE_DIRECTORY) or (parent_attrs & FILE_ATTRIBUTE_REPARSE_POINT):
+                    raise StandardLibraryError(
+                        "symbolic links or reparse points are not allowed in parent directories",
+                        code="E3007",
+                        hint="Use regular directories inside .thangix_data without links or junctions.",
+                    )
             target_path = parent_path / parts[-1]
             if mode in ("read", "exists"):
                 file_handle = open_handle(target_path, GENERIC_READ, OPEN_EXISTING)
@@ -735,6 +734,8 @@ class StandardModule:
                         ctypes.sizeof(disposition_info),
                     )
                 close_handle(file_handle)
+            for parent_handle in reversed(parent_handles):
+                close_handle(parent_handle)
             if root_handle is not None:
                 close_handle(root_handle)
 
