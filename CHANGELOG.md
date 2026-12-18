@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 — System runtime metadata
+
+- Expose the host platform identifier through `system.platform`.
+- Expose the host machine architecture through `system.architecture`, with a stable `unknown` fallback.
+- Keep system metadata read-only and avoid exposing environment variables, process control, or unrestricted host access.
+- Add regression coverage and document the standard-library v0.2.0 API.
+
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.
