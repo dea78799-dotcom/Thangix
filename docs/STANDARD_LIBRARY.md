@@ -1,4 +1,4 @@
-# Thangix Standard Library v0.1.0
+# Thangix Standard Library v0.4.0
 
 The standard library is shipped with the Thangix interpreter. It does not require
 third-party Python packages. Import a module once before using it:
@@ -65,8 +65,33 @@ with normal dictionary indexing, including nested objects and arrays.
 
 ### system
 - `system.name`: host operating-system name.
+- `system.platform`: Python platform identifier (for example, `linux` or `win32`).
+- `system.architecture`: host machine architecture (for example, `aarch64` or `x86_64`); returns `unknown` if unavailable.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
+
+### network
+- `network.hostname()`: returns the operating-system host name.
+- `network.interfaces()`: returns the interface names exposed by the host platform.
+- `network.local_ip()`: returns the route-selected local IPv4 address.
+
+`network.local_ip()` uses a UDP socket to ask the operating system which local
+address would be used for a route. It does not send application data to the probe
+address. The result is not guaranteed to belong to Wi-Fi: it may belong to Ethernet,
+a VPN, or another active route. Wi-Fi-specific address discovery requires a
+platform-specific integration and is not provided by this portable API. If no IPv4
+route is available, the function raises diagnostic `E3010`.
+
+### device
+- `device.name()`: operating-system host name.
+- `device.device_type()`: `mobile` when the Python runtime exposes Android API-level metadata; `desktop` for Windows and macOS; Linux is `unknown` unless the runtime positively identifies Android.
+- `device.os_name()`, `device.os_version()`: host operating-system name and release.
+- `device.cpu_architecture()`, `device.cpu_count()`: processor architecture and logical CPU count.
+- `device.ram_total()`: physical memory in bytes when the host exposes portable `sysconf` values; otherwise `null`.
+- `device.storage_total()`: total bytes on the filesystem containing the current working directory; otherwise `null`.
+- `device.manufacturer()`, `device.model()`, `device.manufacture_date()`: return `null` because the portable Python runtime has no reliable cross-platform source for these hardware identity fields.
+
+Hardware identity and manufacture date are not guessed. Android, Windows, Linux, and macOS may expose additional vendor-specific metadata through separate platform integrations in a future version. RAM and storage values are byte counts, not formatted GB values.
 
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
@@ -98,6 +123,8 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3007`: blocked or invalid sandboxed file path.
 - `E3008`: file read/write failure.
 - `E3009`: file, string, or collection size limit exceeded.
+- `E3010`: network or host interface information is unavailable.
+- Device metadata functions return `null` when the host does not expose a reliable value; this is not an error.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
@@ -107,6 +134,6 @@ List operations that mutate an array modify the original array.
 
 ## Current exclusions
 
-The standard library does not include network access, process execution, or arbitrary
-host-language imports. File access is restricted to the project-local `.thangix_data`
+The standard library provides limited read-only network metadata; it does not provide
+network requests, packet access, process execution, or arbitrary host-language imports. File access is restricted to the project-local `.thangix_data`
 directory and bounded text operations.

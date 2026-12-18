@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from thangix.cli import run_source
@@ -71,8 +72,101 @@ class StandardLibraryTests(unittest.TestCase):
             ["[1, 2, 3]", "2"],
         )
 
+    def test_network_hostname_and_interfaces(self):
+        with patch("thangix.stdlib.socket.gethostname", return_value="test-device"), patch(
+            "thangix.stdlib.socket.if_nameindex", return_value=[(1, "lo"), (2, "wlan0")]
+        ):
+            self.assertEqual(
+                self.execute("import network\nprint(network.hostname())\nprint(network.interfaces())"),
+                ["test-device", "[lo, wlan0]"],
+            )
+
+    def test_network_local_ip_uses_route_selected_address(self):
+        class FakeSocket:
+            def __init__(self, *args):
+                self.closed = False
+
+            def connect(self, address):
+                self.destination = address
+
+            def getsockname(self):
+                return ("192.168.1.25", 0)
+
+            def close(self):
+                self.closed = True
+
+        with patch("thangix.stdlib.socket.socket", side_effect=FakeSocket):
+            self.assertEqual(
+                self.execute("import network\nprint(network.local_ip())"),
+                ["192.168.1.25"],
+            )
+
+    def test_network_local_ip_reports_missing_route(self):
+        with patch("thangix.stdlib.socket.socket", side_effect=OSError("no route")):
+            with self.assertRaisesRegex(RuntimeErrorThangix, "no active IPv4 route") as caught:
+                self.execute("import network\nnetwork.local_ip()")
+        self.assertEqual(caught.exception.code, "E3010")
+        self.assertTrue(caught.exception.hint)
+
+    def test_network_rejects_arguments_and_unknown_functions(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "expects 0 argument"):
+            self.execute("import network\nnetwork.local_ip(1)")
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown network function"):
+            self.execute("import network\nnetwork.scan()")
+
+
+    def test_device_metadata_and_unavailable_fields(self):
+        with patch("thangix.stdlib.socket.gethostname", return_value="test-host"), patch(
+            "thangix.stdlib.platform.system", return_value="Linux"
+        ), patch("thangix.stdlib.platform.release", return_value="6.1"), patch(
+            "thangix.stdlib.platform.machine", return_value="aarch64"
+        ), patch("thangix.stdlib.os.cpu_count", return_value=8), patch(
+            "thangix.stdlib.os.sysconf", side_effect=[100, 4096], create=True
+        ), patch("thangix.stdlib.shutil.disk_usage") as disk_usage:
+            disk_usage.return_value.total = 500000
+            self.assertEqual(
+                self.execute(
+                    "import device\n"
+                    "print(device.name())\n"
+                    "print(device.device_type())\n"
+                    "print(device.os_name())\n"
+                    "print(device.os_version())\n"
+                    "print(device.cpu_architecture())\n"
+                    "print(device.cpu_count())\n"
+                    "print(device.ram_total())\n"
+                    "print(device.storage_total())\n"
+                    "print(device.manufacturer())\n"
+                    "print(device.model())\n"
+                    "print(device.manufacture_date())"
+                ),
+                ["test-host", "unknown", "Linux", "6.1", "aarch64", "8", "409600", "500000", "null", "null", "null"],
+            )
+
+    def test_device_unavailable_hardware_metadata_returns_null(self):
+        with patch("thangix.stdlib.os.sysconf", side_effect=ValueError("unsupported"), create=True), patch(
+            "thangix.stdlib.shutil.disk_usage", side_effect=OSError("unavailable")
+        ):
+            self.assertEqual(
+                self.execute("import device\nprint(device.ram_total())\nprint(device.storage_total())"),
+                ["null", "null"],
+            )
+
+
+    def test_device_identifies_android_only_with_runtime_signal(self):
+        with patch("thangix.stdlib.sys.getandroidapilevel", create=True, return_value=35):
+            self.assertEqual(
+                self.execute("import device\nprint(device.device_type())"),
+                ["mobile"],
+            )
+
+    def test_device_rejects_arguments_and_unknown_functions(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "expects 0 argument"):
+            self.execute("import device\ndevice.model(1)")
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown device function"):
+            self.execute("import device\ndevice.scan()")
+
     def test_system_module_constants(self):
-        self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.version != "")'), ["true", "true"])
+        self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.platform != "")\nprint(system.architecture != "")\nprint(system.version != "")\nprint(system.implementation != "")'), ["true", "true", "true", "true", "true"])
 
     def test_unknown_module(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown standard module"):
@@ -246,7 +340,7 @@ class StandardLibraryTests(unittest.TestCase):
 
 
     def test_unknown_standard_library_apis_have_stable_codes(self):
-        modules = ("math", "string", "list", "random", "json", "time", "collections", "io", "file")
+        modules = ("math", "string", "list", "random", "json", "time", "collections", "network", "device", "io", "file")
         for module in modules:
             with self.subTest(module=module), tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises(RuntimeErrorThangix) as caught:

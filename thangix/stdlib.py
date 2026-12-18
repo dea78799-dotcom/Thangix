@@ -1,9 +1,13 @@
 import datetime
 import json
 import math
+import os
 import platform
+import shutil
+import sys
 from pathlib import Path, PureWindowsPath
 import random
+import socket
 import time
 
 
@@ -257,6 +261,99 @@ def _collections(name, args):
     raise StandardLibraryError(f"Unknown collections function '{name}'", code="E3001", hint="Check the collections module API for supported functions.")
 
 
+def _network(name, args):
+    _arity(f"network.{name}", args, 0)
+    if name == "hostname":
+        try:
+            return socket.gethostname()
+        except OSError:
+            raise StandardLibraryError(
+                "network.hostname(): host name is unavailable",
+                code="E3010",
+                hint="Check whether the operating system can provide the host name.",
+            ) from None
+    if name == "interfaces":
+        try:
+            return [interface_name for _, interface_name in socket.if_nameindex()]
+        except (AttributeError, OSError):
+            raise StandardLibraryError(
+                "network.interfaces(): interface information is unavailable",
+                code="E3010",
+                hint="The current platform may not expose interface enumeration.",
+            ) from None
+    if name == "local_ip":
+        probe = None
+        try:
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            # UDP connect selects the route without sending application data.
+            probe.connect(("192.0.2.1", 80))
+            address = probe.getsockname()[0]
+            if not address or address == "0.0.0.0":
+                raise OSError("no usable local IPv4 address")
+            return address
+        except OSError:
+            raise StandardLibraryError(
+                "network.local_ip(): no active IPv4 route is available",
+                code="E3010",
+                hint="Connect to a network and try again. This reports the route-selected local IPv4 address, not necessarily a Wi-Fi address.",
+            ) from None
+        finally:
+            if probe is not None:
+                probe.close()
+    raise StandardLibraryError(
+        f"Unknown network function '{name}'",
+        code="E3001",
+        hint="Use network.hostname(), network.interfaces(), or network.local_ip().",
+    )
+
+
+
+def _device(name, args):
+    _arity(f"device.{name}", args, 0)
+    if name == "name":
+        try:
+            return socket.gethostname()
+        except OSError:
+            return None
+    if name == "manufacturer" or name == "model" or name == "manufacture_date":
+        # These values have no portable, trustworthy Python standard-library source.
+        return None
+    if name == "device_type":
+        if callable(getattr(sys, "getandroidapilevel", None)):
+            return "mobile"
+        system = platform.system().lower()
+        if system in ("windows", "darwin"):
+            return "desktop"
+        return "unknown"
+    if name == "os_name":
+        return platform.system() or "unknown"
+    if name == "os_version":
+        return platform.release() or None
+    if name == "cpu_architecture":
+        return platform.machine() or "unknown"
+    if name == "cpu_count":
+        return os.cpu_count()
+    if name == "ram_total":
+        try:
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if type(pages) is int and type(page_size) is int and pages > 0 and page_size > 0:
+                return pages * page_size
+        except (AttributeError, OSError, ValueError):
+            pass
+        return None
+    if name == "storage_total":
+        try:
+            return shutil.disk_usage(Path.cwd()).total
+        except OSError:
+            return None
+    raise StandardLibraryError(
+        f"Unknown device function '{name}'",
+        code="E3001",
+        hint="Check the device module API for supported functions.",
+    )
+
+
 MODULES = {
     "math": (_math, {"pi": math.pi, "e": math.e}),
     "string": (_string_module, {}),
@@ -265,8 +362,12 @@ MODULES = {
     "json": (_json, {}),
     "time": (_time, {}),
     "collections": (_collections, {}),
+    "network": (_network, {}),
+    "device": (_device, {}),
     "system": (None, {
         "name": platform.system(),
+        "platform": sys.platform,
+        "architecture": platform.machine() or "unknown",
         "version": platform.python_version(),
         "implementation": platform.python_implementation(),
     }),
