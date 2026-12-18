@@ -581,12 +581,19 @@ class StandardModule:
         close_handle = kernel32.CloseHandle
         close_handle.argtypes = (wintypes.HANDLE,)
         close_handle.restype = wintypes.BOOL
+        set_file_info = kernel32.SetFileInformationByHandle
+        set_file_info.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+        set_file_info.restype = wintypes.BOOL
+
+        class FileDispositionInfo(ctypes.Structure):
+            _fields_ = [("DeleteFile", wintypes.BOOL)]
 
         class FileAttributeTagInfo(ctypes.Structure):
             _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
 
         invalid = ctypes.c_void_p(-1).value
         FILE_READ_ATTRIBUTES = 0x0080
+        DELETE_ACCESS = 0x00010000
         GENERIC_READ = 0x80000000
         GENERIC_WRITE = 0x40000000
         FILE_SHARE = 0x1 | 0x2 | 0x4
@@ -604,6 +611,7 @@ class StandardModule:
             flags = FILE_FLAG_OPEN_REPARSE_POINT
             if directory:
                 flags |= FILE_FLAG_BACKUP_SEMANTICS
+            ctypes.set_last_error(0)
             handle = create_file(
                 str(path), access, FILE_SHARE, None, disposition, flags, None
             )
@@ -628,6 +636,7 @@ class StandardModule:
 
         root_handle = file_handle = None
         fd = None
+        file_created = False
         try:
             root_path = self.file_root / ".thangix_data"
             try:
@@ -658,9 +667,10 @@ class StandardModule:
                 finally:
                     close_handle(parent_handle)
             target_path = parent_path / parts[-1]
-            access = GENERIC_READ if mode in ("read", "exists") else GENERIC_WRITE
+            access = GENERIC_READ if mode in ("read", "exists") else GENERIC_WRITE | DELETE_ACCESS
             disposition = OPEN_EXISTING if mode in ("read", "exists") else OPEN_ALWAYS
             file_handle = open_handle(target_path, access, disposition)
+            file_created = mode in ("write", "append") and ctypes.get_last_error() != 183
             attrs = attributes(file_handle)
             if attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT):
                 raise StandardLibraryError(
@@ -703,6 +713,12 @@ class StandardModule:
             ) from None
         finally:
             if fd is None and file_handle is not None:
+                if file_created:
+                    disposition_info = FileDispositionInfo(True)
+                    set_file_info(
+                        file_handle, 4, ctypes.byref(disposition_info),
+                        ctypes.sizeof(disposition_info),
+                    )
                 close_handle(file_handle)
             if root_handle is not None:
                 close_handle(root_handle)
