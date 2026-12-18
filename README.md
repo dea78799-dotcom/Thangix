@@ -1,6 +1,6 @@
 # Thangix Programming Language
 
-**Thangix v1.6.0** (standard library v0.3.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
+**Thangix v1.7.0** (standard library v0.4.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
 
@@ -47,9 +47,10 @@ Thangix source files use the `.thx` extension.
 - Parentheses and operator precedence
 - Runtime execution-step limit
 - Frontend resource limits: 5 MB source files, 500,000 tokens, and 100,000 parsed statements
-- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `network`, `io`, and `file`
+- Standard modules: `math`, `string`, `list`, `random`, `json`, `time`, `collections`, `system`, `network`, `device`, `io`, and `file`
 - Read-only system metadata: `system.name`, `system.platform`, `system.architecture`, `system.version`, and `system.implementation`
 - Read-only network metadata: `network.hostname()`, `network.interfaces()`, and `network.local_ip()`
+- Read-only device metadata: OS, CPU architecture/count, RAM and working-filesystem capacity where available; unsupported hardware identity fields return `null`
 
 ## Standard library example
 
