@@ -22,7 +22,6 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(self.infer('"text"'), STRING)
 
     def test_array_infers_union_of_elements(self):
-        self.assertEqual(self.infer("[1, 2.5, 'x']"), array_of(UNKNOWN)) if False else None
         value = self.infer('[1, 2.5, "x"]')
         self.assertEqual(value.kind, "Array")
         self.assertEqual(str(value.arguments[0]), "Union<Float, Int, String>")
@@ -32,7 +31,6 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_dictionary_infers_union_of_values(self):
         value = self.infer('{"a": 1, "b": "x"}')
-        self.assertEqual(value, dict_of(UNKNOWN)) if False else None
         self.assertEqual(value.kind, "Dict")
         self.assertEqual(str(value.arguments[1]), "Union<Int, String>")
 
@@ -72,6 +70,11 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(self.infer("[1, 2][0]"), INT)
         self.assertIs(self.infer('"abc"[0]'), STRING)
         self.assertIs(self.infer('{"a": 1}["a"]'), INT)
+
+    def test_dictionary_rejects_non_string_key(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.infer('{"a": 1}[0]')
+        self.assertEqual(caught.exception.code, "E5102")
 
     def test_unknown_and_any_remain_permissive(self):
         self.assertIs(self.infer('value + "x"', {"value": UNKNOWN}), UNKNOWN)
