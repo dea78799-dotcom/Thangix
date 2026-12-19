@@ -1,0 +1,13 @@
+// Thangix 1.4.0: regex, path, and CSV
+import path
+import csv
+import regex
+
+let csv_text = "name,score\nAda,10\nLin,12"
+let rows = csv.parse(csv_text)
+
+print("Rows:", len(rows))
+print("First name:", rows[1][0])
+print("CSV path:", path.join("data", "scores.csv"))
+print("Name valid:", regex.is_match("^[A-Z][a-z]+$", "Thangix"))
+print("Updated:", regex.replace("[0-9]+", "score=42", "done"))
