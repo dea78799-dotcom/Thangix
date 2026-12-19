@@ -95,7 +95,7 @@ class StandardLibraryTests(unittest.TestCase):
             'let result = language.detect("12345")\n'
             'print(result["language"])\n'
             'print(result["code"] == null)\n'
-            'print(result["confidence"] == 0)'
+            'print(result["confidence"] == 0.0)'
         )
         self.assertEqual(output, ["Unknown", "true", "true"])
 
@@ -124,7 +124,7 @@ class StandardLibraryTests(unittest.TestCase):
             'let country = language.country()\n'
             'print(current["source"] != "")\n'
             'print(zone["source"] != "")\n'
-            'print(country["confidence"] >= 0 and country["confidence"] <= 1)'
+            'print(country["confidence"] >= 0.0 and country["confidence"] <= 1.0)'
         )
         self.assertEqual(output, ["true", "true", "true"])
 
