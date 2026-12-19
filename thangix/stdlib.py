@@ -368,16 +368,18 @@ def _language_locale():
 
 
 def _language_timezone():
-    now = datetime.datetime.now().astimezone()
-    zone = now.tzinfo
-    name = getattr(zone, "key", None)
     configured = os.environ.get("TZ", "").lstrip(":")
-    if not name and configured and "/" in configured and len(configured) <= 100:
+    name = None
+    if configured and len(configured) <= 100:
         try:
-            ZoneInfo(configured)
+            zone = ZoneInfo(configured)
+            now = datetime.datetime.now(zone)
             name = configured
         except ZoneInfoNotFoundError:
-            pass
+            now = datetime.datetime.now().astimezone()
+    else:
+        now = datetime.datetime.now().astimezone()
+        name = getattr(now.tzinfo, "key", None)
     offset = now.utcoffset()
     daylight = now.dst()
     return {
