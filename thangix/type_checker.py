@@ -101,7 +101,9 @@ class TypeChecker:
             declarations = []
             for wrapped in block.statements:
                 declaration = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
-                if isinstance(declaration, ast.Function):
+                if isinstance(declaration, ast.Import):
+                    self.scope.define(declaration.name, module_type(declaration.name))
+                elif isinstance(declaration, ast.Function):
                     self.scope.define(declaration.name, function_type((UNKNOWN,) * len(declaration.parameters), UNKNOWN))
                     declarations.append((declaration, False))
                 elif isinstance(declaration, ast.Struct):
