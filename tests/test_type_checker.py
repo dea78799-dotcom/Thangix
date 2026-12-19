@@ -78,7 +78,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(user["scores"][1] + 1)\\n'
             'print(user["active"] and true)'
         )
-        self.assertIs(analyze_types(Parser(Lexer(source).tokenize()).parse()), not None)
+        self.assertIsNotNone(analyze_types(Parser(Lexer(source).tokenize()).parse()))
 
     def test_dictionary_assignment_tracks_new_and_updated_keys(self):
         self.analyze_source(
