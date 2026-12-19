@@ -1,15 +1,15 @@
 import language
 
 let detected = language.detect("Xin chào thế giới")
-print(detected.language)
-print(detected.code)
-print(detected.confidence)
+print(detected["language"])
+print(detected["code"])
+print(detected["confidence"])
 
 let current = language.locale()
-print(current.tag)
+print(current["tag"])
 
 let zone = language.timezone()
-print(zone.name)
-print(zone.utc_offset_minutes)
+print(zone["name"])
+print(zone["utc_offset_minutes"])
 
 print(language.normalize("é", "NFC"))
