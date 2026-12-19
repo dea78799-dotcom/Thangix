@@ -338,8 +338,8 @@ def _language_tag_parts(value):
         _language_error(invalid, "E3014", hint)
     if raw.lower() in _GRANDFATHERED_LANGUAGE_TAGS:
         canonical = "-".join(
-            part.lower() if len(part) != 2 else part.upper()
-            for part in parts
+            part.lower() if index == 0 or len(part) != 2 else part.upper()
+            for index, part in enumerate(parts)
         )
         region = next((part.upper() for part in parts[1:] if re.fullmatch(r"[A-Za-z]{2}", part) or re.fullmatch(r"\d{3}", part)), None)
         return canonical, region
