@@ -110,8 +110,8 @@ class StandardLibraryTests(unittest.TestCase):
         for text, expected in cases:
             with self.subTest(text=text):
                 result = self.execute(
-                    'import language\\n'
-                    f'let result = language.detect("{text}")\\n'
+                    'import language\n'
+                    f'let result = language.detect("{text}")\n'
                     'print(result["code"])'
                 )
                 self.assertEqual(result, [expected])
@@ -120,8 +120,8 @@ class StandardLibraryTests(unittest.TestCase):
         for text in ambiguous:
             with self.subTest(ambiguous_script=text):
                 result = self.execute(
-                    'import language\\n'
-                    f'let result = language.detect("{text}")\\n'
+                    'import language\n'
+                    f'let result = language.detect("{text}")\n'
                     'print(result["code"] == null)'
                 )
                 self.assertEqual(result, ["true"])
@@ -130,15 +130,15 @@ class StandardLibraryTests(unittest.TestCase):
         for text in ("café déjà vu", "élève très calme"):
             with self.subTest(text=text):
                 result = self.execute(
-                    'import language\\n'
-                    f'let result = language.detect("{text}")\\n'
+                    'import language\n'
+                    f'let result = language.detect("{text}")\n'
                     'print(result["code"] == null or result["code"] != "vi")'
                 )
                 self.assertEqual(result, ["true"])
 
         result = self.execute(
-            'import language\\n'
-            'let result = language.detect("đây là tiếng Việt")\\n'
+            'import language\n'
+            'let result = language.detect("đây là tiếng Việt")\n'
             'print(result["code"])'
         )
         self.assertEqual(result, ["vi"])
