@@ -132,6 +132,14 @@ class StandardLibraryTests(unittest.TestCase):
         )
         self.assertEqual(output, ["Thangix", "42"])
 
+    def test_io_read_number_rejects_invalid_text_with_value_error_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute(
+                'import io\\nio.read_number()',
+                input_fn=lambda prompt: "not-a-number",
+            )
+        self.assertEqual(caught.exception.code, "E3004")
+
     def test_io_read_number_rejects_non_finite_values(self):
         for value in ("nan", "inf", "-inf", "1e9999"):
             with self.subTest(value=value):
@@ -228,6 +236,7 @@ class StandardLibraryTests(unittest.TestCase):
             ('import string\nstring.upper(1)', "E3003"),
             ('import math\nmath.sqrt()', "E3002"),
             ('import math\nmath.unknown()', "E3001"),
+            ('import time\\ntime.unknown(1)', "E3001"),
             ('import math\nprint(math.unknown_member)', "E3001"),
             ('import json\njson.parse("{")', "E3006"),
             ('import random\nrandom.randint(5, 1)', "E3004"),
