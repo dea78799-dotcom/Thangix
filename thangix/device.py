@@ -1,0 +1,255 @@
+"""Read-only, dependency-free host hardware discovery for Thangix."""
+import ctypes
+import os
+import platform
+import shutil
+from pathlib import Path
+
+
+_UNKNOWN = "unknown"
+_GIB = 1024 ** 3
+
+
+def _read(path, limit=1_000_000):
+    try:
+        with open(path, "rb") as stream:
+            data = stream.read(limit)
+        return data.decode("utf-8", errors="replace").replace("\x00", "").strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def _properties(paths):
+    result = {}
+    for path in paths:
+        for line in _read(path).splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                result.setdefault(key.strip(), value.strip())
+    return result
+
+
+def _is_android():
+    return bool(os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA"))
+
+
+def _android_properties():
+    return _properties(("/system/build.prop", "/system/system/build.prop"))
+
+
+def _cpu_name():
+    info = _read("/proc/cpuinfo")
+    preferred = ("model name", "hardware", "processor", "model")
+    values = {}
+    for line in info.splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        key = key.strip().lower()
+        value = value.strip()
+        if value and key in preferred:
+            values.setdefault(key, value)
+    for key in preferred:
+        if values.get(key):
+            return values[key]
+    return platform.processor() or platform.machine() or _UNKNOWN
+
+
+def _model(android, properties):
+    if android:
+        value = properties.get("ro.product.model") or properties.get("ro.product.device")
+        if value:
+            return value
+        value = _read("/proc/device-tree/model")
+        if value:
+            return value
+    for path in (
+        "/sys/class/dmi/id/product_name",
+        "/sys/firmware/devicetree/base/model",
+        "/proc/device-tree/model",
+    ):
+        value = _read(path)
+        if value:
+            return value
+    return _UNKNOWN
+
+
+def _manufacturer(android, properties):
+    if android:
+        value = properties.get("ro.product.manufacturer") or properties.get("ro.product.brand")
+        if value:
+            return value
+    for path in ("/sys/class/dmi/id/sys_vendor", "/sys/class/dmi/id/board_vendor"):
+        value = _read(path)
+        if value:
+            return value
+    return _UNKNOWN
+
+
+def _memory():
+    if platform.system() == "Windows":
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+        status = MemoryStatus()
+        status.dwLength = ctypes.sizeof(status)
+        try:
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                total = int(status.ullTotalPhys)
+                available = int(status.ullAvailPhys)
+                return total, available
+        except (AttributeError, OSError):
+            pass
+        return None, None
+
+    if platform.system() == "Linux":
+        values = {}
+        for line in _read("/proc/meminfo").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                values[parts[0].rstrip(":")] = int(parts[1]) * 1024
+        total = values.get("MemTotal")
+        available = values.get("MemAvailable")
+        if total is not None:
+            if available is None:
+                available = sum(values.get(key, 0) for key in ("MemFree", "Buffers", "Cached"))
+            return total, min(total, available)
+    return None, None
+
+
+def _gpu_name():
+    for path in (
+        "/sys/class/kgsl/kgsl-3d0/gpu_model",
+        "/sys/class/misc/mali0/device/gpuinfo",
+        "/sys/devices/platform/gpu/gpu_model",
+    ):
+        value = _read(path, 4096)
+        if value:
+            return value.splitlines()[0][:256]
+
+    drm = Path("/sys/class/drm")
+    try:
+        for card in sorted(drm.glob("card[0-9]*")):
+            uevent = _read(card / "device/uevent", 4096)
+            fields = dict(
+                line.split("=", 1) for line in uevent.splitlines() if "=" in line
+            )
+            driver = fields.get("DRIVER")
+            vendor = _read(card / "device/vendor", 64)
+            device = _read(card / "device/device", 64)
+            if driver:
+                suffix = " ".join(part for part in (vendor, device) if part)
+                return (driver + (" (" + suffix + ")" if suffix else ""))[:256]
+    except OSError:
+        pass
+    return _UNKNOWN
+
+
+def _device_type(android):
+    if android:
+        return "android_phone_or_tablet"
+
+    system = platform.system()
+    if system == "Linux":
+        chassis = _read("/sys/class/dmi/id/chassis_type", 32)
+        if chassis.isdigit():
+            kind = int(chassis)
+            if kind in (8, 9, 10, 14, 30, 31, 32):
+                return "laptop_or_tablet"
+            if kind in (3, 4, 5, 6, 7, 13, 15, 16):
+                return "desktop"
+        if any(Path("/sys/class/power_supply").glob("BAT*")):
+            return "laptop"
+        return "linux_pc_unknown_form_factor"
+
+    if system == "Windows":
+        class PowerStatus(ctypes.Structure):
+            _fields_ = [
+                ("ACLineStatus", ctypes.c_ubyte),
+                ("BatteryFlag", ctypes.c_ubyte),
+                ("BatteryLifePercent", ctypes.c_ubyte),
+                ("SystemStatusFlag", ctypes.c_ubyte),
+                ("BatteryLifeTime", ctypes.c_ulong),
+                ("BatteryFullLifeTime", ctypes.c_ulong),
+            ]
+        status = PowerStatus()
+        try:
+            if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+                if status.BatteryFlag not in (128, 255):
+                    return "laptop_or_tablet"
+                return "desktop_or_batteryless_pc"
+        except (AttributeError, OSError):
+            pass
+        return "windows_pc_unknown_form_factor"
+
+    if system == "Darwin":
+        return "mac_unknown_form_factor"
+    return _UNKNOWN
+
+
+def collect_device_info():
+    """Return a stable, read-only snapshot. Unavailable values are None or 'unknown'."""
+    android = _is_android()
+    system = platform.system()
+    properties = _android_properties() if android else {}
+    total_ram, available_ram = _memory()
+
+    try:
+        disk = shutil.disk_usage(str(Path.home()))
+        storage_total, storage_free = int(disk.total), int(disk.free)
+    except (OSError, AttributeError):
+        storage_total, storage_free = None, None
+
+    os_name = "Android" if android else {
+        "Linux": "Linux",
+        "Windows": "Windows",
+        "Darwin": "macOS",
+    }.get(system, system or _UNKNOWN)
+
+    os_version = platform.release() or _UNKNOWN
+    if android:
+        os_version = (
+            properties.get("ro.build.version.release")
+            or properties.get("ro.build.version.sdk")
+            or os_version
+        )
+
+    return {
+        "type": _device_type(android),
+        "model": _model(android, properties),
+        "manufacturer": _manufacturer(android, properties),
+        "os_name": os_name,
+        "os_version": os_version,
+        "architecture": platform.machine() or _UNKNOWN,
+        "cpu_name": _cpu_name(),
+        "cpu_cores": os.cpu_count() or 0,
+        "ram_total_bytes": total_ram,
+        "ram_available_bytes": available_ram,
+        "ram_used_bytes": (
+            total_ram - available_ram
+            if total_ram is not None and available_ram is not None
+            else None
+        ),
+        "ram_total_gib": round(total_ram / _GIB, 2) if total_ram is not None else None,
+        "ram_available_gib": round(available_ram / _GIB, 2) if available_ram is not None else None,
+        "gpu_name": _gpu_name(),
+        "storage_path": str(Path.home()),
+        "storage_total_bytes": storage_total,
+        "storage_free_bytes": storage_free,
+        "storage_used_bytes": (
+            storage_total - storage_free
+            if storage_total is not None and storage_free is not None
+            else None
+        ),
+        "storage_total_gib": round(storage_total / _GIB, 2) if storage_total is not None else None,
+        "storage_free_gib": round(storage_free / _GIB, 2) if storage_free is not None else None,
+    }
