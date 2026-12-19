@@ -24,7 +24,12 @@ fn decodes_and_executes_python_encoder_compatible_program() {
     push_instruction(&mut bytes, 0xff, 0);
     assert_eq!(bytes.len(), HEADER_SIZE + 4 * INSTRUCTION_SIZE);
     let program = decode_program(&bytes).unwrap();
-    let result = execute(&program.instructions, program.local_count, DEFAULT_MAX_STEPS).unwrap();
+    let result = execute(
+        &program.instructions,
+        program.local_count,
+        DEFAULT_MAX_STEPS,
+    )
+    .unwrap();
     assert_eq!(result.value, Some(Value::Int(13)));
 }
 
@@ -42,6 +47,10 @@ fn decoder_validates_declared_local_count_before_execution() {
     push_instruction(&mut bytes, 0xff, 0);
     let program = decode_program(&bytes).unwrap();
     assert_eq!(program.local_count, 1);
-    let result = execute(&program.instructions, program.local_count, DEFAULT_MAX_STEPS);
+    let result = execute(
+        &program.instructions,
+        program.local_count,
+        DEFAULT_MAX_STEPS,
+    );
     assert!(result.is_err());
 }
