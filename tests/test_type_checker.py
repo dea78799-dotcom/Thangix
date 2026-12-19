@@ -2,7 +2,7 @@ import unittest
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
-from thangix.type_checker import TypeAnalysisError, analyze_types, infer_expression
+from thangix.type_checker import TypeAnalysisError, TypeChecker, analyze_types, infer_expression
 from thangix.types import ANY, BOOL, FLOAT, INT, STRING, UNKNOWN, array_of, dict_of
 
 
@@ -115,6 +115,114 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             analyze_types(program)
         self.assertEqual(caught.exception.code, "E5101")
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
+
+
+    def analyze_source(self, source):
+        return analyze_types(Parser(Lexer(source).tokenize()).parse())
+
+    def test_builtin_signatures_infer_return_types(self):
+        program = Parser(Lexer(
+            'let size = len([1, 2])\n'
+            'let text = upper("abc")\n'
+            'let number = to_number("12")'
+        ).tokenize()).parse()
+        self.assertIs(analyze_types(program), program)
+
+    def test_builtin_signature_rejects_wrong_argument_type(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('upper(42)')
+        self.assertEqual(caught.exception.code, "E5104")
+
+    def test_builtin_signature_rejects_wrong_arity(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('len()')
+        self.assertEqual(caught.exception.code, "E5103")
+
+    def test_builtin_push_widens_array_element_type(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('let values = [1]\npush(values, "text")\nprint(values[0] + 1)')
+        self.assertEqual(caught.exception.code, "E5101")
+
+    def test_standard_module_signatures_validate_arguments(self):
+        self.analyze_source('import math\nlet root = math.sqrt(9)\nprint(root + 1)')
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('import math\nmath.sqrt("nine")')
+        self.assertEqual(caught.exception.code, "E5104")
+
+    def test_numeric_union_is_accepted_by_numeric_signatures(self):
+        self.analyze_source(
+            'import math\n'
+            'let value = to_number("9")\n'
+            'let root = math.sqrt(value)'
+        )
+
+    def test_standard_module_constants_have_types(self):
+        self.analyze_source('import math\nlet pi = math.pi\nprint(pi + 1)')
+
+    def test_unknown_standard_module_member_is_rejected(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('import math\nmath.not_real()')
+        self.assertEqual(caught.exception.code, "E5105")
+
+    def test_function_return_type_is_inferred(self):
+        self.analyze_source(
+            'fn answer() { return 42 }\n'
+            'let result = answer()\n'
+            'print(result + 1)'
+        )
+
+    def test_user_function_unknown_parameter_accepts_typed_arguments(self):
+        self.analyze_source(
+            'fn identity(value) { return value }\n'
+            'let result = identity(12)'
+        )
+
+    def test_function_return_can_use_imported_module_signature(self):
+        self.analyze_source(
+            'import math\n'
+            'fn root() { return math.sqrt(9) }\n'
+            'let value = root()\n'
+            'print(value + 1)'
+        )
+
+    def test_module_function_cannot_be_used_as_a_value(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('import math\nlet operation = math.sqrt')
+        self.assertEqual(caught.exception.code, "E5105")
+
+    def test_function_call_checks_arity(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('fn identity(value) { return value }\nidentity()')
+        self.assertEqual(caught.exception.code, "E5103")
+
+    def test_struct_method_return_type_is_inferred(self):
+        self.analyze_source(
+            'struct Counter {\n'
+            'fn value() { return 7 }\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.value()\n'
+            'print(result + 1)'
+        )
+
+    def test_unknown_struct_method_is_rejected(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source(
+                'struct Counter { fn value() { return 1 } }\n'
+                'let counter = Counter()\n'
+                'counter.missing()'
+            )
+        self.assertEqual(caught.exception.code, "E5105")
+
+    def test_outer_scope_assignment_widens_binding(self):
+        program = Parser(Lexer(
+            'let value = 1\n'
+            'if true { value = "text" }'
+        ).tokenize()).parse()
+        checker = TypeChecker()
+        checker.analyze(program)
+        self.assertEqual(checker.scope.get("value"), ANY)
+
 
 
 if __name__ == "__main__":
