@@ -46,7 +46,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
     def test_comparison_and_logical_operators_return_bool(self):
         self.assertIs(self.infer("1 < 2"), BOOL)
         self.assertIs(self.infer("true and false"), BOOL)
-        self.assertIs(self.infer("1 == '1'"), BOOL)
+        self.assertIs(self.infer('1 == "1"'), BOOL)
 
     def test_unary_operators(self):
         self.assertIs(self.infer("-2"), INT)
@@ -91,6 +91,23 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
     def test_for_loop_infers_array_element_type(self):
         program = Parser(Lexer('for item in [1, 2] { print(item + 1) }').tokenize()).parse()
         self.assertIs(analyze_types(program), program)
+
+
+    def test_index_assignment_widens_array_element_type(self):
+        program = Parser(Lexer(
+            'let values = [1]\\nvalues[0] = "x"\\nprint(values[0] + 2)'
+        ).tokenize()).parse()
+        with self.assertRaises(TypeAnalysisError) as caught:
+            analyze_types(program)
+        self.assertEqual(caught.exception.code, "E5101")
+
+    def test_index_assignment_widens_dictionary_value_type(self):
+        program = Parser(Lexer(
+            'let values = {"a": 1}\\nvalues["a"] = "x"\\nprint(values["a"] + 2)'
+        ).tokenize()).parse()
+        with self.assertRaises(TypeAnalysisError) as caught:
+            analyze_types(program)
+        self.assertEqual(caught.exception.code, "E5101")
 
     def test_type_error_has_statement_location(self):
         program = Parser(Lexer('let value = 1\nprint(value + "x")').tokenize()).parse()
