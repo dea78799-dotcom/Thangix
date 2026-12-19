@@ -129,6 +129,11 @@ class LexerContractTests(unittest.TestCase):
             self.tokenize("9" * 309 + ".0")
         self.assertEqual(caught.exception.code, "E0004")
 
+    def test_non_ascii_digit_is_rejected_as_invalid_character(self):
+        with self.assertRaises(LexerError) as caught:
+            self.tokenize("²")
+        self.assertEqual(caught.exception.code, "E0001")
+
 class ParserContractTests(unittest.TestCase):
     def parse_one(self, source):
         program = Parser(Lexer(source).tokenize()).parse()
@@ -229,6 +234,23 @@ class ParserContractTests(unittest.TestCase):
     def test_parser_rejects_non_string_dictionary_key(self):
         with self.assertRaises(ParseError):
             Parser(Lexer("let data = {1: \"value\"}").tokenize()).parse()
+
+    def test_struct_members_require_statement_separators(self):
+        for source in (
+            "struct Item { name age }",
+            "struct Item { name fn run() {} }",
+            "struct Item { fn first() {} fn second() {} }",
+        ):
+            with self.subTest(source=source):
+                with self.assertRaises(ParseError) as caught:
+                    Parser(Lexer(source).tokenize()).parse()
+                self.assertEqual(caught.exception.code, "E0106")
+
+    def test_struct_members_accept_newline_and_semicolon_separators(self):
+        program = Parser(Lexer("struct Item { name; age\\nfn run() {} }").tokenize()).parse()
+        statement = program.statements[0].statement
+        self.assertEqual(statement.fields, ["name", "age"])
+        self.assertEqual([method.name for method in statement.methods], ["run"])
 
 
 if __name__ == "__main__":
