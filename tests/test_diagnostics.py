@@ -53,13 +53,12 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
 
     def test_nested_block_error_uses_failing_statement_location(self):
-        source = (
-            "if true {\\n"
-            "  if true {\\n"
-            "    print(missing)\\n"
-            "  }\\n"
-            "}\\n"
-        )
+        source = """if true {
+  if true {
+    print(missing)
+  }
+}
+"""
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source(source)
         self.assertEqual(caught.exception.code, "E2001")
