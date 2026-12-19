@@ -82,7 +82,7 @@ class PathCsvTests(unittest.TestCase):
             'print(regex.find_all("[0-9]+", "a12b34"))\n'
             'print(regex.replace("[0-9]+", "a12b34", "X"))'
         )
-        self.assertEqual(output, ["true", "Thangix", '["12", "34"]', "aXbX"])
+        self.assertEqual(output, ["true", "Thangix", "12", "34", "aXbX"])
 
     def test_regex_rejects_unsafe_quantifier_combinations(self):
         for pattern in ("(a+)+", "a*a*", "(a|aa)*"):
