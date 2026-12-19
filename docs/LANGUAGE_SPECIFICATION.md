@@ -283,6 +283,14 @@ The command-line interface reports structured diagnostics for lexical, syntax, a
 
 ## Semantic analysis
 
+Run a static check with:
+
+```sh
+thangix check program.thx
+```
+
+A successful check prints the source path and exits with status 0. A diagnostic exits with status 1. The check command never invokes the interpreter or standard-library operations.
+
 The `thangix check program.thx` command tokenizes, parses, and performs static lexical-name and control-flow checks without executing the program. Semantic analysis validates visible variable and callable names, imported standard modules, function parameters, struct method context, and the placement of `return`, `break`, and `continue`.
 
 This first semantic pass does not infer or enforce value types, validate dynamic object members, guarantee runtime initialization order, or replace runtime checks. The normal `thangix program.thx` command retains its existing execution behavior.
