@@ -37,7 +37,7 @@ def _array(name, value):
 
 def _path_value(name, value):
     _string(name, value)
-    if len(value) > MAX_PATH_LENGTH or "\\x00" in value:
+    if len(value) > MAX_PATH_LENGTH or "\x00" in value:
         raise _error(
             f"{name}() path exceeds the supported limit or contains a null byte",
             code="E3009" if len(value) > MAX_PATH_LENGTH else "E3004",
@@ -157,6 +157,18 @@ def _csv(name, args):
                     code="E3009",
                     hint="Keep CSV output at or below 100000 total cells.",
                 )
+        estimated_size = sum(
+            len(cell) + 2 * cell.count('"') + 2
+            for row in rows for cell in row
+        ) + max(0, len(rows) - 1) + sum(
+            max(0, len(row) - 1) for row in rows
+        ) * len(delimiter)
+        if estimated_size > MAX_STRING_LENGTH:
+            raise _error(
+                "csv.stringify() result exceeds 1000000 character limit",
+                code="E3009",
+                hint="Keep serialized CSV at or below 1000000 characters.",
+            )
         stream = io.StringIO(newline="")
         writer = csv_module.writer(stream, delimiter=delimiter, lineterminator="\n")
         writer.writerows(rows)
