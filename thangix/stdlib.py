@@ -313,6 +313,13 @@ _COUNTRY_NAMES = {
     "UA": "Ukraine", "US": "United States", "VN": "Vietnam",
 }
 _LANGUAGE_CODES = set(_LANGUAGE_NAMES)
+_GRANDFATHERED_LANGUAGE_TAGS = {
+    "art-lojban", "cel-gaulish", "en-gb-oed", "i-ami", "i-bnn",
+    "i-default", "i-enochian", "i-hak", "i-klingon", "i-lux",
+    "i-mingo", "i-navajo", "i-pwn", "i-tao", "i-tay", "i-tsu",
+    "no-bok", "no-nyn", "sgn-be-fr", "sgn-be-nl", "sgn-ch-de",
+    "zh-guoyu", "zh-hakka", "zh-min", "zh-min-nan", "zh-xiang",
+}
 
 
 def _language_error(message, code, hint):
@@ -329,6 +336,13 @@ def _language_tag_parts(value):
     parts = raw.split("-")
     if any(not part for part in parts):
         _language_error(invalid, "E3014", hint)
+    if raw.lower() in _GRANDFATHERED_LANGUAGE_TAGS:
+        canonical = "-".join(
+            part.lower() if len(part) != 2 else part.upper()
+            for part in parts
+        )
+        region = next((part.upper() for part in parts[1:] if re.fullmatch(r"[A-Za-z]{2}", part) or re.fullmatch(r"\\d{3}", part)), None)
+        return canonical, region
     if parts[0].lower() == "x":
         if len(parts) < 2 or any(not re.fullmatch(r"[A-Za-z0-9]{1,8}", part) for part in parts[1:]):
             _language_error(invalid, "E3014", hint)
