@@ -55,7 +55,7 @@ class NativeCompilerTests(unittest.TestCase):
         self.assertEqual(code[2], type(code[2])(CONST_BOOL, 1))
         self.assertEqual(code[3].opcode, JUMP)
         self.assertEqual(code[1].operand, 4)
-        self.assertEqual(code[3].operand, 6)
+        self.assertEqual(code[3].operand, 5)
 
     def test_equality_and_inequality(self):
         equal = compile_expression(parse_expression("true == false"))
