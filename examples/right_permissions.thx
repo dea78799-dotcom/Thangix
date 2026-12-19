@@ -3,10 +3,7 @@ import right
 print("Permission runtime:", right.mode)
 print("Camera before request:", right.check("camera"))
 
-let requests = right.request_many(
-    ["camera", "microphone", "gamepad"],
-    "The game uses these features only when the player enables them."
-)
+let requests = right.request_many(["camera", "microphone", "gamepad"], "The game uses these features only when the player enables them.")
 
 print("Permission request results:", requests)
 
