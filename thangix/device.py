@@ -325,9 +325,12 @@ def collect_device_info():
     total_ram, available_ram = _memory()
 
     try:
-        disk = shutil.disk_usage(str(Path.home()))
+        home = Path.home()
+        storage_path = str(home)
+        disk = shutil.disk_usage(storage_path)
         storage_total, storage_free = int(disk.total), int(disk.free)
-    except (OSError, AttributeError):
+    except (OSError, AttributeError, RuntimeError):
+        storage_path = _UNKNOWN
         storage_total, storage_free = None, None
 
     os_name = "Android" if android else {
@@ -336,14 +339,15 @@ def collect_device_info():
         "Darwin": "macOS",
     }.get(system, system or _UNKNOWN)
 
-    os_version = platform.mac_ver()[0] if system == "Darwin" else platform.release()
-    os_version = os_version or _UNKNOWN
     if android:
         os_version = (
             properties.get("ro.build.version.release")
             or properties.get("ro.build.version.sdk")
-            or os_version
+            or _UNKNOWN
         )
+    else:
+        os_version = platform.mac_ver()[0] if system == "Darwin" else platform.release()
+        os_version = os_version or _UNKNOWN
 
     return {
         "type": _device_type(android),
@@ -364,7 +368,7 @@ def collect_device_info():
         "ram_total_gib": round(total_ram / _GIB, 2) if total_ram is not None else None,
         "ram_available_gib": round(available_ram / _GIB, 2) if available_ram is not None else None,
         "gpu_name": _gpu_name(properties),
-        "storage_path": str(Path.home()),
+        "storage_path": storage_path,
         "storage_total_bytes": storage_total,
         "storage_free_bytes": storage_free,
         "storage_used_bytes": (
