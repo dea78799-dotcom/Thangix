@@ -6,6 +6,8 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 
+from .stdlib_extra import _csv, _path
+
 
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
@@ -272,6 +274,8 @@ MODULES = {
     }),
     "io": (None, {}),
     "file": (None, {}),
+    "path": (_path, {}),
+    "csv": (_csv, {}),
 }
 
 
