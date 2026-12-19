@@ -74,5 +74,42 @@ class PathCsvTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E3006")
 
 
+    def test_regex_matching_search_find_all_and_replace(self):
+        output = self.execute(
+            'import regex\n'
+            'print(regex.is_match("^Thangix$", "Thangix"))\n'
+            'print(regex.search("([A-Z][a-z]+)", "hello Thangix")["match"])\n'
+            'print(regex.find_all("[0-9]+", "a12b34"))\n'
+            'print(regex.replace("[0-9]+", "a12b34", "X"))'
+        )
+        self.assertEqual(output, ["true", "Thangix", '["12", "34"]', "aXbX"])
+
+    def test_regex_rejects_unsafe_quantifier_combinations(self):
+        for pattern in ("(a+)+", "a*a*", "(a|aa)*"):
+            with self.subTest(pattern=pattern), self.assertRaises(RuntimeErrorThangix) as caught:
+                self.execute(f'import regex\nregex.is_match("{pattern}", "aaaa")')
+            self.assertEqual(caught.exception.code, "E3004")
+
+    def test_regex_rejects_backreferences_and_special_groups(self):
+        for pattern in (r"(a)\1", "(?=a)a"):
+            with self.subTest(pattern=pattern), self.assertRaises(RuntimeErrorThangix) as caught:
+                source = 'import regex\nregex.is_match(' + repr(pattern) + ', "a")'
+                self.execute(source)
+            self.assertEqual(caught.exception.code, "E3004")
+
+    def test_regex_enforces_pattern_and_text_limits(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import regex\nregex.is_match("' + ("a" * 257) + '", "a")')
+        self.assertEqual(caught.exception.code, "E3009")
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import regex\nregex.is_match("a", "' + ("a" * 2049) + '")')
+        self.assertEqual(caught.exception.code, "E3009")
+
+    def test_regex_rejects_invalid_patterns_with_value_error_code(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import regex\nregex.is_match("[", "a")')
+        self.assertEqual(caught.exception.code, "E3004")
+
+
 if __name__ == "__main__":
     unittest.main()
