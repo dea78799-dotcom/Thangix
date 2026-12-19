@@ -99,7 +99,10 @@ class Parser:
                 statements.append(self.statement())
                 if self.check("NEWLINE"):
                     self.skip_newlines()
-                elif not self.check("EOF"):
+                elif not self.check("EOF") and not isinstance(
+                    statements[-1].statement,
+                    (Struct, Function, If, While, For, TryCatch),
+                ):
                     token = self.peek()
                     raise ParseError(
                         "Expected a newline or ';' between statements",
@@ -269,7 +272,10 @@ class Parser:
             statements.append(self.statement())
             if self.check("NEWLINE"):
                 self.skip_newlines()
-            elif not self.check("}"):
+            elif not self.check("}") and not isinstance(
+                statements[-1].statement,
+                (Struct, Function, If, While, For, TryCatch),
+            ):
                 token = self.peek()
                 raise ParseError(
                     "Expected a newline or ';' between statements",
