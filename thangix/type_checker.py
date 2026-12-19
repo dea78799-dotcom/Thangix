@@ -298,7 +298,13 @@ class TypeChecker:
                 if node.name not in members:
                     self._member_error(object_type.name, node.name)
                 value_type = members[node.name]
-                return UNKNOWN if isinstance(value_type, Signature) else value_type
+                if isinstance(value_type, Signature):
+                    self._fail(
+                        f"Module function '{object_type.name}.{node.name}' must be called directly",
+                        "E5105",
+                        "Call the standard-library function with parentheses.",
+                    )
+                return value_type
             if object_type.kind == "Struct" and node.name not in self.struct_fields.get(object_type.name, set()):
                 self._member_error(object_type.name, node.name)
             return UNKNOWN
