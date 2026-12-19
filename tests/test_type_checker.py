@@ -81,7 +81,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIsNotNone(analyze_types(Parser(Lexer(source).tokenize()).parse()))
 
     def test_empty_dictionary_assignment_infers_first_key_type(self):
-        source = 'let data = {}\\ndata["score"] = 100'
+        source = 'let data = {}\ndata["score"] = 100'
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(checker.scope.get("data"), record_of({"score": INT}))
