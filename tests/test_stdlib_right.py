@@ -9,9 +9,14 @@ from thangix.stdlib_right import MockPermissionBackend, PERMISSIONS
 
 
 class RightStandardLibraryTests(unittest.TestCase):
-    def execute(self, source, directory=None, output=None):
+    def execute(self, source, directory=None, output=None, permission_backend=None):
         messages = [] if output is None else output
-        run_source(source, messages.append if output is None else output, file_root=directory)
+        run_source(
+            source,
+            messages.append if output is None else output,
+            file_root=directory,
+            permission_backend=permission_backend,
+        )
         return messages
 
     def test_status_defaults_to_prompt_and_request_becomes_pending(self):
@@ -74,6 +79,22 @@ class RightStandardLibraryTests(unittest.TestCase):
         self.assertEqual(backend.status("location"), "prompt")
         backend.reset()
         self.assertEqual(backend.status("camera"), "prompt")
+
+    def test_mock_backend_can_drive_thangix_permission_checks(self):
+        backend = MockPermissionBackend()
+        backend.set_status("gamepad", "granted")
+        output = self.execute(
+            'import right\\nif right.check("gamepad") == "granted" {\\n'
+            'print("gamepad-ready")\\n} else {\\nprint("blocked")\\n}',
+            permission_backend=backend,
+        )
+        self.assertEqual(output, ["gamepad-ready"])
+        backend.revoke("gamepad")
+        output = self.execute(
+            'import right\\nprint(right.status("gamepad"))',
+            permission_backend=backend,
+        )
+        self.assertEqual(output, ["denied"])
 
     def test_mock_backend_never_persists_test_decisions(self):
         with tempfile.TemporaryDirectory() as directory:
