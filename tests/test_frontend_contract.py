@@ -236,7 +236,11 @@ class ParserContractTests(unittest.TestCase):
             Parser(Lexer("let data = {1: \"value\"}").tokenize()).parse()
 
     def test_nested_if_else_binds_to_nearest_if(self):
-        source = "if true {\\nif false {}\\nelse {}\\n}\\nelse {}"
+        source = """if true {
+if false {}
+else {}
+}
+else {}"""
         program = Parser(Lexer(source).tokenize()).parse()
         outer = program.statements[0].statement
         inner = outer.then_branch.statements[0].statement
@@ -246,7 +250,13 @@ class ParserContractTests(unittest.TestCase):
         self.assertIsNotNone(outer.else_branch)
 
     def test_nested_try_catch_accepts_blank_lines(self):
-        source = "try {\\ntry {}\\n\\ncatch (inner) {}\\n}\\n\\ncatch (outer) {}"
+        source = """try {
+try {}
+
+catch (inner) {}
+}
+
+catch (outer) {}"""
         program = Parser(Lexer(source).tokenize()).parse()
         outer = program.statements[0].statement
         inner = outer.try_branch.statements[0].statement
