@@ -1,4 +1,4 @@
-# Thangix Standard Library v0.1.0
+# Thangix 1.4.0 Standard Library
 
 The standard library is shipped with the Thangix interpreter. It does not require
 third-party Python packages. Import a module once before using it:
@@ -68,6 +68,32 @@ with normal dictionary indexing, including nested objects and arrays.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
 
+### path
+
+Portable, lexical path helpers use forward-slash separators on every platform.
+They manipulate strings only and do not access the filesystem:
+- `path.join(part, ...)`: joins 1–16 path parts and normalizes separators and dot segments.
+- `path.basename(path)`, `path.dirname(path)`
+- `path.extname(path)`: returns the final extension including its leading dot; dotfiles have no extension.
+- `path.normalize(path)`: collapses repeated separators and dot segments.
+- `path.is_absolute(path)`: checks for a leading slash.
+
+Path results are limited to 4096 characters. These helpers are not a security boundary:
+`path.normalize("../outside")` may still contain parent traversal. The `file` module
+independently validates every path and confines file access to `.thangix_data`.
+
+### csv
+
+- `csv.parse(text[, delimiter])`: parses CSV text into an array of rows; every cell is a string.
+- `csv.stringify(rows[, delimiter])`: serializes an array of rows containing only strings.
+- The optional delimiter must be exactly one non-newline character. The default is a comma.
+- Parsing and serialization support quoted delimiters, escaped quotes, and embedded newlines.
+
+CSV input and output are limited to 1,000,000 characters and 100,000 total cells.
+Malformed CSV raises `E3006`; invalid delimiters raise `E3004`; type errors raise
+`E3003`; resource-limit violations raise `E3009`. CSV values are data only; the module
+does not evaluate spreadsheet formulas or execute imported content.
+
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
 - `io.read_line([prompt])`: reads one line of text.
@@ -94,7 +120,7 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3003`: invalid argument type.
 - `E3004`: invalid value or operation, including non-finite input.
 - `E3005`: standard input/output failure.
-- `E3006`: JSON parsing or serialization failure.
+- `E3006`: JSON or CSV parsing/serialization failure.
 - `E3007`: blocked or invalid sandboxed file path.
 - `E3008`: file read/write failure.
 - `E3009`: file, string, or collection size limit exceeded.
