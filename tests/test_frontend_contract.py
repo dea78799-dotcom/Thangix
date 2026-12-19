@@ -91,7 +91,7 @@ class LexerContractTests(unittest.TestCase):
 
     def test_carriage_return_terminates_string(self):
         with self.assertRaises(LexerError) as caught:
-            self.tokenize('"before\\rafter"')
+            self.tokenize('"before\rafter"')
         self.assertEqual(caught.exception.code, "E0002")
 
     def test_invalid_character_is_rejected(self):
