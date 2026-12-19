@@ -99,7 +99,7 @@ fn validate_instruction(
                 return Err(DecodeError::InvalidJumpTarget);
             }
         }
-        Opcode::ConstInt => {}
+        Opcode::ConstInt | Opcode::ConstBool => {}
         _ if operand != 0 => return Err(DecodeError::InvalidOperand),
         _ => {}
     }
