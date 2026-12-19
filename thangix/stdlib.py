@@ -6,6 +6,8 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 
+from .stdlib_right import PermissionManager
+
 
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
@@ -272,6 +274,7 @@ MODULES = {
     }),
     "io": (None, {}),
     "file": (None, {}),
+    "right": (None, {}),
 }
 
 
@@ -285,13 +288,18 @@ class StandardModule:
         self.output = output
         self.stringify = stringify
         self.file_root = Path(file_root or Path.cwd()).resolve()
+        self.right_manager = PermissionManager(file_root=self.file_root, output=self.output) if name == "right" else None
 
     def get(self, name):
+        if self.name == "right":
+            return self.right_manager.get(name)
         if name in self.constants:
             return self.constants[name]
         raise StandardLibraryError(f"Module '{self.name}' has no member '{name}'", code="E3001", hint="Check the module name and its documented members.")
 
     def call(self, name, arguments):
+        if self.name == "right":
+            return self.right_manager.call(name, arguments)
         if self.name == "io":
             return self._call_io(name, arguments)
         if self.name == "file":
@@ -335,6 +343,8 @@ class StandardModule:
         _string("file path", value)
         relative = Path(value)
         windows_relative = PureWindowsPath(value)
+        if relative.parts and relative.parts[0] == ".thangix_system":
+            raise StandardLibraryError("reserved Thangix system-state paths are not accessible through file", code="E3007", hint="Use the documented right module; do not access .thangix_system directly.")
         if (
             relative.is_absolute()
             or windows_relative.is_absolute()
