@@ -165,6 +165,8 @@ class StandardLibraryTests(unittest.TestCase):
             "de-CH-1901": "de-CH-1901",
             "en-x-private": "en-x-private",
             "x-private": "x-private",
+            "en-GB-oed": "en-GB-oed",
+            "i-klingon": "i-klingon",
             "abcdefgh": "abcdefgh",
         }
         for value, expected in cases.items():
