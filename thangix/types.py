@@ -8,6 +8,7 @@ class Type:
     arguments: tuple["Type", ...] = ()
     parameters: tuple["Type", ...] = ()
     return_type: "Type | None" = None
+    fields: tuple[tuple[str, "Type"], ...] = ()
 
     def __str__(self):
         if self.kind == "Array":
@@ -47,6 +48,23 @@ def dict_of(value_type, key_type=STRING):
     if key_type != STRING:
         raise ValueError("Thangix dictionary keys must have String type")
     return Type("Dict", arguments=(key_type, value_type))
+
+
+def record_of(fields):
+    if not isinstance(fields, (dict, tuple, list)):
+        raise TypeError("record fields must be a mapping or sequence")
+    items = tuple(fields.items()) if isinstance(fields, dict) else tuple(fields)
+    normalized = []
+    seen = set()
+    for key, value_type in items:
+        if not isinstance(key, str):
+            raise TypeError("record field names must be strings")
+        _require_type(value_type)
+        if key in seen:
+            raise ValueError("record field names must be unique")
+        seen.add(key)
+        normalized.append((key, value_type))
+    return Type("Dict", arguments=(STRING, union_of(*(value for _, value in normalized))), fields=tuple(normalized))
 
 
 def struct_type(name):
