@@ -8,6 +8,7 @@ from .lexer import Lexer, MAX_SOURCE_SIZE
 from .parser import Parser
 from .runtime import Interpreter
 from .semantic import analyze
+from .type_checker import analyze_types
 
 
 class CLIDiagnosticError(DiagnosticError):
@@ -71,7 +72,7 @@ def main(argv=None):
         action="version",
         version=f"%(prog)s {__version__}",
     )
-    cli.add_argument("file", help="A .thx source file, or 'check' to run semantic analysis only")
+    cli.add_argument("file", help="A .thx source file, or 'check' to run static analysis only")
     cli.add_argument("check_file", nargs="?", help="Source file used with the check command")
     args = cli.parse_args(argv)
     check_only = args.file == "check"
@@ -109,6 +110,7 @@ def main(argv=None):
         if check_only:
             program = Parser(Lexer(source).tokenize()).parse()
             analyze(program)
+            analyze_types(program)
             print(f"OK: {path}")
         else:
             run_source(source, file_root=resolved_path.parent)
