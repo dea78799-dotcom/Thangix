@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Thangix sandboxed application and permission state
+.thangix_data/

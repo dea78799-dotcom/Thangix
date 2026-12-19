@@ -255,7 +255,7 @@ class StandardLibraryTests(unittest.TestCase):
 
 
     def test_unknown_standard_library_apis_have_stable_codes(self):
-        modules = ("math", "string", "list", "random", "json", "time", "collections", "io", "file", "path", "csv", "regex")
+        modules = ("math", "string", "list", "random", "json", "time", "collections", "io", "file", "path", "csv", "regex", "right")
         for module in modules:
             with self.subTest(module=module), tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises(RuntimeErrorThangix) as caught:

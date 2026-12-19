@@ -13,10 +13,10 @@ class CLIDiagnosticError(DiagnosticError):
     default_category = "cli"
 
 
-def run_source(source, output=print, input_fn=input, file_root=None):
+def run_source(source, output=print, input_fn=input, file_root=None, permission_backend=None):
     tokens = Lexer(source).tokenize()
     program = Parser(tokens).parse()
-    Interpreter(output=output, input_fn=input_fn, file_root=file_root).run(program)
+    Interpreter(output=output, input_fn=input_fn, file_root=file_root, permission_backend=permission_backend).run(program)
 
 
 def _report_error(error, source, source_name):

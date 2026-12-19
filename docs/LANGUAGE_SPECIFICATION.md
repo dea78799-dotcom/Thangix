@@ -242,13 +242,14 @@ absolute paths and URLs are rejected during parsing; unknown external module nam
 ```thangix
 import math
 import string
+import right
 
 print(math.sqrt(144))
 print(string.upper("hello"))
 ```
 
 The standard library modules currently available are `math`, `string`, `list`,
-`random`, `json`, `time`, `collections`, `system`, `io`, `file`, `path`, `csv`, and `regex`. Their complete APIs,
+`random`, `json`, `time`, `collections`, `system`, `io`, `file`, `path`, `csv`, `regex`, and `right`. Their complete APIs,
 argument requirements, and behavior are documented in
 [`STANDARD_LIBRARY.md`](STANDARD_LIBRARY.md).
 

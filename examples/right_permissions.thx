@@ -1,0 +1,16 @@
+import right
+
+print("Permission runtime:", right.mode)
+print("Camera before request:", right.check("camera"))
+
+let requests = right.request_many(["camera", "microphone", "gamepad"], "The game uses these features only when the player enables them.")
+
+print("Permission request results:", requests)
+
+if right.check("gamepad") == "granted" {
+    print("Gamepad ready. Starting the game.")
+} else {
+    print("Game paused: gamepad permission is not granted.")
+}
+
+print("Current permission states:", right.list())
