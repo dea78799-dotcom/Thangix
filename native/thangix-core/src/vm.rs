@@ -196,7 +196,9 @@ pub fn execute(
                     Value::Int(value) => value,
                     Value::Bool(_) => return Err(VmError::TypeMismatch),
                 };
-                stack.push(Value::Int(value.checked_neg().ok_or(VmError::ArithmeticOverflow)?));
+                stack.push(Value::Int(
+                    value.checked_neg().ok_or(VmError::ArithmeticOverflow)?,
+                ));
             }
             Opcode::Not => {
                 let value = match stack.pop().ok_or(VmError::StackUnderflow)? {
@@ -325,12 +327,18 @@ mod tests {
     #[test]
     fn rejects_stack_and_local_errors() {
         assert_eq!(
-            run(&[Instruction::simple(Opcode::Add), Instruction::simple(Opcode::Halt)]),
+            run(&[
+                Instruction::simple(Opcode::Add),
+                Instruction::simple(Opcode::Halt)
+            ]),
             Err(VmError::StackUnderflow)
         );
         assert_eq!(
             execute(
-                &[Instruction::new(Opcode::LoadLocal, 0), Instruction::simple(Opcode::Halt)],
+                &[
+                    Instruction::new(Opcode::LoadLocal, 0),
+                    Instruction::simple(Opcode::Halt)
+                ],
                 1,
                 DEFAULT_MAX_STEPS,
             ),
@@ -338,7 +346,10 @@ mod tests {
         );
         assert_eq!(
             execute(
-                &[Instruction::new(Opcode::LoadLocal, 2), Instruction::simple(Opcode::Halt)],
+                &[
+                    Instruction::new(Opcode::LoadLocal, 2),
+                    Instruction::simple(Opcode::Halt)
+                ],
                 1,
                 DEFAULT_MAX_STEPS,
             ),
