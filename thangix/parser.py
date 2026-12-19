@@ -199,7 +199,8 @@ class Parser:
         if self.match("try"):
             self.skip_newlines()
             try_branch = self.block()
-            self.skip_newlines()
+            while self.check("NEWLINE") and self.peek().value == "\n":
+                self.advance()
             self.consume("catch", "Expected 'catch' after try block")
             self.consume("(", "Expected '(' after 'catch'")
             catch_name = self.consume("IDENT", "Expected error variable name").value
