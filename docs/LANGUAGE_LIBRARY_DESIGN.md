@@ -1,6 +1,6 @@
 # Language Standard Library — Architecture and API Design
 
-**Status:** Approved design baseline; implementation not started  
+**Status:** Design baseline; implementation in progress in PR #15  
 **Library name:** `Language`  
 **Thangix import name:** `language`  
 **Target:** Thangix Standard Library v1
@@ -113,7 +113,7 @@ Contract:
   - `target_code`: normalized target language tag;
   - `provider`: provider identifier.
 - Requires a translation provider explicitly configured by the host. If none is configured, return a stable provider-unavailable diagnostic; do not silently contact a service.
-- Translation is synchronous in v1 and must enforce provider timeouts and bounded input/output sizes.
+- Translation is synchronous in v1. The host-injected provider must enforce a finite timeout and bounded input/output sizes; the interpreter cannot safely interrupt an arbitrary synchronous host callback.
 - Preserve line breaks and basic text structure where the provider supports it. Do not promise perfect preservation of arbitrary markup or source code.
 
 ### 4.3 Country and region context
@@ -243,7 +243,7 @@ Initial limits (subject to alignment with existing standard-library constants):
 - Translation response: at most 1,000,000 characters.
 - Detection alternatives: at most 5.
 - Catalog result: bounded and deterministic.
-- Provider timeout: configurable by host, with a conservative finite default.
+- Provider timeout: the host provider must enforce a finite timeout; the interpreter validates output size but cannot pre-empt arbitrary host code.
 - Retries: zero by default.
 - No persistent text, location, or translation-history storage.
 - No network calls from detection, normalization, locale, time-zone, or catalog operations.
@@ -270,3 +270,9 @@ The v1 implementation is complete only when all seven public API operations have
 - Use positional arguments only.
 - Keep the provider implementation in trusted Python runtime code, not in user-importable `.thx` modules.
 - Do not change existing modules or runtime semantics as part of the initial Language implementation.
+
+## 9. Current implementation boundary
+
+The first implementation slice provides offline detection, catalog lookup, Unicode normalization, system-locale and system-time-zone reporting, and a host-injected translation callback. The current `country()` implementation only maps a recognized region in the system locale; it does not perform GPS/IP lookup or invoke a country provider. No concrete translation service adapter is bundled yet. These are deliberate boundaries, not claims that the provider-backed features are already complete.
+
+The translation callback is trusted Python host code. It must enforce its own finite network timeout because the synchronous interpreter cannot safely terminate an arbitrary host callback. The CLI has no configured translation provider by default.
