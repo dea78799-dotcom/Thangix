@@ -3,6 +3,7 @@
 //! This crate deliberately starts with a small, auditable ABI surface. It does not
 //! load native modules, execute user code, or expose raw pointers to Thangix programs.
 
+pub mod abi;
 pub mod bytecode;
 pub mod vm;
 
