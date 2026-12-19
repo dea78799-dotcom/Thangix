@@ -227,7 +227,10 @@ class Parser:
                 else_branch = self.block()
             elif self.check("NEWLINE"):
                 next_index = self.current
-                while self.tokens[next_index].kind == "NEWLINE":
+                while (
+                    self.tokens[next_index].kind == "NEWLINE"
+                    and self.tokens[next_index].value == "\n"
+                ):
                     next_index += 1
                 if self.tokens[next_index].kind == "else":
                     self.current = next_index + 1
