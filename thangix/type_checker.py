@@ -33,6 +33,19 @@ class TypeScope:
                 previous = scope.values[name]
                 scope.values[name] = previous if previous == value else ANY
                 return
+
+    def widen_collection(self, name, value_type):
+        scope = self
+        while scope is not None:
+            if name in scope.values:
+                previous = scope.values[name]
+                if previous.kind == "Array":
+                    scope.values[name] = array_of(union_of(previous.arguments[0], value_type))
+                elif previous.kind == "Dict":
+                    scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
+                else:
+                    scope.values[name] = ANY
+                return
             scope = scope.parent
 
 
@@ -156,8 +169,12 @@ class TypeChecker:
         elif isinstance(node, ast.IndexAssign):
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
-            self._expression(node.value)
+            value_type = self._expression(node.value)
             self._check_index(collection_type, index_type)
+            if isinstance(node.collection, ast.Variable):
+                self.scope.widen_collection(node.collection.name, value_type)
+            elif isinstance(node.collection, ast.Index):
+                self._widen_nested_collection(node.collection)
         elif isinstance(node, (ast.Break, ast.Continue)):
             return
         else:
@@ -166,6 +183,12 @@ class TypeChecker:
                 "E5199",
                 "Update the type checker when a new statement type is added.",
             )
+
+    def _widen_nested_collection(self, node):
+        if isinstance(node.collection, ast.Variable):
+            self.scope.assign(node.collection.name, ANY)
+        elif isinstance(node.collection, ast.Index):
+            self._widen_nested_collection(node.collection)
 
     def _iterable_item_type(self, value_type):
         if value_type in (ANY, UNKNOWN):
@@ -202,7 +225,7 @@ class TypeChecker:
                     "E5101",
                     "Use a numeric value (Int or Float) with unary '-'.",
                 )
-            return operand if self._is_dynamic(operand) else operand
+            return operand
         if isinstance(node, ast.Binary):
             left = self._expression(node.left)
             right = self._expression(node.right)
