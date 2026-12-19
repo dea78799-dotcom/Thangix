@@ -81,6 +81,25 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertIn("print(missing)", stderr)
         self.assertIn("hint:", stderr)
 
+    def test_check_command_validates_without_executing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "valid.thx"
+            path.write_text('import file\\nfile.write_text("marker", "not executed")', encoding="utf-8")
+            result, stdout, stderr = self.invoke(["check", str(path)])
+            self.assertEqual(result, 0)
+            self.assertIn("OK:", stdout)
+            self.assertEqual(stderr, "")
+            self.assertFalse((Path(directory) / ".thangix_data" / "marker").exists())
+
+    def test_check_command_reports_semantic_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "broken.thx"
+            path.write_text("print(missing)", encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5001]", stderr)
+        self.assertIn("Undefined name 'missing'", stderr)
+
     def test_valid_source_file_runs_successfully(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hello.thx"
