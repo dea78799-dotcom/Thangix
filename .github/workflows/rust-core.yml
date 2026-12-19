@@ -7,7 +7,7 @@ on:
       - "native/thangix-core/**"
       - ".github/workflows/rust-core.yml"
   push:
-    branches: [main]
+    branches: [main, feature/rust-bytecode-vm-v1]
     paths:
       - "native/thangix-core/**"
       - ".github/workflows/rust-core.yml"
