@@ -343,7 +343,11 @@ class StandardModule:
         _string("file path", value)
         relative = Path(value)
         windows_relative = PureWindowsPath(value)
-        if relative.parts and relative.parts[0] == ".thangix_system":
+        if (
+            relative.parts and relative.parts[0].casefold() == ".thangix_system"
+        ) or (
+            windows_relative.parts and windows_relative.parts[0].casefold() == ".thangix_system"
+        ):
             raise StandardLibraryError("reserved Thangix system-state paths are not accessible through file", code="E3007", hint="Use the documented right module; do not access .thangix_system directly.")
         if (
             relative.is_absolute()
