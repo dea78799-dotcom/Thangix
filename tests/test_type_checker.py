@@ -95,7 +95,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_index_assignment_widens_array_element_type(self):
         program = Parser(Lexer(
-            'let values = [1]\\nvalues[0] = "x"\\nprint(values[0] + 2)'
+            'let values = [1]\nvalues[0] = "x"\nprint(values[0] + 2)'
         ).tokenize()).parse()
         with self.assertRaises(TypeAnalysisError) as caught:
             analyze_types(program)
@@ -103,7 +103,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_index_assignment_widens_dictionary_value_type(self):
         program = Parser(Lexer(
-            'let values = {"a": 1}\\nvalues["a"] = "x"\\nprint(values["a"] + 2)'
+            'let values = {"a": 1}\nvalues["a"] = "x"\nprint(values["a"] + 2)'
         ).tokenize()).parse()
         with self.assertRaises(TypeAnalysisError) as caught:
             analyze_types(program)
