@@ -42,7 +42,12 @@ fn read_u16(bytes: &[u8], offset: usize) -> u16 {
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]])
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
 }
 
 fn decode_opcode(value: u8) -> Result<Opcode, DecodeError> {
@@ -125,7 +130,11 @@ pub fn decode_program(bytes: &[u8]) -> Result<DecodedProgram, DecodeError> {
         return Err(DecodeError::TooManyLocals);
     }
     let expected_length = HEADER_SIZE
-        .checked_add(instruction_count.checked_mul(INSTRUCTION_SIZE).ok_or(DecodeError::InvalidLength)?)
+        .checked_add(
+            instruction_count
+                .checked_mul(INSTRUCTION_SIZE)
+                .ok_or(DecodeError::InvalidLength)?,
+        )
         .ok_or(DecodeError::InvalidLength)?;
     if bytes.len() != expected_length {
         return Err(DecodeError::InvalidLength);
@@ -136,9 +145,14 @@ pub fn decode_program(bytes: &[u8]) -> Result<DecodedProgram, DecodeError> {
         let offset = HEADER_SIZE + index * INSTRUCTION_SIZE;
         let opcode = decode_opcode(bytes[offset])?;
         let operand = i64::from_le_bytes([
-            bytes[offset + 1], bytes[offset + 2], bytes[offset + 3],
-            bytes[offset + 4], bytes[offset + 5], bytes[offset + 6],
-            bytes[offset + 7], bytes[offset + 8],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+            bytes[offset + 8],
         ]);
         validate_instruction(opcode, operand, index, instruction_count, local_count)?;
         instructions.push(Instruction::new(opcode, operand));
@@ -146,7 +160,10 @@ pub fn decode_program(bytes: &[u8]) -> Result<DecodedProgram, DecodeError> {
     if instructions.last().map(|item| item.opcode) != Some(Opcode::Halt) {
         return Err(DecodeError::MissingHalt);
     }
-    Ok(DecodedProgram { instructions, local_count })
+    Ok(DecodedProgram {
+        instructions,
+        local_count,
+    })
 }
 
 #[cfg(test)]
@@ -170,15 +187,21 @@ mod tests {
     fn decodes_valid_program() {
         let decoded = decode_program(&sample()).unwrap();
         assert_eq!(decoded.local_count, 0);
-        assert_eq!(decoded.instructions, vec![
-            Instruction::new(Opcode::ConstInt, 42),
-            Instruction::simple(Opcode::Halt),
-        ]);
+        assert_eq!(
+            decoded.instructions,
+            vec![
+                Instruction::new(Opcode::ConstInt, 42),
+                Instruction::simple(Opcode::Halt),
+            ]
+        );
     }
 
     #[test]
     fn rejects_bad_framing_and_versions() {
-        assert_eq!(decode_program(&[0; HEADER_SIZE - 1]), Err(DecodeError::InvalidLength));
+        assert_eq!(
+            decode_program(&[0; HEADER_SIZE - 1]),
+            Err(DecodeError::InvalidLength)
+        );
         let mut bytes = sample();
         bytes[0] = b'X';
         assert_eq!(decode_program(&bytes), Err(DecodeError::InvalidMagic));
