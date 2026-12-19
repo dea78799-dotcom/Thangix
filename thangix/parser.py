@@ -97,7 +97,16 @@ class Parser:
             self.skip_newlines()
             while not self.check("EOF"):
                 statements.append(self.statement())
-                self.skip_newlines()
+                if self.check("NEWLINE"):
+                    self.skip_newlines()
+                elif not self.check("EOF"):
+                    token = self.peek()
+                    raise ParseError(
+                        "Expected a newline or ';' between statements",
+                        token.line,
+                        token.column,
+                        code="E0106",
+                    )
         except RecursionError:
             token = self.peek()
             raise ParseError(
@@ -250,7 +259,16 @@ class Parser:
         self.skip_newlines()
         while not self.check("}") and not self.check("EOF"):
             statements.append(self.statement())
-            self.skip_newlines()
+            if self.check("NEWLINE"):
+                self.skip_newlines()
+            elif not self.check("}"):
+                token = self.peek()
+                raise ParseError(
+                    "Expected a newline or ';' between statements",
+                    token.line,
+                    token.column,
+                    code="E0106",
+                )
         self.consume("}", "Expected '}' after block")
         return Block(statements)
 
