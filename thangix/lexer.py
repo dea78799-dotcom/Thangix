@@ -145,7 +145,7 @@ class Lexer:
                 escape_line, escape_column = self.line, self.column
                 self.advance()
                 escaped = self.advance()
-                if escaped == "\0" and not self.is_at_end():
+                if escaped == "\0" and self.i <= len(self.source) and self.source[self.i - 1:self.i] == "\0":
                     raise LexerError("Unexpected character '\\0'", self.line, self.column - 1, code="E0001")
                 mapping = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
                 if escaped not in mapping:
