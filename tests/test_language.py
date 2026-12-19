@@ -452,6 +452,16 @@ else { print("outer") }"""
         source = 'try { try { throw "inner" } catch (inner) { throw inner + " outer" } } catch (error) { print(error) }'
         self.assertEqual(self.execute(source), ["inner outer"])
 
+    def test_nested_try_catch_accepts_blank_lines(self):
+        source = """try {
+  try { throw "inner" }
+
+  catch (inner) { throw inner + " outer" }
+}
+
+catch (error) { print(error) }"""
+        self.assertEqual(self.execute(source), ["inner outer"])
+
     def test_throw_from_function_is_catchable(self):
         source = 'fn fail() { throw "function failed" }\ntry { fail() } catch (error) { print(error) }'
         self.assertEqual(self.execute(source), ["function failed"])
