@@ -3,6 +3,8 @@
 //! This crate deliberately starts with a small, auditable ABI surface. It does not
 //! load native modules, execute user code, or expose raw pointers to Thangix programs.
 
+pub mod vm;
+
 use std::slice;
 
 pub const ABI_VERSION: u32 = 1;
