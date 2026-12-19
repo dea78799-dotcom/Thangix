@@ -125,11 +125,12 @@ class PermissionManager:
     def _load(self):
         if self._loaded:
             return
-        self._loaded = True
         if self.test_mode:
+            self._loaded = True
             return
         path = self._state_path()
         if path is None or not path.exists():
+            self._loaded = True
             return
         try:
             if path.stat().st_size > MAX_STATE_BYTES:
@@ -153,12 +154,13 @@ class PermissionManager:
                 "E3008",
                 "Check the reserved Thangix state directory or reset the test sandbox.",
             ) from None
-        except (ValueError, TypeError, json.JSONDecodeError):
+        except (ValueError, TypeError, RecursionError):
             raise _error(
                 "Permission state contains invalid JSON or values",
                 "E3006",
                 "Reset the permission state; only known permission names and statuses are valid.",
             ) from None
+        self._loaded = True
 
     def _save(self):
         if self.test_mode:
@@ -298,7 +300,8 @@ class PermissionManager:
                 "E3009",
                 "Keep the permission rationale at or below 256 characters.",
             )
-        return [self.request(name, rationale) for name in permissions]
+        validated = [self._permission(name) for name in permissions]
+        return [self.request(name, rationale) for name in validated]
 
 
 class MockPermissionBackend(PermissionManager):
