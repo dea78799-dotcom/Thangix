@@ -77,6 +77,22 @@ class LexerContractTests(unittest.TestCase):
         with self.assertRaises(LexerError):
             self.tokenize("let value = @ 1")
 
+    def test_nul_character_is_rejected_in_source(self):
+        with self.assertRaises(LexerError) as caught:
+            self.tokenize("let value = 1\\0\\nprint(2)")
+        self.assertEqual(caught.exception.code, "E0001")
+        self.assertEqual((caught.exception.line, caught.exception.column), (1, 14))
+
+    def test_nul_character_is_rejected_inside_comments(self):
+        with self.assertRaises(LexerError) as caught:
+            self.tokenize("// comment\\0\\nprint(2)")
+        self.assertEqual(caught.exception.code, "E0001")
+
+    def test_nul_character_is_rejected_inside_strings(self):
+        with self.assertRaises(LexerError) as caught:
+            self.tokenize('"before\\0after"')
+        self.assertEqual(caught.exception.code, "E0001")
+
 
 
     def test_oversized_string_literal_is_rejected_during_lexing(self):
@@ -168,6 +184,20 @@ class ParserContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ParseError, "Program exceeds 1 statement limit") as caught:
                 Parser(Lexer("let a = 1\nlet b = 2").tokenize()).parse()
         self.assertEqual(caught.exception.code, "E0105")
+
+    def test_parser_rejects_adjacent_top_level_statements_without_separator(self):
+        with self.assertRaises(ParseError) as caught:
+            Parser(Lexer("let a = 1 let b = 2").tokenize()).parse()
+        self.assertEqual(caught.exception.code, "E0106")
+
+    def test_parser_rejects_adjacent_block_statements_without_separator(self):
+        with self.assertRaises(ParseError) as caught:
+            Parser(Lexer("if true { let a = 1 print(a) }").tokenize()).parse()
+        self.assertEqual(caught.exception.code, "E0106")
+
+    def test_parser_accepts_semicolon_and_newline_separators(self):
+        program = Parser(Lexer("let a = 1; let b = 2\\nprint(a + b)").tokenize()).parse()
+        self.assertEqual(len(program.statements), 3)
 
     def test_parser_rejects_missing_expression(self):
         with self.assertRaises(ParseError):
