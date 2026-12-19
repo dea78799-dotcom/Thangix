@@ -2,7 +2,7 @@ name: Thangix Rust core
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/rust-core-thxr-v1]
     paths:
       - "native/thangix-core/**"
       - ".github/workflows/rust-core.yml"
