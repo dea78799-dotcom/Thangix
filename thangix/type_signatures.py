@@ -36,14 +36,14 @@ DICT_STRING_ANY = dict_of(ANY)
 
 BUILTINS = {
     "print": ranged(0, 10000, returns=NULL, variadic=ANY),
-    "len": fixed(ANY, returns=INT),
+    "len": fixed(union_of(ARRAY_ANY, STRING, DICT_ANY), returns=INT),
     "push": fixed(ARRAY_ANY, ANY, returns=INT),
     "pop": fixed(ARRAY_ANY, returns=ANY),
     "upper": fixed(STRING, returns=STRING),
     "lower": fixed(STRING, returns=STRING),
     "trim": fixed(STRING, returns=STRING),
     "to_string": fixed(ANY, returns=STRING),
-    "to_number": fixed(ANY, returns=NUMERIC),
+    "to_number": fixed(union_of(NUMERIC, STRING), returns=NUMERIC),
     "contains": fixed(STRING, STRING, returns=BOOL),
     "starts_with": fixed(STRING, STRING, returns=BOOL),
     "ends_with": fixed(STRING, STRING, returns=BOOL),
