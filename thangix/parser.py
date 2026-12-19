@@ -219,8 +219,16 @@ class Parser:
             condition = self.expression()
             self.skip_newlines()
             then_branch = self.block()
-            self.skip_newlines()
-            else_branch = self.block() if self.match("else") else None
+            else_branch = None
+            if self.match("else"):
+                else_branch = self.block()
+            elif self.check("NEWLINE"):
+                next_index = self.current
+                while self.tokens[next_index].kind == "NEWLINE":
+                    next_index += 1
+                if self.tokens[next_index].kind == "else":
+                    self.current = next_index + 1
+                    else_branch = self.block()
             return If(condition, then_branch, else_branch)
         if self.match("while"):
             condition = self.expression()
