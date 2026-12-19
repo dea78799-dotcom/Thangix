@@ -13,7 +13,7 @@ Language provides four related capabilities:
 
 1. Identify the likely language of text.
 2. Translate text through an explicitly configured translation provider.
-3. report country/region context when a trustworthy source is available.
+3. Report country/region context when a trustworthy source is available.
 4. Apply locale, time-zone, and Unicode text-normalization rules.
 
 The library must distinguish language from country. Text such as Vietnamese does not prove that its author lives in Vietnam. Country results must include their source and confidence, and may be unknown.
