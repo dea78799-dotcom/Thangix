@@ -2,7 +2,7 @@ import unittest
 
 from thangix.types import (
     ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN,
-    array_of, dict_of, function_type, is_numeric, literal_type,
+    array_of, dict_of, function_type, is_numeric, literal_type, record_of,
     module_type, struct_type, union_of, MAX_UNION_MEMBERS,
 )
 
