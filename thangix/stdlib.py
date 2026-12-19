@@ -6,7 +6,7 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 
-from .stdlib_extra import _csv, _path
+from .stdlib_extra import _csv, _path, _regex
 
 
 MAX_COLLECTION_ITEMS = 100_000
@@ -277,6 +277,7 @@ MODULES = {
     "file": (None, {}),
     "path": (_path, {}),
     "csv": (_csv, {}),
+    "regex": (_regex, {}),
 }
 
 
