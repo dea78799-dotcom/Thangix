@@ -63,7 +63,7 @@ class Lexer:
                     if self.peek() == "\0":
                         raise LexerError("Unexpected character '\\0'", self.line, self.column, code="E0001")
                     self.advance()
-            elif ch.isdigit():
+            elif ch in "0123456789":
                 result.append(self.number())
             elif ch.isalpha() or ch == "_":
                 result.append(self.identifier())
@@ -95,14 +95,14 @@ class Lexer:
         line, col = self.line, self.column
         chars = []
         digit_count = 0
-        while self.peek().isdigit():
+        while self.peek() in "0123456789":
             if digit_count >= MAX_NUMBER_DIGITS:
                 raise LexerError(f"Numeric literal exceeds {MAX_NUMBER_DIGITS} digit limit", line, col, code="E0004")
             chars.append(self.advance())
             digit_count += 1
-        if self.peek() == "." and self.peek(1).isdigit():
+        if self.peek() == "." and self.peek(1) in "0123456789":
             chars.append(self.advance())
-            while self.peek().isdigit():
+            while self.peek() in "0123456789":
                 if digit_count >= MAX_NUMBER_DIGITS:
                     raise LexerError(f"Numeric literal exceeds {MAX_NUMBER_DIGITS} digit limit", line, col, code="E0004")
                 chars.append(self.advance())
