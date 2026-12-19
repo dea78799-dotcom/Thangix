@@ -346,7 +346,7 @@ class StandardLibraryTests(unittest.TestCase):
         from unittest.mock import patch
         from thangix.device import _cpu_name
         with patch("thangix.device.platform.system", return_value="Android"), patch(
-            "thangix.device._read", return_value="processor : 0\\nCPU part : 0xd05\\n"
+            "thangix.device._read", return_value="processor : 0\nCPU part : 0xd05\n"
         ), patch("thangix.device.platform.processor", return_value=""), patch(
             "thangix.device.platform.machine", return_value="aarch64"
         ):
@@ -356,8 +356,8 @@ class StandardLibraryTests(unittest.TestCase):
         from unittest.mock import patch
         from thangix.device import _cpu_name
         cpuinfo = (
-            "processor : 0\\nCPU implementer : 0x41\\nCPU part : 0xd05\\n"
-            "processor : 1\\nCPU part : 0xd0a\\n"
+            "processor : 0\nCPU implementer : 0x41\nCPU part : 0xd05\n"
+            "processor : 1\nCPU part : 0xd0a\n"
         )
         with patch("thangix.device.platform.system", return_value="Android"), patch(
             "thangix.device._read", return_value=cpuinfo
