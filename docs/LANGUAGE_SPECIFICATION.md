@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.10.0
+# Thangix Language Specification — v1.4.0
 
-This document describes the implemented language surface in Thangix v0.10.0.
+This document describes the implemented language surface in Thangix v1.4.0.
 
 ## Source format
 
@@ -209,7 +209,7 @@ print(user.birthday())
 
 - Each constructor call creates an independent instance.
 - Fields are initialized to `null`.
-- Constructor arguments are not supported in v0.10.0.
+- Constructor arguments are not supported in v1.4.0.
 - Reading or writing an undeclared field raises a runtime error.
 - Calling an undeclared method or using dot access on a non-instance raises a runtime error.
 - Fields and methods cannot share a name.
@@ -242,19 +242,20 @@ absolute paths and URLs are rejected during parsing; unknown external module nam
 ```thangix
 import math
 import string
+import right
 
 print(math.sqrt(144))
 print(string.upper("hello"))
 ```
 
 The standard library modules currently available are `math`, `string`, `list`,
-`random`, `json`, `time`, `collections`, `system`, `io`, and `file`. Their complete APIs,
+`random`, `json`, `time`, `collections`, `system`, `io`, `file`, and `right`. Their complete APIs,
 argument requirements, and behavior are documented in
 [`STANDARD_LIBRARY.md`](STANDARD_LIBRARY.md).
 
 The runtime does not search the file system or network for imported modules. An unknown
 module name produces a runtime error. User-defined `.thx` modules and package installation
-are not supported in v0.10.0; this restriction will remain until a separately designed,
+are not supported in v1.4.0; this restriction will remain until a separately designed,
 reviewed module-management feature is introduced.
 
 ## Built-in function
@@ -274,7 +275,7 @@ The interpreter enforces a default execution-step limit of 100,000 steps per `ru
 
 ## Current exclusions
 
-User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.10.0. Built-in standard-module imports are supported.
+User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v1.4.0. Built-in standard-module imports are supported.
 
 
 ## Diagnostics
