@@ -33,6 +33,7 @@ FLOAT = Type("Float")
 STRING = Type("String")
 ANY = Type("Any")
 UNKNOWN = Type("Unknown")
+MAX_UNION_MEMBERS = 64
 
 
 def array_of(element_type):
@@ -68,23 +69,36 @@ def function_type(parameters, return_type):
 
 def union_of(*types):
     flattened = set()
+    has_unknown = False
+    overflow = False
     for value in types:
         _require_type(value)
         if value == ANY:
             return ANY
         if value == UNKNOWN:
-            return UNKNOWN
-        if value.kind == "Union":
-            flattened.update(value.arguments)
-        else:
-            flattened.add(value)
+            has_unknown = True
+            continue
+        members = value.arguments if value.kind == "Union" else (value,)
+        for member in members:
+            if member == ANY:
+                return ANY
+            if member == UNKNOWN:
+                has_unknown = True
+                continue
+            flattened.add(member)
+            if len(flattened) > MAX_UNION_MEMBERS:
+                overflow = True
+                flattened.clear()
+    if has_unknown:
+        return UNKNOWN
+    if overflow:
+        return ANY
     if not flattened:
         return UNKNOWN
     if len(flattened) == 1:
         return next(iter(flattened))
     ordered = tuple(sorted(flattened, key=_sort_key))
     return Type("Union", arguments=ordered)
-
 
 def literal_type(value):
     if value is None:
