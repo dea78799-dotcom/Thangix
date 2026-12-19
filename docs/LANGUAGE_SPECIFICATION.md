@@ -7,6 +7,7 @@ This document describes the implemented language surface in Thangix v0.10.0.
 - UTF-8 text files with the `.thx` extension.
 - LF, CRLF, and CR line endings are recognized as newlines.
 - Simple statements are separated by a newline or semicolon.
+- A newline may appear between an `if` block and its `else` branch; a semicolon terminates the `if` statement and cannot precede its `else` branch.
 - A completed block statement (`if`, `while`, `for`, function, struct, or `try/catch`) may be followed immediately by another statement; its closing brace marks the boundary.
 - `//` starts a line comment.
 - Braces delimit blocks.
