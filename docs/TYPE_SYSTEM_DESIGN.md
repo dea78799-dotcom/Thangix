@@ -1,0 +1,201 @@
+# Thangix Type System v1 — Design
+
+**Status:** Proposed; design-only  
+**Target:** Thangix language v0.11 development  
+**Prerequisite:** Semantic Core v1  
+**Compatibility rule:** Existing runtime behavior and source syntax remain unchanged in the first implementation slice.
+
+## 1. Purpose
+
+Type System v1 adds a static type-analysis pass to the explicit check command. It should identify operations that are provably incompatible with the values reaching them, before the interpreter executes the program.
+
+The type checker is an analysis pass, not an evaluator. It must not call the interpreter, built-ins, standard-library functions, file APIs, input providers, or network providers.
+
+The first version is inference-based because the current grammar has no type-annotation syntax. It must not invent annotation syntax or change the parser as part of the initial checker.
+
+## 2. Current language constraints
+
+The current runtime is dynamically typed:
+
+- A variable may be assigned a value of a different type after declaration.
+- Arrays may contain values of different types and may be mutated.
+- Dictionary values may have different types and may be mutated.
+- Struct fields start as null and may later receive values.
+- Conditions use Thangix truthiness; they are not restricted to booleans.
+- Functions have positional parameters and may return any supported value; falling off the end returns null.
+- Standard-module APIs validate their arguments at runtime.
+- Dynamic object members and values returned by some standard-library operations are not statically described today.
+
+The type checker must model these facts. It must not impose a static-language rule that contradicts current runtime behavior.
+
+## 3. Type model
+
+The internal type representation should be immutable and independent of runtime Python values.
+
+### 3.1 Primitive types
+
+| Type | Thangix value |
+|---|---|
+| Null | null |
+| Bool | true, false |
+| Int | Integer |
+| Float | Floating-point number |
+| String | String |
+
+Int and Float remain distinct. Both are numeric for arithmetic. Python bool must never be classified as Int, because the runtime uses exact type checks for numeric operations.
+
+### 3.2 Composite and callable types
+
+- Array<T>: array whose element type is T; heterogeneous arrays use a union element type.
+- Dict<String, T>: dictionary with string keys and value type T.
+- Struct<Name>: nominal type for one declared Thangix struct.
+- Function<Parameters, Return>: known function arity and inferred return type; parameter types remain Unknown until the language has declared parameter types or reliable constraints.
+- Module<Name>: trusted standard-library module.
+- Union<A, B, ...>: normalized set of possible types.
+- Any: intentionally dynamic or unsupported type information.
+- Unknown: analysis has not established a type.
+
+Any and Unknown are permissive: the checker must not report a mismatch solely because a value has either type. They are not interchangeable with Null.
+
+Union members must be deduplicated and deterministically ordered. Recursive type traversal and union growth must be bounded so malformed or deeply nested input cannot cause unbounded analysis work.
+
+## 4. Inference and mutation
+
+1. Literal expressions have their corresponding primitive type.
+2. Array literals infer the union of their element types. An empty array is Array<Unknown>.
+3. Dictionary literals infer the union of their value types. An empty dictionary is Dict<String, Unknown>.
+4. A variable declaration initially receives the initializer's inferred type.
+5. A variable assignment may change its runtime type. If analysis can prove one stable type, retain it. If assignments or control-flow joins make the type ambiguous, widen conservatively to Any rather than produce a false-positive diagnostic.
+6. An array or dictionary mutation widens its element/value type when the inserted value is known. If the collection or mutation target is dynamic, use Any.
+7. Struct fields are mutable and initialized to Null. Until all relevant writes can be modeled soundly, a field without a reliable inferred type is Any; do not assume its initial Null is its permanent type.
+8. A for loop over Array<T> binds its loop variable as T; over String it binds String; over Dict<String, T> it binds String because dictionary iteration yields keys.
+9. A function's return type is the union of its explicit return-value types and Null when a path can fall through. Recursive inference must converge deterministically; if it cannot establish a stable result, use Any.
+10. Function parameters remain Unknown in v1 unless a sound, deterministic inference rule is available. Do not infer a parameter type from one call site and silently treat it as a global contract.
+
+The checker must prefer a missed diagnostic over a diagnostic that rejects a program whose runtime behavior may be valid. Runtime validation remains authoritative.
+
+## 5. Operator rules
+
+| Operation | Accepted known operand types | Result |
+|---|---|---|
+| Unary - | Int, Float | Same numeric type |
+| Unary ! | Any value (uses truthiness) | Bool |
+| + | Two numeric values, or two String values | Numeric promotion, or String |
+| -, * | Two numeric values | Numeric promotion |
+| / | Two numeric values | Float |
+| % | Two numeric values | Int for Int/Int; otherwise Float |
+| < <= > >= | Matching types among Int, Float, or String | Bool |
+| == != | Any two values | Bool |
+| and, or | Any values (short-circuit truthiness) | Bool |
+
+For a known, incompatible operand pair, emit a type diagnostic. If either operand is Any or Unknown, preserve the dynamic behavior and do not report a mismatch based only on that operand.
+
+The checker must not report division-by-zero as a type error; that is a value/runtime property.
+
+## 6. Indexing, calls, and control flow
+
+- Array indexing requires an Int index and returns the array element type.
+- String indexing requires an Int index and returns String.
+- Dictionary indexing requires a String key and returns the dictionary value type.
+- Indexed assignment follows the same key/index rules. Collection bounds and missing dictionary keys remain runtime checks.
+- A known user function call checks argument count. Argument type checking is deferred until parameter types are declared or inferred soundly.
+- A known struct constructor accepts zero arguments in the current language.
+- A known function call returns its inferred return type; unresolved or recursive cases may return Any.
+- Conditions retain existing truthiness semantics. The checker must not require Bool for if or while.
+- break, continue, return, and lexical scope validation remain the responsibility of Semantic Core.
+
+## 7. Built-in function signatures
+
+The first implementation should use one declarative signature table shared by type analysis and tests. It must not duplicate or alter runtime implementations.
+
+| Built-in | Accepted arguments | Result |
+|---|---|---|
+| print(...Any) | Any number of values | Null |
+| len(Array<T> or Dict<String,T> or String) | One supported collection/string | Int |
+| push(Array<T>, Any) | Array and value | Int |
+| pop(Array<T>) | One array | T |
+| upper/lower/trim(String) | One string | String |
+| contains/starts_with/ends_with(String, String) | Two strings | Bool |
+| replace(String, String, String) | Three strings | String |
+| to_string(Any) | One value | String |
+| to_number(String or Int or Float) | One convertible value | Int or Float |
+| range(Int, ...) | One to three integers | Array<Int> |
+
+The table describes static contracts, not a replacement for runtime checks. Value-dependent errors (empty pop, invalid numeric text, zero range step, size limits) remain runtime diagnostics.
+
+## 8. Standard-library typing
+
+Standard modules are trusted values, not arbitrary imports. Type information for their members must come from reviewed declarative metadata that matches the implemented API and its tests.
+
+Do not guess module signatures from names. Until a member's signature is documented and verified, treat its result as Any and avoid argument-type diagnostics for that member. Add modules incrementally, beginning with APIs whose contracts are already explicit in docs/STANDARD_LIBRARY.md.
+
+The metadata must describe arity, accepted argument types, result type, and whether the operation mutates an argument. It must not execute a module operation during analysis.
+
+## 9. Diagnostics
+
+Use the existing DiagnosticError and source-location formatter. Proposed stable codes:
+
+| Code | Meaning |
+|---|---|
+| E5101 | Incompatible unary/binary operand types |
+| E5102 | Invalid index or key type |
+| E5103 | Invalid known built-in argument type or arity |
+| E5104 | Invalid known function or constructor arity |
+| E5105 | Incompatible known assignment where a stable declared type exists |
+| E5199 | Unsupported type-analysis node or internal type-analysis failure |
+
+Every diagnostic must include the smallest useful source location and an actionable hint. Do not expose Python exception traces to Thangix users. Unsupported AST nodes must fail closed with E5199; they must never silently be treated as a valid type.
+
+## 10. Pipeline and compatibility
+
+The intended static-check pipeline is:
+
+1. Lexer
+2. Parser
+3. Semantic Core (names, imports, lexical scopes, control flow)
+4. Type checker (inference and compatible-operation checks)
+5. Success result
+
+The normal program execution path remains unchanged in the first type-system release. The explicit check command gains type analysis after Semantic Core. The checker must not execute code or mutate the runtime environment.
+
+No new type annotation syntax, generic syntax, casts, nullable operators, user-defined module imports, package manager, IR, VM, or runtime enforcement is part of this first slice.
+
+## 11. Implementation sequence and acceptance gates
+
+### Phase A — Type model
+- Add immutable internal type representations and normalization helpers.
+- Unit-test primitive, union, collection, function, struct, Any, and Unknown behavior.
+- No parser or runtime changes.
+
+### Phase B — Expression inference
+- Infer literal, collection, variable, unary, binary, and indexing expression types.
+- Add operator and index compatibility diagnostics.
+- Keep ambiguous mutable bindings dynamic.
+
+### Phase C — Calls and declarations
+- Infer struct and function symbols, function arity, and conservative return types.
+- Add the reviewed built-in signature table.
+- Keep unresolved parameters and unsupported standard-module members dynamic.
+
+### Phase D — CLI integration
+- Run type analysis only in the explicit check command, after Semantic Core.
+- Preserve the existing execution path and runtime diagnostics.
+- Verify that analysis does not invoke built-ins, file operations, input, or provider callbacks.
+
+### Phase E — Compatibility and validation
+- Add positive and negative tests for every supported rule and every fallback.
+- Run the complete unit suite and all examples/*.thx on Termux.
+- Require GitHub Actions on supported Python/OS targets before declaring the phase complete.
+- Compare existing examples and behavior before/after; do not accept unexplained regressions.
+
+## 12. Explicit open decisions
+
+These are intentionally deferred until evidence and language-design review:
+
+- Whether and how users should declare parameter, variable, field, and return types.
+- Whether future type annotations are immutable contracts or permit explicit dynamic escape hatches.
+- Whether arrays and dictionaries should remain heterogeneous permanently.
+- Whether function parameter inference should use constraints, whole-program call-site analysis, or annotations only.
+- Whether strict type checking should be opt-in or become part of normal execution.
+
+No syntax or runtime policy should be chosen implicitly by the implementation.
