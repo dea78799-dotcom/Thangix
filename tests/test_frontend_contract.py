@@ -117,6 +117,13 @@ class LexerContractTests(unittest.TestCase):
             self.tokenize("9" * 1235)
         self.assertEqual(caught.exception.code, "E0004")
 
+    def test_decimal_digit_limit_excludes_decimal_point(self):
+        with patch("thangix.lexer.MAX_NUMBER_DIGITS", 3):
+            self.assertEqual(self.tokenize("12.3")[0].value, 12.3)
+            with self.assertRaisesRegex(LexerError, "3 digit limit") as caught:
+                self.tokenize("12.34")
+        self.assertEqual(caught.exception.code, "E0004")
+
     def test_non_finite_decimal_literal_is_rejected(self):
         with self.assertRaisesRegex(LexerError, "outside the supported range") as caught:
             self.tokenize("9" * 309 + ".0")
