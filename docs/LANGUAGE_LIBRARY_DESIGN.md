@@ -57,7 +57,7 @@ A provider adapter must declare its provider ID, supported operations, supported
 Translation providers must:
 - accept plain text and source/target language codes;
 - return translated text plus provider and language metadata;
-- reject unsupported languages with a typed provider error;
+- reject unsupported languages by raising `UnsupportedLanguageError` from `thangix.stdlib`; the runtime maps this to `E3013`, while timeout/unavailability remains `E3011`;
 - enforce request and response size limits;
 - use a finite timeout and bounded retries (default: no automatic retry);
 - never log source text, translated text, credentials, or location by default.
@@ -86,9 +86,9 @@ Contract:
 - Output dictionary:
   - `language`: display name, or `"Unknown"`;
   - `code`: BCP 47-compatible language tag where known, or `null`;
-  - `confidence`: number from 0.0 to 1.0;
+  - `confidence`: number from 0.0 to 1.0; a locale-derived region is returned with `0.0` confidence because it does not establish the user's actual location;
   - `alternatives`: bounded array of candidate dictionaries with `code` and `confidence`.
-- Detection is best-effort. Very short, mixed-language, numeric-only, or ambiguous text may return `Unknown` or low confidence.
+- Detection is best-effort. Very short, mixed-language, numeric-only, or ambiguous text may return `Unknown` or low confidence. Script-only guesses require at least two distinctive letters and at least 80% of all letters to belong to the recognized script.
 - The detector is offline and must not send text to a provider.
 
 ### 4.2 Translation
@@ -136,7 +136,7 @@ Contract:
   - `code`: ISO 3166-1 alpha-2 code, or `null`;
   - `region`: optional region/subdivision, or `null`;
   - `source`: one of `"host_config"`, `"locale"`, `"provider"`, or `"unknown"`;
-  - `confidence`: number from 0.0 to 1.0.
+  - `confidence`: number from 0.0 to 1.0. For locale-derived country results, this is `0.0` because locale is configuration context, not evidence of geographic location.
 - Resolution order: explicit host-provided country context, then a valid region in the configured locale, then an explicitly enabled provider. Otherwise return unknown.
 - Language detection must never be used as evidence of country.
 - The core must not request GPS or perform IP lookup. Provider-based country estimation is disabled unless the host explicitly enables it.
