@@ -166,7 +166,16 @@ class Parser:
                 else:
                     self.match("let")
                     fields.append(self.consume("IDENT", "Expected field name").value)
-                self.skip_newlines()
+                if self.check("NEWLINE"):
+                    self.skip_newlines()
+                elif not self.check("}"):
+                    token = self.peek()
+                    raise ParseError(
+                        "Expected a newline or ';' between struct members",
+                        token.line,
+                        token.column,
+                        code="E0106",
+                    )
             self.consume("}", "Expected '}' after struct body")
             if len(fields) != len(set(fields)):
                 raise ParseError("Duplicate struct field", code="E0111")
