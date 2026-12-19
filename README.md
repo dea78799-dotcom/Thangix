@@ -97,9 +97,9 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E3004 | Invalid standard-library value or operation |
 | E3005 | Standard input/output failure |
 | E3006 | JSON parsing or serialization failure |
-| E3007 | Blocked or invalid sandboxed file path |
-| E3008 | File read/write failure |
-| E3009 | Standard-library file or collection size limit exceeded |
+| E3007 | Blocked or invalid sandboxed file or permission-state path |
+| E3008 | File or permission-state read/write failure |
+| E3009 | Standard-library file, collection, or permission-request size limit exceeded |
 | E3099 | Unclassified standard-library failure |
 | E4001 | Source file not found |
 | E4002 | Source file access denied |
@@ -146,7 +146,7 @@ See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default
 
 ## Runtime model and limitations
 
-Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
+Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). The `right` module currently provides headless permission-state checks and simulated request panels; native operating-system permission dialogs and hardware permission bridges are not implemented. User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
 
 ## Diagnostics
 
