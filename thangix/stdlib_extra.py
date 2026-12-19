@@ -218,7 +218,7 @@ def _compile_regex(pattern):
             escaped = False
             previous_group_close = False
             continue
-        if char == "\\\\":
+        if char == "\\":
             escaped = True
             previous_group_close = False
             continue
