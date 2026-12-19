@@ -88,6 +88,12 @@ class PermissionManager:
                 data_root.mkdir(parents=True, exist_ok=True)
             if not data_root.exists():
                 return None
+            if not data_root.is_dir():
+                raise _error(
+                    "Thangix data path must be a directory",
+                    "E3007",
+                    "Use a directory named .thangix_data for sandboxed state.",
+                )
             resolved_data = data_root.resolve()
             resolved_data.relative_to(self.file_root)
 
@@ -101,6 +107,12 @@ class PermissionManager:
                 system_root.mkdir(exist_ok=True)
             if not system_root.exists():
                 return None
+            if not system_root.is_dir():
+                raise _error(
+                    "Thangix system-state path must be a directory",
+                    "E3007",
+                    "Remove the conflicting file and let Thangix create .thangix_system.",
+                )
 
             resolved_system = system_root.resolve()
             resolved_system.relative_to(resolved_data)
@@ -113,6 +125,12 @@ class PermissionManager:
             resolved_state = state_path.resolve()
             resolved_state.relative_to(resolved_system)
             return resolved_state
+        except OSError:
+            raise _error(
+                "Unable to access the sandboxed permission state path",
+                "E3008",
+                "Check read and write access to .thangix_data/.thangix_system.",
+            ) from None
         except Exception as error:
             if getattr(error, "code", None):
                 raise
