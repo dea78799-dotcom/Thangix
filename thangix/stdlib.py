@@ -464,6 +464,27 @@ def _detect_language(text):
         scores[code] = sum(1 for word in words if word in stopwords)
     if vietnamese_marks:
         scores["vi"] = scores.get("vi", 0) + vietnamese_marks * 2
+    ranked = sorted(
+        ((code, score) for code, score in scores.items() if score),
+        key=lambda item: (-item[1], item[0]),
+    )
+    if not ranked:
+        return {"language": "Unknown", "code": None, "confidence": 0.0, "alternatives": []}
+    top_code, top_score = ranked[0]
+    second_score = ranked[1][1] if len(ranked) > 1 else 0
+    confidence = min(0.99, 0.55 + 0.12 * top_score + 0.06 * max(0, top_score - second_score))
+    if top_score < 2 or confidence < 0.62:
+        return {"language": "Unknown", "code": None, "confidence": round(confidence, 3), "alternatives": []}
+    alternatives = [
+        {"code": code, "confidence": round(min(0.99, 0.55 + 0.12 * score), 3)}
+        for code, score in ranked[:5]
+    ]
+    return {
+        "language": _LANGUAGE_NAMES[top_code],
+        "code": top_code,
+        "confidence": round(confidence, 3),
+        "alternatives": alternatives,
+    }
 
 
 def _language(name, args, provider=None):
