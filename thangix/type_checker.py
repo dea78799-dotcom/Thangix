@@ -52,6 +52,9 @@ class TypeScope:
                 if previous.kind != "Dict":
                     scope.values[name] = ANY
                     return
+                if not previous.fields:
+                    scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
+                    return
                 fields = dict(previous.fields)
                 fields[key] = union_of(fields[key], value_type) if key in fields else value_type
                 scope.values[name] = record_of(fields)
