@@ -2,8 +2,8 @@ import unittest
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
-from thangix.type_checker import TypeAnalysisError, TypeChecker, analyze_types, infer_expression
-from thangix.types import ANY, BOOL, FLOAT, INT, STRING, UNKNOWN, array_of, dict_of
+from thangix.type_checker import TypeAnalysisError, TypeChecker, TypeScope, analyze_types, infer_expression
+from thangix.types import ANY, BOOL, FLOAT, INT, STRING, UNKNOWN, array_of, dict_of, union_of
 
 
 def parse_expression(source):
@@ -79,6 +79,12 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(user["active"] and true)'
         )
         self.assertIsNotNone(analyze_types(Parser(Lexer(source).tokenize()).parse()))
+
+    def test_dictionary_key_assignment_preserves_generic_value_type(self):
+        scope = TypeScope()
+        scope.define("values", dict_of(INT))
+        scope.assign_dict_key("values", "new", STRING)
+        self.assertEqual(scope.get("values"), dict_of(union_of(INT, STRING)))
 
     def test_dictionary_assignment_tracks_new_and_updated_keys(self):
         self.analyze_source(
