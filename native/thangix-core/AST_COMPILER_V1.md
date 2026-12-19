@@ -24,7 +24,7 @@ whose numeric opcode values match `native/thangix-core/src/vm.rs`.
 
 Run frontend tests with:
 
-    python -m unittest tests.test_native_compiler -v
+    python -m unittest discover -s tests -p 'test_native_compiler.py' -v
 
 The next integration step is a versioned bytecode encoder and a bounded native
 execution ABI, followed by cross-runtime conformance tests before CLI opt-in.
