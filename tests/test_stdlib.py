@@ -1,10 +1,13 @@
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from thangix.cli import run_source
 from thangix.parser import ParseError
 from thangix.runtime import RuntimeErrorThangix
+from thangix.stdlib import _language_timezone
 
 
 class StandardLibraryTests(unittest.TestCase):
@@ -102,19 +105,50 @@ class StandardLibraryTests(unittest.TestCase):
     def test_language_detects_non_latin_scripts(self):
         cases = (
             ('こんにちは世界', "ja"),
-            ('你好世界', "zh"),
-            ('Привет мир', "ru"),
-            ('مرحبا بالعالم', "ar"),
             ('안녕하세요 세계', "ko"),
         )
         for text, expected in cases:
             with self.subTest(text=text):
                 result = self.execute(
-                    'import language\n'
-                    f'let result = language.detect("{text}")\n'
+                    'import language\\n'
+                    f'let result = language.detect("{text}")\\n'
                     'print(result["code"])'
                 )
                 self.assertEqual(result, [expected])
+
+        ambiguous = ('你好世界', 'Привет мир', 'مرحبا بالعالم', 'नमस्ते दुनिया')
+        for text in ambiguous:
+            with self.subTest(ambiguous_script=text):
+                result = self.execute(
+                    'import language\\n'
+                    f'let result = language.detect("{text}")\\n'
+                    'print(result["code"] == null)'
+                )
+                self.assertEqual(result, ["true"])
+
+    def test_language_detection_does_not_mistake_common_accents_for_vietnamese(self):
+        for text in ("café déjà vu", "élève très calme"):
+            with self.subTest(text=text):
+                result = self.execute(
+                    'import language\\n'
+                    f'let result = language.detect("{text}")\\n'
+                    'print(result["code"] == null or result["code"] != "vi")'
+                )
+                self.assertEqual(result, ["true"])
+
+        result = self.execute(
+            'import language\\n'
+            'let result = language.detect("đây là tiếng Việt")\\n'
+            'print(result["code"])'
+        )
+        self.assertEqual(result, ["vi"])
+
+    def test_language_timezone_falls_back_for_invalid_zoneinfo_key(self):
+        with patch.dict(os.environ, {"TZ": "/invalid/timezone/path"}):
+            result = _language_timezone()
+        self.assertIn(result["source"], ("system", "unknown"))
+        self.assertIn("utc_offset_minutes", result)
+        self.assertIn("is_dst", result)
 
     def test_language_locale_timezone_and_country_shapes(self):
         output = self.execute(
