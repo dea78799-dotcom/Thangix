@@ -212,11 +212,12 @@ def _json(name, args):
 
 
 def _time(name, args):
+    if name not in ("unix", "unix_ms", "iso"):
+        raise StandardLibraryError(f"Unknown time function '{name}'", code="E3001", hint="Check the time module API for supported functions.")
     _arity(f"time.{name}", args, 0)
     if name == "unix": return int(time.time())
     if name == "unix_ms": return int(time.time() * 1000)
-    if name == "iso": return datetime.datetime.now(datetime.timezone.utc).isoformat()
-    raise StandardLibraryError(f"Unknown time function '{name}'", code="E3001", hint="Check the time module API for supported functions.")
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
 def _collections(name, args):
@@ -329,7 +330,7 @@ class StandardModule:
             try:
                 number = int(value) if value.strip().lstrip("+-").isdigit() else float(value)
             except ValueError:
-                raise StandardLibraryError("io.read_number(): input is not a valid number", code="E3005", hint="Enter a valid integer or decimal number.") from None
+                raise StandardLibraryError("io.read_number(): input is not a valid number", code="E3004", hint="Enter a valid integer or decimal number.") from None
             if type(number) is float and not math.isfinite(number):
                 raise StandardLibraryError("io.read_number(): number must be finite", code="E3004", hint="Enter a finite integer or decimal value, not NaN or infinity.")
             return number
