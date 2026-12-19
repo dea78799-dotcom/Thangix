@@ -409,7 +409,7 @@ class TypeChecker:
         return signature.returns
 
     def _assignable(self, actual, expected):
-        if actual in (ANY, UNKNOWN) or expected == ANY:
+        if actual in (ANY, UNKNOWN) or expected in (ANY, UNKNOWN):
             return True
         if expected.kind == "Union":
             return any(self._assignable(actual, member) for member in expected.arguments)
