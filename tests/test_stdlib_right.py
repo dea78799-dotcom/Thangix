@@ -5,6 +5,7 @@ from pathlib import Path
 
 from thangix.cli import run_source
 from thangix.runtime import RuntimeErrorThangix
+from thangix.stdlib import StandardLibraryError
 from thangix.stdlib_right import MockPermissionBackend, PERMISSIONS
 
 
@@ -62,8 +63,9 @@ class RightStandardLibraryTests(unittest.TestCase):
 
     def test_request_many_validates_all_names_before_side_effects(self):
         backend = MockPermissionBackend()
-        with self.assertRaises(Exception):
+        with self.assertRaises(StandardLibraryError) as caught:
             backend.request_many(["camera", "not_a_permission"])
+        self.assertEqual(caught.exception.code, "E3004")
         self.assertEqual(backend.status("camera"), "prompt")
 
     def test_list_returns_every_supported_permission(self):
