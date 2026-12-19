@@ -79,7 +79,8 @@ class PathCsvTests(unittest.TestCase):
             'import regex\n'
             'print(regex.is_match("^Thangix$", "Thangix"))\n'
             'print(regex.search("([A-Z][a-z]+)", "hello Thangix")["match"])\n'
-            'print(regex.find_all("[0-9]+", "a12b34"))\n'
+            'print(regex.find_all("[0-9]+", "a12b34")[0])\n'
+            'print(regex.find_all("[0-9]+", "a12b34")[1])\n'
             'print(regex.replace("[0-9]+", "a12b34", "X"))'
         )
         self.assertEqual(output, ["true", "Thangix", "12", "34", "aXbX"])
@@ -93,7 +94,8 @@ class PathCsvTests(unittest.TestCase):
     def test_regex_rejects_backreferences_and_special_groups(self):
         for pattern in (r"(a)\1", "(?=a)a"):
             with self.subTest(pattern=pattern), self.assertRaises(RuntimeErrorThangix) as caught:
-                source = 'import regex\nregex.is_match(' + repr(pattern) + ', "a")'
+                escaped = pattern.replace("\\", "\\\\").replace('"', '\\"')
+                source = 'import regex\nregex.is_match("' + escaped + '", "a")'
                 self.execute(source)
             self.assertEqual(caught.exception.code, "E3004")
 
