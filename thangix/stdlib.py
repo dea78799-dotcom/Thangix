@@ -458,7 +458,7 @@ def _detect_language(text):
     # Only count characters that are strongly characteristic of Vietnamese.
     # Accents such as é, à, â and ô are common in other languages.
     vietnamese_marks = sum(1 for char in lowered if char in "ăđơư")
-    words = re.findall(r"[^\\W\\d_]+", lowered, flags=re.UNICODE)
+    words = re.findall(r"[^\W\d_]+", lowered, flags=re.UNICODE)
     scores = {}
     for code, stopwords in _LANGUAGE_STOPWORDS.items():
         scores[code] = sum(1 for word in words if word in stopwords)
