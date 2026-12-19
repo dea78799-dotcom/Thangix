@@ -248,7 +248,7 @@ print(string.upper("hello"))
 ```
 
 The standard library modules currently available are `math`, `string`, `list`,
-`random`, `json`, `time`, `collections`, `system`, `io`, `file`, `path`, and `csv`. Their complete APIs,
+`random`, `json`, `time`, `collections`, `system`, `io`, `file`, `path`, `csv`, and `regex`. Their complete APIs,
 argument requirements, and behavior are documented in
 [`STANDARD_LIBRARY.md`](STANDARD_LIBRARY.md).
 
