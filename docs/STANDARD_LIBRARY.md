@@ -81,7 +81,7 @@ The `language` module provides offline language utilities and a host-configured 
 - `language.country()`: returns a country only when a recognized region is present in the system locale. Otherwise its name and code are `null`. A locale is not proof of residence or nationality.
 - `language.translate(text, target_code)`: calls a translation provider explicitly injected by the embedding Python host. The command-line interpreter has no provider configured by default and returns `E3010`; it never silently sends text over the network.
 
-The built-in detector is offline and currently supports a bounded catalog. Its confidence is an estimate, not a guarantee. It must not be used to infer a user's country. Translation providers receive the source text, detected source code (or `None`), and target language code. Providers must be trusted host code; Thangix programs cannot import or register arbitrary Python modules.
+The built-in detector is offline and currently supports a bounded catalog. Its confidence is an estimate, not a guarantee. It must not be used to infer a user's country. Translation providers receive the source text, detected source code (or `None`), and target language code. Providers must be trusted host code; Thangix programs cannot import or register arbitrary Python modules. The current `language.country()` implementation only maps a recognized region in the system locale; it does not use GPS, IP geolocation, or a country provider. No concrete translation service adapter is bundled yet. A host-injected provider must enforce its own finite timeout because the synchronous interpreter cannot safely interrupt arbitrary host code.
 
 Example:
 
