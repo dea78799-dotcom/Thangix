@@ -52,7 +52,7 @@ fn fails_closed_and_initializes_output_on_errors() {
     assert_eq!(status, EXEC_STATUS_NULL_POINTER);
     assert_eq!(output, ThangixExecutionResult::default());
 
-    let bad = vec![0_u8; 16];
+    let bad = [0_u8; 16];
     // SAFETY: bad is readable and output is writable.
     let status = unsafe { thangix_execute_bytecode_v1(bad.as_ptr(), bad.len(), 10, &mut output) };
     assert_eq!(status, EXEC_STATUS_INVALID_BYTECODE);
