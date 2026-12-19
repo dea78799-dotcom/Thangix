@@ -277,8 +277,12 @@ class TypeChecker:
             signature = BUILTINS.get(node.name)
             if signature is not None:
                 result = self._check_signature(node.name, signature, argument_types)
-                if node.name == "push" and node.arguments and isinstance(node.arguments[0], ast.Variable):
-                    self.scope.widen_collection(node.arguments[0].name, argument_types[1])
+                if node.name == "push" and node.arguments:
+                    target = node.arguments[0]
+                    if isinstance(target, ast.Variable):
+                        self.scope.widen_collection(target.name, argument_types[1])
+                    elif isinstance(target, ast.Index):
+                        self._widen_nested_collection(target)
                 if node.name == "pop" and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
                 if node.name == "choice" and argument_types and argument_types[0].kind == "Array":
@@ -318,8 +322,12 @@ class TypeChecker:
                 if not isinstance(signature, Signature):
                     self._member_error(object_type.name, node.name)
                 result = self._check_signature(f"{object_type.name}.{node.name}", signature, argument_types)
-                if object_type.name == "list" and node.name == "push" and node.arguments and isinstance(node.arguments[0], ast.Variable):
-                    self.scope.widen_collection(node.arguments[0].name, argument_types[1])
+                if object_type.name == "list" and node.name == "push" and node.arguments:
+                    target = node.arguments[0]
+                    if isinstance(target, ast.Variable):
+                        self.scope.widen_collection(target.name, argument_types[1])
+                    elif isinstance(target, ast.Index):
+                        self._widen_nested_collection(target)
                 if node.name in ("pop", "choice") and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
                 if node.name in ("copy", "sort", "reverse", "unique") and argument_types and argument_types[0].kind == "Array":
