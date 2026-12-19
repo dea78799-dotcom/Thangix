@@ -19,13 +19,11 @@ class ThangixTests(unittest.TestCase):
         self.assertEqual(self.execute('if 2 > 1 { print("yes") } else { print("no") }'), ["yes"])
 
     def test_nested_if_else_uses_nearest_branch(self):
-        source = (
-            "if true {\\n"
-            "  if false { print(\\"wrong\\") }\\n"
-            "  else { print(\\"inner\\") }\\n"
-            "}\\n"
-            "else { print(\\"outer\\") }"
-        )
+        source = """if true {
+  if false { print("wrong") }
+  else { print("inner") }
+}
+else { print("outer") }"""
         self.assertEqual(self.execute(source), ["inner"])
 
     def test_while(self):
