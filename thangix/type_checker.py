@@ -536,7 +536,7 @@ class TypeChecker:
                         "E5102",
                         "Use a string key when indexing a dictionary.",
                     )
-                if key is not None and member.fields:
+                if key is not None and member.fields is not None:
                     results.append(dict(member.fields).get(key, member.arguments[1]))
                 else:
                     results.append(member.arguments[1])
