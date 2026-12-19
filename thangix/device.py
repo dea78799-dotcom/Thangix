@@ -31,11 +31,40 @@ def _properties(paths):
 
 
 def _is_android():
-    return bool(os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA"))
+    return (
+        platform.system() == "Android"
+        or bool(os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA"))
+    )
 
 
 def _android_properties():
-    return _properties(("/system/build.prop", "/system/system/build.prop"))
+    """Read public Android system properties through bionic libc, without getprop."""
+    keys = (
+        "ro.product.model",
+        "ro.product.device",
+        "ro.product.manufacturer",
+        "ro.product.brand",
+        "ro.soc.model",
+        "ro.hardware",
+        "ro.board.platform",
+        "ro.hardware.egl",
+        "ro.hardware.vulkan",
+        "ro.build.version.release",
+        "ro.build.version.sdk",
+    )
+    result = _properties(("/system/build.prop", "/system/system/build.prop"))
+    try:
+        libc = ctypes.CDLL("libc.so")
+        get_property = libc.__system_property_get
+        get_property.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        get_property.restype = ctypes.c_int
+        for key in keys:
+            value = ctypes.create_string_buffer(256)
+            if get_property(key.encode("ascii"), value) > 0:
+                result[key] = value.value.decode("utf-8", errors="replace").strip()
+    except (AttributeError, OSError):
+        pass
+    return result
 
 
 def _mac_sysctl(name):
@@ -70,14 +99,45 @@ def _cpu_name():
     info = _read("/proc/cpuinfo")
     preferred = ("model name", "hardware", "processor", "model")
     values = {}
+    arm_implementer = ""
+    arm_part = ""
     for line in info.splitlines():
         if ":" not in line:
             continue
         key, value = line.split(":", 1)
         key = key.strip().lower()
         value = value.strip()
-        if value and key in preferred:
+        if not value:
+            continue
+        if key in preferred and not (key == "processor" and value.isdigit()):
             values.setdefault(key, value)
+        elif key == "cpu implementer":
+            arm_implementer = value.lower()
+        elif key == "cpu part":
+            arm_part = value.lower()
+
+    if arm_implementer and arm_part:
+        arm_cores = {
+            ("0x41", "0xd03"): "Cortex-A53",
+            ("0x41", "0xd04"): "Cortex-A35",
+            ("0x41", "0xd05"): "Cortex-A55",
+            ("0x41", "0xd07"): "Cortex-A57",
+            ("0x41", "0xd08"): "Cortex-A72",
+            ("0x41", "0xd09"): "Cortex-A73",
+            ("0x41", "0xd0a"): "Cortex-A75",
+            ("0x41", "0xd0b"): "Cortex-A76",
+            ("0x41", "0xd0c"): "Neoverse-N1",
+            ("0x41", "0xd0d"): "Cortex-A77",
+            ("0x41", "0xd40"): "Neoverse-V1",
+            ("0x41", "0xd41"): "Cortex-A78",
+            ("0x41", "0xd44"): "Cortex-X1",
+            ("0x41", "0xd46"): "Cortex-A510",
+            ("0x41", "0xd47"): "Cortex-A710",
+            ("0x41", "0xd48"): "Cortex-X2",
+            ("0x41", "0xd4d"): "Cortex-A 제-series",
+        }
+        if (arm_implementer, arm_part) in arm_cores:
+            return "ARM " + arm_cores[(arm_implementer, arm_part)]
     for key in preferred:
         if values.get(key):
             return values[key]
@@ -165,7 +225,7 @@ def _memory():
     return None, None
 
 
-def _gpu_name():
+def _gpu_name(properties=None):
     for path in (
         "/sys/class/kgsl/kgsl-3d0/gpu_model",
         "/sys/class/misc/mali0/device/gpuinfo",
@@ -190,6 +250,11 @@ def _gpu_name():
                 return (driver + (" (" + suffix + ")" if suffix else ""))[:256]
     except OSError:
         pass
+
+    # Android's EGL property identifies the graphics stack, not the exact GPU SKU.
+    egl = (properties or {}).get("ro.hardware.egl", "").lower()
+    if "mali" in egl:
+        return "Mali GPU (exact model unavailable)"
     return _UNKNOWN
 
 
@@ -286,7 +351,7 @@ def collect_device_info():
         ),
         "ram_total_gib": round(total_ram / _GIB, 2) if total_ram is not None else None,
         "ram_available_gib": round(available_ram / _GIB, 2) if available_ram is not None else None,
-        "gpu_name": _gpu_name(),
+        "gpu_name": _gpu_name(properties),
         "storage_path": str(Path.home()),
         "storage_total_bytes": storage_total,
         "storage_free_bytes": storage_free,
