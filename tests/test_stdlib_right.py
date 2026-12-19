@@ -17,9 +17,9 @@ class RightStandardLibraryTests(unittest.TestCase):
     def test_status_defaults_to_prompt_and_request_becomes_pending(self):
         with tempfile.TemporaryDirectory() as directory:
             output = self.execute(
-                'import right\\nprint(right.status("camera"))\\n'
-                'let result = right.request("camera", "Take a photo.")\\n'
-                'print(result["status"])\\nprint(result["granted"])',
+                'import right\nprint(right.status("camera"))\n'
+                'let result = right.request("camera", "Take a photo.")\n'
+                'print(result["status"])\nprint(result["granted"])',
                 directory,
             )
             self.assertEqual(output[0:3], ["prompt", "pending", "false"])
@@ -28,8 +28,8 @@ class RightStandardLibraryTests(unittest.TestCase):
 
     def test_pending_state_persists_inside_reserved_sandbox_directory(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.execute('import right\\nright.request("camera")', directory)
-            output = self.execute('import right\\nprint(right.status("camera"))', directory)
+            self.execute('import right\nright.request("camera")', directory)
+            output = self.execute('import right\nprint(right.status("camera"))', directory)
             self.assertEqual(output, ["pending"])
             state = Path(directory) / ".thangix_data" / ".thangix_system" / "right_permissions.json"
             self.assertTrue(state.is_file())
@@ -40,24 +40,24 @@ class RightStandardLibraryTests(unittest.TestCase):
             state_dir = Path(directory) / ".thangix_data" / ".thangix_system"
             state_dir.mkdir(parents=True)
             (state_dir / "right_permissions.json").write_text('{"camera":"granted"}', encoding="utf-8")
-            self.assertEqual(self.execute('import right\\nprint(right.status("camera"))', directory), ["prompt"])
+            self.assertEqual(self.execute('import right\nprint(right.status("camera"))', directory), ["prompt"])
 
     def test_file_module_cannot_read_reserved_permission_state(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(RuntimeErrorThangix) as caught:
-                self.execute('import file\\nfile.read_text(".thangix_system/right_permissions.json")', directory)
+                self.execute('import file\nfile.read_text(".thangix_system/right_permissions.json")', directory)
             self.assertEqual(caught.exception.code, "E3007")
             self.assertTrue(caught.exception.hint)
 
     def test_list_returns_every_supported_permission(self):
-        output = self.execute('import right\\nprint(len(right.list()))')
+        output = self.execute('import right\nprint(len(right.list()))')
         self.assertEqual(output, [str(len(PERMISSIONS))])
 
     def test_request_many_returns_pending_results(self):
         with tempfile.TemporaryDirectory() as directory:
             output = self.execute(
-                'import right\\nlet results = right.request_many(["camera", "gamepad"], "Game setup")\\n'
-                'print(len(results))\\nprint(results[0]["status"])',
+                'import right\nlet results = right.request_many(["camera", "gamepad"], "Game setup")\n'
+                'print(len(results))\nprint(results[0]["status"])',
                 directory,
             )
             self.assertEqual(output[-2:], ["2", "pending"])
@@ -91,27 +91,27 @@ class RightStandardLibraryTests(unittest.TestCase):
 
     def test_unknown_function_has_e3001_and_source_location(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute("import right\\nright.ask()")
+            self.execute("import right\nright.ask()")
         self.assertEqual(caught.exception.code, "E3001")
         self.assertTrue(caught.exception.hint)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
 
     def test_wrong_arity_has_e3002(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute("import right\\nright.status()")
+            self.execute("import right\nright.status()")
         self.assertEqual(caught.exception.code, "E3002")
         self.assertTrue(caught.exception.hint)
         self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
 
     def test_wrong_type_has_e3003(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute("import right\\nright.status(7)")
+            self.execute("import right\nright.status(7)")
         self.assertEqual(caught.exception.code, "E3003")
         self.assertTrue(caught.exception.hint)
 
     def test_unknown_permission_has_e3004(self):
         with self.assertRaises(RuntimeErrorThangix) as caught:
-            self.execute('import right\\nright.status("root_access")')
+            self.execute('import right\nright.status("root_access")')
         self.assertEqual(caught.exception.code, "E3004")
         self.assertTrue(caught.exception.hint)
 
@@ -120,7 +120,7 @@ class RightStandardLibraryTests(unittest.TestCase):
             raise OSError("closed")
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(RuntimeErrorThangix) as caught:
-                self.execute('import right\\nright.request("camera")', directory, output=fail_output)
+                self.execute('import right\nright.request("camera")', directory, output=fail_output)
         self.assertEqual(caught.exception.code, "E3005")
         self.assertTrue(caught.exception.hint)
 
@@ -130,7 +130,7 @@ class RightStandardLibraryTests(unittest.TestCase):
             state_dir.mkdir(parents=True)
             (state_dir / "right_permissions.json").write_text("{broken", encoding="utf-8")
             with self.assertRaises(RuntimeErrorThangix) as caught:
-                self.execute('import right\\nright.status("camera")', directory)
+                self.execute('import right\nright.status("camera")', directory)
         self.assertEqual(caught.exception.code, "E3006")
         self.assertTrue(caught.exception.hint)
 
@@ -142,7 +142,7 @@ class RightStandardLibraryTests(unittest.TestCase):
             except (OSError, NotImplementedError):
                 self.skipTest("symbolic links are unavailable on this platform")
             with self.assertRaises(RuntimeErrorThangix) as caught:
-                self.execute('import right\\nright.status("camera")', directory)
+                self.execute('import right\nright.status("camera")', directory)
         self.assertEqual(caught.exception.code, "E3007")
         self.assertTrue(caught.exception.hint)
 
@@ -152,19 +152,19 @@ class RightStandardLibraryTests(unittest.TestCase):
             state_dir.mkdir(parents=True)
             (state_dir / "right_permissions.json").mkdir()
             with self.assertRaises(RuntimeErrorThangix) as caught:
-                self.execute('import right\\nright.status("camera")', directory)
+                self.execute('import right\nright.status("camera")', directory)
         self.assertEqual(caught.exception.code, "E3008")
         self.assertTrue(caught.exception.hint)
 
     def test_rationale_limit_has_e3009(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(RuntimeErrorThangix) as caught:
-                self.execute('import right\\nright.request("camera", "' + ("x" * 257) + '")', directory)
+                self.execute('import right\nright.request("camera", "' + ("x" * 257) + '")', directory)
         self.assertEqual(caught.exception.code, "E3009")
         self.assertTrue(caught.exception.hint)
 
     def test_mode_member_is_headless(self):
-        self.assertEqual(self.execute("import right\\nprint(right.mode)"), ["headless"])
+        self.assertEqual(self.execute("import right\nprint(right.mode)"), ["headless"])
 
     def test_right_example_runs(self):
         source = Path("examples/right_permissions.thx").read_text(encoding="utf-8")
