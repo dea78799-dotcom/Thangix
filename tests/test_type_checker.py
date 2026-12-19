@@ -2,7 +2,7 @@ import unittest
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
-from thangix.type_checker import TypeAnalysisError, analyze_types, infer_expression
+from thangix.type_checker import TypeAnalysisError, TypeChecker, analyze_types, infer_expression
 from thangix.types import ANY, BOOL, FLOAT, INT, STRING, UNKNOWN, array_of, dict_of
 
 
@@ -188,14 +188,14 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "E5105")
 
-    def test_outer_scope_assignment_updates_inferred_type(self):
-        with self.assertRaises(TypeAnalysisError) as caught:
-            self.analyze_source(
-                'let value = 1\n'
-                'if true { value = "text" }\n'
-                'print(value + 1)'
-            )
-        self.assertEqual(caught.exception.code, "E5101")
+    def test_outer_scope_assignment_widens_binding(self):
+        program = Parser(Lexer(
+            'let value = 1\n'
+            'if true { value = "text" }'
+        ).tokenize()).parse()
+        checker = TypeChecker()
+        checker.analyze(program)
+        self.assertEqual(checker.scope.get("value"), ANY)
 
 
 
