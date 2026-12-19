@@ -36,10 +36,14 @@ A variable must exist before assignment. A `let` declaration creates a binding i
 
 Operators, from lower to higher precedence:
 
-1. `==`, `!=`, `<`, `<=`, `>`, `>=`
-2. `+`, `-`
-3. `*`, `/`, `%`
-4. Unary `-`, `!`
+1. `or`
+2. `and`
+3. `==`, `!=`, `<`, `<=`, `>`, `>=`
+4. `+`, `-`
+5. `*`, `/`, `%`
+6. Unary `-`, `!`
+
+Binary operators at the same precedence level are left-associative. Unary operators bind more tightly than all binary operators.
 
 Parentheses can group expressions. Addition supports two numbers or two strings. Arithmetic operators require numbers. Division and modulo by zero raise runtime errors.
 
