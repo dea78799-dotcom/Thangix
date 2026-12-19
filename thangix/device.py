@@ -134,7 +134,7 @@ def _cpu_name():
             ("0x41", "0xd46"): "Cortex-A510",
             ("0x41", "0xd47"): "Cortex-A710",
             ("0x41", "0xd48"): "Cortex-X2",
-            ("0x41", "0xd4d"): "Cortex-A 제-series",
+            ("0x41", "0xd4d"): "Cortex-A715",
         }
         if (arm_implementer, arm_part) in arm_cores:
             return "ARM " + arm_cores[(arm_implementer, arm_part)]
