@@ -235,6 +235,29 @@ class ParserContractTests(unittest.TestCase):
         with self.assertRaises(ParseError):
             Parser(Lexer("let data = {1: \"value\"}").tokenize()).parse()
 
+    def test_nested_if_else_binds_to_nearest_if(self):
+        source = "if true {\\nif false {}\\nelse {}\\n}\\nelse {}"
+        program = Parser(Lexer(source).tokenize()).parse()
+        outer = program.statements[0].statement
+        inner = outer.then_branch.statements[0].statement
+        self.assertIsInstance(outer, If)
+        self.assertIsInstance(inner, If)
+        self.assertIsNotNone(inner.else_branch)
+        self.assertIsNotNone(outer.else_branch)
+
+    def test_nested_try_catch_accepts_blank_lines(self):
+        source = "try {\\ntry {}\\n\\ncatch (inner) {}\\n}\\n\\ncatch (outer) {}"
+        program = Parser(Lexer(source).tokenize()).parse()
+        outer = program.statements[0].statement
+        inner = outer.try_branch.statements[0].statement
+        self.assertIsInstance(outer, TryCatch)
+        self.assertIsInstance(inner, TryCatch)
+
+    def test_parser_accepts_adjacent_block_statement_kinds(self):
+        source = "if true {} while false {} for item in [] {} fn noop() {} struct Item {} try {} catch (error) {} print(1)"
+        program = Parser(Lexer(source).tokenize()).parse()
+        self.assertEqual(len(program.statements), 7)
+
     def test_struct_members_accept_compact_same_line_syntax(self):
         cases = (
             ("struct Item { name age }", ["name", "age"], []),
