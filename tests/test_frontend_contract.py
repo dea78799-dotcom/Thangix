@@ -58,6 +58,11 @@ class LexerContractTests(unittest.TestCase):
             ["let", "IDENT", "=", "NUMBER", "NEWLINE", "let", "IDENT", "=", "NUMBER", "EOF"],
         )
 
+    def test_semicolon_token_preserves_separator_identity(self):
+        tokens = self.tokenize("let a = 1; let b = 2")
+        self.assertEqual(tokens[4].kind, "NEWLINE")
+        self.assertEqual(tokens[4].value, ";")
+
     def test_semicolons_separate_statements(self):
         tokens = self.tokenize("let a = 1; let b = 2")
         self.assertEqual(
@@ -243,6 +248,10 @@ class ParserContractTests(unittest.TestCase):
     def test_else_on_next_line_stays_attached_to_if(self):
         program = Parser(Lexer("if true { print(1) }\nelse { print(2) }\nprint(3)").tokenize()).parse()
         self.assertEqual(len(program.statements), 2)
+
+    def test_else_after_semicolon_is_not_attached_to_if(self):
+        with self.assertRaises(ParseError):
+            Parser(Lexer("if true {} ; else {}").tokenize()).parse()
 
     def test_parser_rejects_missing_expression(self):
         with self.assertRaises(ParseError):
