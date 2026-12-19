@@ -279,7 +279,7 @@ MODULES = {
 
 
 class StandardModule:
-    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None):
+    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None, permission_backend=None):
         if name not in MODULES:
             raise StandardLibraryError(f"Unknown standard module '{name}'", code="E3001", hint="Import a module listed in the Thangix standard-library documentation.")
         self.name = name
@@ -288,7 +288,7 @@ class StandardModule:
         self.output = output
         self.stringify = stringify
         self.file_root = Path(file_root or Path.cwd()).resolve()
-        self.right_manager = PermissionManager(file_root=self.file_root, output=self.output) if name == "right" else None
+        self.right_manager = (permission_backend or PermissionManager(file_root=self.file_root, output=self.output)) if name == "right" else None
 
     def get(self, name):
         if self.name == "right":
