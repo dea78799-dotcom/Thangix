@@ -1,16 +1,19 @@
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from thangix.cli import run_source
 from thangix.parser import ParseError
 from thangix.runtime import RuntimeErrorThangix
+from thangix.stdlib import _language_timezone
 
 
 class StandardLibraryTests(unittest.TestCase):
-    def execute(self, source, input_fn=input, file_root=None):
+    def execute(self, source, input_fn=input, file_root=None, language_provider=None):
         output = []
-        run_source(source, output.append, input_fn=input_fn, file_root=file_root)
+        run_source(source, output.append, input_fn=input_fn, file_root=file_root, language_provider=language_provider)
         return output
 
     def test_math_module(self):
@@ -73,6 +76,144 @@ class StandardLibraryTests(unittest.TestCase):
 
     def test_system_module_constants(self):
         self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.version != "")'), ["true", "true"])
+
+
+    def test_language_detection_catalog_and_normalization(self):
+        output = self.execute(
+            'import language\n'
+            'let result = language.detect("Xin chào thế giới")\n'
+            'print(result["code"])\n'
+            'print(result["language"])\n'
+            'print(result["confidence"] > 0.5)\n'
+            'print(language.normalize("é", "NFC") == "é")\n'
+            'let items = language.languages()\n'
+            'print(items[0]["code"] != "")'
+        )
+        self.assertEqual(output, ["vi", "Vietnamese", "true", "true", "true"])
+
+
+    def test_language_detection_returns_unknown_for_ambiguous_input(self):
+        output = self.execute(
+            'import language\n'
+            'let result = language.detect("12345")\n'
+            'print(result["language"])\n'
+            'print(result["code"] == null)\n'
+            'print(result["confidence"] == 0.0)'
+        )
+        self.assertEqual(output, ["Unknown", "true", "true"])
+
+    def test_language_detects_non_latin_scripts(self):
+        cases = (
+            ('こんにちは世界', "ja"),
+            ('안녕하세요 세계', "ko"),
+        )
+        for text, expected in cases:
+            with self.subTest(text=text):
+                result = self.execute(
+                    'import language\n'
+                    f'let result = language.detect("{text}")\n'
+                    'print(result["code"])'
+                )
+                self.assertEqual(result, [expected])
+
+        ambiguous = ('你好世界', 'Привет мир', 'مرحبا بالعالم', 'नमस्ते दुनिया')
+        for text in ambiguous:
+            with self.subTest(ambiguous_script=text):
+                result = self.execute(
+                    'import language\n'
+                    f'let result = language.detect("{text}")\n'
+                    'print(result["code"] == null)'
+                )
+                self.assertEqual(result, ["true"])
+
+    def test_language_detection_does_not_mistake_common_accents_for_vietnamese(self):
+        for text in ("café déjà vu", "élève très calme"):
+            with self.subTest(text=text):
+                result = self.execute(
+                    'import language\n'
+                    f'let result = language.detect("{text}")\n'
+                    'print(result["code"] == null or result["code"] != "vi")'
+                )
+                self.assertEqual(result, ["true"])
+
+        result = self.execute(
+            'import language\n'
+            'let result = language.detect("đây là tiếng Việt")\n'
+            'print(result["code"])'
+        )
+        self.assertEqual(result, ["vi"])
+
+    def test_language_timezone_falls_back_for_invalid_zoneinfo_key(self):
+        with patch.dict(os.environ, {"TZ": "/invalid/timezone/path"}):
+            result = _language_timezone()
+        self.assertIn(result["source"], ("system", "unknown"))
+        self.assertIn("utc_offset_minutes", result)
+        self.assertIn("is_dst", result)
+
+    def test_language_locale_timezone_and_country_shapes(self):
+        output = self.execute(
+            'import language\n'
+            'let current = language.locale()\n'
+            'let zone = language.timezone()\n'
+            'let country = language.country()\n'
+            'print(current["source"] != "")\n'
+            'print(zone["source"] != "")\n'
+            'print(country["confidence"] >= 0.0 and country["confidence"] <= 1.0)'
+        )
+        self.assertEqual(output, ["true", "true", "true"])
+
+    def test_language_translation_requires_configured_provider(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import language\nlanguage.translate("Hello world", "vi")')
+        self.assertEqual(caught.exception.code, "E3010")
+
+    def test_language_translation_uses_host_provider(self):
+        def provider(text, source_code, target_code):
+            self.assertEqual(text, "Hello world")
+            self.assertEqual(source_code, "en")
+            self.assertEqual(target_code, "vi")
+            return "Xin chào thế giới"
+
+        output = self.execute(
+            'import language\n'
+            'let result = language.translate("Hello world", "vi")\n'
+            'print(result["text"])\n'
+            'print(result["source_code"])\n'
+            'print(result["target_code"])\n'
+            'print(result["provider"] != "")',
+            language_provider=provider,
+        )
+        self.assertEqual(output, ["Xin chào thế giới", "en", "vi", "true"])
+
+    def test_language_translation_provider_failures_are_normalized(self):
+        def timeout_provider(text, source_code, target_code):
+            raise TimeoutError()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute(
+                'import language\nlanguage.translate("Hello world", "vi")',
+                language_provider=timeout_provider,
+            )
+        self.assertEqual(caught.exception.code, "E3011")
+
+        def invalid_provider(text, source_code, target_code):
+            return 123
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute(
+                'import language\nlanguage.translate("Hello world", "vi")',
+                language_provider=invalid_provider,
+            )
+        self.assertEqual(caught.exception.code, "E3012")
+
+    def test_language_rejects_unsupported_target_and_invalid_normalization(self):
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import language\nlanguage.translate("Hello", "xx")', language_provider=lambda *args: "x")
+        self.assertEqual(caught.exception.code, "E3013")
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute('import language\nlanguage.normalize("text", "BAD")')
+        self.assertEqual(caught.exception.code, "E3014")
 
     def test_unknown_module(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown standard module"):
@@ -246,7 +387,7 @@ class StandardLibraryTests(unittest.TestCase):
 
 
     def test_unknown_standard_library_apis_have_stable_codes(self):
-        modules = ("math", "string", "list", "random", "json", "time", "collections", "io", "file")
+        modules = ("math", "string", "list", "random", "json", "time", "collections", "io", "file", "language")
         for module in modules:
             with self.subTest(module=module), tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises(RuntimeErrorThangix) as caught:
