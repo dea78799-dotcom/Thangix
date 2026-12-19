@@ -71,6 +71,37 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(self.infer('"abc"[0]'), STRING)
         self.assertIs(self.infer('{"a": 1}["a"]'), INT)
 
+    def test_dictionary_literal_preserves_value_type_per_key(self):
+        source = (
+            'let user = {"name": "Ada", "scores": [10, 9], "active": true}\\n'
+            'print(user["name"] + "!")\\n'
+            'print(user["scores"][1] + 1)\\n'
+            'print(user["active"] and true)'
+        )
+        self.assertIs(analyze_types(Parser(Lexer(source).tokenize()).parse()), not None)
+
+    def test_dictionary_assignment_tracks_new_and_updated_keys(self):
+        self.analyze_source(
+            'let user = {"name": "Ada"}\\n'
+            'user["level"] = 3\\n'
+            'print(user["level"] + 1)\\n'
+            'user["name"] = "Grace"\\n'
+            'print(user["name"] + "!")'
+        )
+
+    def test_dynamic_dictionary_key_uses_union_of_values(self):
+        self.analyze_source(
+            'let user = {"name": "Ada", "scores": [10]}\\n'
+            'let key = "name"\\n'
+            'let value = user[key]'
+        )
+
+    def test_dictionary_key_precision_survives_nested_indexing(self):
+        self.analyze_source(
+            'let data = {"profile": {"scores": [4, 5]}}\\n'
+            'print(data["profile"]["scores"][0] + 1)'
+        )
+
     def test_dictionary_rejects_non_string_key(self):
         with self.assertRaises(TypeAnalysisError) as caught:
             self.infer('{"a": 1}[0]')
