@@ -8,7 +8,7 @@ class Type:
     arguments: tuple["Type", ...] = ()
     parameters: tuple["Type", ...] = ()
     return_type: "Type | None" = None
-    fields: tuple[tuple[str, "Type"], ...] = ()
+    fields: tuple[tuple[str, "Type"], ...] | None = None
 
     def __str__(self):
         if self.kind == "Array":
