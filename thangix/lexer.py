@@ -20,19 +20,23 @@ class Lexer:
         self.line = 1
         self.column = 1
 
+    def is_at_end(self):
+        return self.i >= len(self.source)
+
     def peek(self, offset=0):
         pos = self.i + offset
         return self.source[pos] if pos < len(self.source) else "\0"
 
     def advance(self):
-        ch = self.peek()
-        if ch != "\0":
-            self.i += 1
-            if ch == "\n":
-                self.line += 1
-                self.column = 1
-            else:
-                self.column += 1
+        if self.is_at_end():
+            return "\0"
+        ch = self.source[self.i]
+        self.i += 1
+        if ch == "\n":
+            self.line += 1
+            self.column = 1
+        else:
+            self.column += 1
         return ch
 
     def tokenize(self):
@@ -44,8 +48,10 @@ class Lexer:
                 code="E0006",
             )
         result = []
-        while self.peek() != "\0":
+        while not self.is_at_end():
             ch = self.peek()
+            if ch == "\0":
+                raise LexerError("Unexpected character '\\0'", self.line, self.column, code="E0001")
             if ch in " \t\r":
                 self.advance()
             elif ch == "\n" or ch == ";":
@@ -53,7 +59,9 @@ class Lexer:
                 self.advance()
                 result.append(Token("NEWLINE", "\n", line, col))
             elif ch == "/" and self.peek(1) == "/":
-                while self.peek() not in ("\n", "\0"):
+                while not self.is_at_end() and self.peek() != "\n":
+                    if self.peek() == "\0":
+                        raise LexerError("Unexpected character '\\0'", self.line, self.column, code="E0001")
                     self.advance()
             elif ch.isdigit():
                 result.append(self.number())
@@ -86,20 +94,23 @@ class Lexer:
     def number(self):
         line, col = self.line, self.column
         chars = []
+        digit_count = 0
         while self.peek().isdigit():
+            if digit_count >= MAX_NUMBER_DIGITS:
+                raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
             chars.append(self.advance())
+            digit_count += 1
         if self.peek() == "." and self.peek(1).isdigit():
             chars.append(self.advance())
             while self.peek().isdigit():
+                if digit_count >= MAX_NUMBER_DIGITS:
+                    raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
                 chars.append(self.advance())
-            if len(chars) > MAX_NUMBER_DIGITS:
-                raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
+                digit_count += 1
             value = float("".join(chars))
             if not math.isfinite(value):
                 raise LexerError("Numeric literal is outside the supported range", line, col, code="E0004")
             return Token("NUMBER", value, line, col)
-        if len(chars) > MAX_NUMBER_DIGITS:
-            raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
         return Token("NUMBER", int("".join(chars)), line, col)
 
     def identifier(self):
@@ -125,13 +136,17 @@ class Lexer:
                 )
             chars.append(value)
 
-        while self.peek() not in ('"', "\0"):
+        while self.peek() != '"' and not self.is_at_end():
+            if self.peek() == "\0":
+                raise LexerError("Unexpected character '\\0'", self.line, self.column, code="E0001")
             if self.peek() == "\n":
                 raise LexerError(f"Unterminated string at {line}:{col}", line, col, code="E0002")
             if self.peek() == "\\":
                 escape_line, escape_column = self.line, self.column
                 self.advance()
                 escaped = self.advance()
+                if escaped == "\0" and not self.is_at_end():
+                    raise LexerError("Unexpected character '\\0'", self.line, self.column - 1, code="E0001")
                 mapping = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
                 if escaped not in mapping:
                     raise LexerError(f"Invalid escape sequence at {escape_line}:{escape_column}", escape_line, escape_column, code="E0003")
