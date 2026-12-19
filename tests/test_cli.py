@@ -50,7 +50,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
             path = Path(directory) / "large.thx"
             path.write_bytes(b"12345")
             with patch("thangix.cli.MAX_SOURCE_SIZE", 4):
-                result, _, stderr = self.invoke([str(path)])
+                result, _, stderr = self.invoke(["check", str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E4006]", stderr)
         self.assertIn("byte limit", stderr)
@@ -99,6 +99,26 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("error[E5001]", stderr)
         self.assertIn("Undefined name 'missing'", stderr)
+
+    def test_check_command_reports_expression_type_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "type_error.thx"
+            path.write_text('let value = 1 + "text"\n', encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5101]", stderr)
+        self.assertIn("type_error.thx:1:1", stderr)
+        self.assertIn("Operator '+'", stderr)
+
+    def test_check_command_reports_invalid_index_types(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "index_error.thx"
+            path.write_text('let values = [1]\nlet item = values["zero"]\n', encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5102]", stderr)
+        self.assertIn("index_error.thx:2:1", stderr)
+        self.assertIn("Index must be Int", stderr)
 
     def test_valid_source_file_runs_successfully(self):
         with tempfile.TemporaryDirectory() as directory:
