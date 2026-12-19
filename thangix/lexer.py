@@ -33,7 +33,7 @@ class Lexer:
         ch = self.source[self.i]
         self.i += 1
         if ch == "\r":
-            if self.peek() in ("\n", "\r"):
+            if self.peek() == "\n":
                 self.i += 1
             self.line += 1
             self.column = 1
@@ -144,7 +144,7 @@ class Lexer:
         while self.peek() != '"' and not self.is_at_end():
             if self.peek() == "\0":
                 raise LexerError("Unexpected character '\\0'", self.line, self.column, code="E0001")
-            if self.peek() == "\n":
+            if self.peek() in ("\n", "\r"):
                 raise LexerError(f"Unterminated string at {line}:{col}", line, col, code="E0002")
             if self.peek() == "\\":
                 escape_line, escape_column = self.line, self.column
