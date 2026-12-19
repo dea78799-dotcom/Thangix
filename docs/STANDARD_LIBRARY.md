@@ -89,12 +89,12 @@ Example:
 import language
 
 let detected = language.detect("Xin chào thế giới")
-print(detected.language)
-print(detected.code)
-print(detected.confidence)
+print(detected["language"])
+print(detected["code"])
+print(detected["confidence"])
 
 let current = language.locale()
-print(current.tag)
+print(current["tag"])
 
 print(language.normalize("é", "NFC"))
 ```
