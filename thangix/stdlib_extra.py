@@ -2,6 +2,7 @@
 import csv as csv_module
 import io
 import posixpath
+import re
 
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
@@ -186,3 +187,168 @@ def _csv(name, args):
         code="E3001",
         hint="Use csv.parse() or csv.stringify().",
     )
+
+
+
+MAX_REGEX_PATTERN_LENGTH = 256
+MAX_REGEX_TEXT_LENGTH = 2048
+
+
+def _compile_regex(pattern):
+    _string("regex pattern", pattern)
+    if len(pattern) > MAX_REGEX_PATTERN_LENGTH:
+        raise _error(
+            "regex pattern exceeds 256 character limit",
+            code="E3009",
+            hint="Keep regular-expression patterns at or below 256 characters.",
+        )
+
+    in_class = False
+    escaped = False
+    quantifiers = 0
+    previous_group_close = False
+    for index, char in enumerate(pattern):
+        if escaped:
+            if char.isdigit() or char in ("g", "k"):
+                raise _error(
+                    "regex backreferences are not supported",
+                    code="E3004",
+                    hint="Use explicit matching groups without backreferences.",
+                )
+            escaped = False
+            previous_group_close = False
+            continue
+        if char == "\\\\":
+            escaped = True
+            previous_group_close = False
+            continue
+        if in_class:
+            if char == "]":
+                in_class = False
+            previous_group_close = False
+            continue
+        if char == "[":
+            in_class = True
+            previous_group_close = False
+            continue
+        if char == "(" and index + 1 < len(pattern) and pattern[index + 1] == "?":
+            raise _error(
+                "regex lookarounds and special groups are not supported",
+                code="E3004",
+                hint="Use ordinary capturing groups and supported regular-expression operators.",
+            )
+        if char in "*+?{":
+            quantifiers += 1
+            if quantifiers > 1 or previous_group_close:
+                raise _error(
+                    "regex pattern exceeds the safe quantifier subset",
+                    code="E3004",
+                    hint="Use at most one quantifier, applied to a literal, escape, dot, or character class.",
+                )
+        previous_group_close = char == ")"
+    if escaped or in_class:
+        # Let the compiler provide the final syntax diagnostic for incomplete escapes/classes.
+        pass
+    try:
+        return re.compile(pattern)
+    except re.error as error:
+        raise _error(
+            f"invalid regular expression ({error})",
+            code="E3004",
+            hint="Check the regular-expression syntax and character classes.",
+        ) from None
+
+
+def _regex(name, args):
+    arities = {
+        "is_match": 2,
+        "search": 2,
+        "find_all": 2,
+        "replace": (3, 4),
+    }
+    if name not in arities:
+        raise _error(
+            f"Unknown regex function '{name}'",
+            code="E3001",
+            hint="Use regex.is_match(), search(), find_all(), or replace().",
+        )
+    expected = arities[name]
+    _arity(f"regex.{name}", args, *expected) if isinstance(expected, tuple) else _arity(f"regex.{name}", args, expected)
+    pattern, text = args[0], args[1]
+    _string(f"regex.{name} pattern", pattern)
+    _string(f"regex.{name} text", text)
+    if len(text) > MAX_REGEX_TEXT_LENGTH:
+        raise _error(
+            "regex input exceeds 2048 character limit",
+            code="E3009",
+            hint="Process text in chunks of at most 2048 characters.",
+        )
+    compiled = _compile_regex(pattern)
+    if name == "is_match":
+        return compiled.search(text) is not None
+    if name == "search":
+        match = compiled.search(text)
+        if match is None:
+            return None
+        return {
+            "match": match.group(0),
+            "start": match.start(),
+            "end": match.end(),
+            "groups": list(match.groups()),
+        }
+    if name == "find_all":
+        matches = [match.group(0) for match in compiled.finditer(text)]
+        if len(matches) > MAX_COLLECTION_ITEMS:
+            raise _error(
+                "regex.find_all() exceeds 100000 match limit",
+                code="E3009",
+                hint="Use a narrower pattern or shorter input.",
+            )
+        return matches
+
+    replacement = args[2]
+    _string("regex.replace replacement", replacement)
+    count = args[3] if len(args) == 4 else 0
+    if type(count) is not int:
+        raise _error("regex.replace count must be an integer", "E3003", "Pass a non-negative integer replacement count.")
+    if count < 0:
+        raise _error("regex.replace count cannot be negative", "E3004", "Pass zero for unlimited replacements or a positive count.")
+    if count > MAX_COLLECTION_ITEMS:
+        raise _error("regex.replace count exceeds 100000 limit", "E3009", "Use a replacement count no greater than 100000.")
+
+    chunks = []
+    cursor = 0
+    output_length = 0
+    replacements = 0
+    try:
+        for match in compiled.finditer(text):
+            if count and replacements >= count:
+                break
+            expanded = match.expand(replacement)
+            prefix = text[cursor:match.start()]
+            output_length += len(prefix) + len(expanded)
+            if output_length > MAX_STRING_LENGTH:
+                raise _error(
+                    "regex.replace() result exceeds 1000000 character limit",
+                    code="E3009",
+                    hint="Keep the replacement result at or below 1000000 characters.",
+                )
+            chunks.extend((prefix, expanded))
+            cursor = match.end()
+            replacements += 1
+    except re.error as error:
+        raise _error(
+            f"regex.replace(): invalid replacement ({error})",
+            code="E3004",
+            hint="Check replacement backreferences and escape sequences.",
+        ) from None
+    suffix = text[cursor:]
+    output_length += len(suffix)
+    if output_length > MAX_STRING_LENGTH:
+        raise _error(
+            "regex.replace() result exceeds 1000000 character limit",
+            code="E3009",
+            hint="Keep the replacement result at or below 1000000 characters.",
+        )
+    chunks.append(suffix)
+    return "".join(chunks)
