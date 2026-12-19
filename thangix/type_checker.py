@@ -296,19 +296,23 @@ class TypeChecker:
         if self._is_dynamic(collection_type) or self._is_dynamic(index_type):
             return UNKNOWN
         index_members = self._members(index_type)
-        if any(member != INT for member in index_members):
-            self._fail(
-                f"Index must be Int, got {index_type}",
-                "E5102",
-                "Use an integer index for arrays and strings.",
-            )
         results = []
         for member in self._members(collection_type):
-            if member.kind == "Array":
-                results.append(member.arguments[0])
-            elif member == STRING:
-                results.append(STRING)
+            if member.kind == "Array" or member == STRING:
+                if any(index != INT for index in index_members):
+                    self._fail(
+                        f"Index must be Int, got {index_type}",
+                        "E5102",
+                        "Use an integer index for arrays and strings.",
+                    )
+                results.append(member.arguments[0] if member.kind == "Array" else STRING)
             elif member.kind == "Dict":
+                if any(index != STRING for index in index_members):
+                    self._fail(
+                        f"Dictionary key must be String, got {index_type}",
+                        "E5102",
+                        "Use a string key when indexing a dictionary.",
+                    )
                 results.append(member.arguments[1])
             else:
                 self._fail(
