@@ -281,12 +281,12 @@ else {}"""
 
     def test_block_headers_accept_newlines_but_reject_semicolons(self):
         valid_sources = (
-            "if true\\n{}",
-            "while true\\n{}",
-            "for item in []\\n{}",
-            "fn run()\\n{}",
-            "struct Item\\n{}",
-            "try\\n{}\\ncatch (error)\\n{}",
+            "if true\n{}",
+            "while true\n{}",
+            "for item in []\n{}",
+            "fn run()\n{}",
+            "struct Item\n{}",
+            "try\n{}\ncatch (error)\n{}",
         )
         invalid_sources = (
             "if true ; {}",
