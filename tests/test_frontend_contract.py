@@ -247,7 +247,7 @@ class ParserContractTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, "E0106")
 
     def test_struct_members_accept_newline_and_semicolon_separators(self):
-        program = Parser(Lexer("struct Item { name; age\\nfn run() {} }").tokenize()).parse()
+        program = Parser(Lexer("struct Item { name; age\nfn run() {} }").tokenize()).parse()
         statement = program.statements[0].statement
         self.assertEqual(statement.fields, ["name", "age"])
         self.assertEqual([method.name for method in statement.methods], ["run"])
