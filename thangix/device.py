@@ -54,7 +54,7 @@ def _mac_sysctl(name):
         buffer = ctypes.create_string_buffer(size.value)
         if query(encoded, buffer, ctypes.byref(size), None, 0) != 0:
             return ""
-        raw = buffer.raw[:size.value].rstrip(b"\\x00")
+        raw = buffer.raw[:size.value].rstrip(b"\x00")
         if name == "hw.memsize":
             return str(int.from_bytes(raw, byteorder=sys.byteorder))
         return raw.decode("utf-8", errors="replace").strip()
