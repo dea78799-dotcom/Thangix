@@ -164,6 +164,25 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(result + 1)'
         )
 
+    def test_user_function_unknown_parameter_accepts_typed_arguments(self):
+        self.analyze_source(
+            'fn identity(value) { return value }\n'
+            'let result = identity(12)'
+        )
+
+    def test_function_return_can_use_imported_module_signature(self):
+        self.analyze_source(
+            'import math\n'
+            'fn root() { return math.sqrt(9) }\n'
+            'let value = root()\n'
+            'print(value + 1)'
+        )
+
+    def test_module_function_cannot_be_used_as_a_value(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source('import math\nlet operation = math.sqrt')
+        self.assertEqual(caught.exception.code, "E5105")
+
     def test_function_call_checks_arity(self):
         with self.assertRaises(TypeAnalysisError) as caught:
             self.analyze_source('fn identity(value) { return value }\nidentity()')
