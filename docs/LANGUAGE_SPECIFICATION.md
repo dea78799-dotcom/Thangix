@@ -5,7 +5,8 @@ This document describes the implemented language surface in Thangix v0.10.0.
 ## Source format
 
 - UTF-8 text files with the `.thx` extension.
-- Statements are separated by a newline or semicolon.
+- Simple statements are separated by a newline or semicolon.
+- A completed block statement (`if`, `while`, `for`, function, struct, or `try/catch`) may be followed immediately by another statement; its closing brace marks the boundary.
 - `//` starts a line comment.
 - Braces delimit blocks.
 
