@@ -1,0 +1,82 @@
+import unittest
+
+from thangix.lexer import Lexer
+from thangix.parser import Binary, ExpressionStatement, Located, Parser
+from thangix.native_compiler import (
+    ADD, CONST_BOOL, CONST_INT, EQUAL, HALT, JUMP, JUMP_IF_FALSE,
+    LESS, MUL, NEG, NOT, SUB, CompileError, compile_expression,
+)
+
+
+def parse_expression(source):
+    program = Parser(Lexer(source).tokenize()).parse()
+    statement = program.statements[0]
+    if isinstance(statement, Located):
+        statement = statement.statement
+    if not isinstance(statement, ExpressionStatement):
+        raise AssertionError("Expected expression statement")
+    return statement.expression
+
+
+class NativeCompilerTests(unittest.TestCase):
+    def test_integer_precedence_and_arithmetic(self):
+        compiled = compile_expression(parse_expression("2 + 3 * 4"))
+        self.assertEqual(compiled.result_type, "int")
+        self.assertEqual(
+            [(item.opcode, item.operand) for item in compiled.instructions],
+            [(CONST_INT, 2), (CONST_INT, 3), (CONST_INT, 4),
+             (MUL, 0), (ADD, 0), (HALT, 0)],
+        )
+
+    def test_comparison_and_boolean_negation(self):
+        compiled = compile_expression(parse_expression("!(8 >= 5)"))
+        self.assertEqual(compiled.result_type, "bool")
+        self.assertEqual(
+            [item.opcode for item in compiled.instructions],
+            [CONST_INT, CONST_INT, 0x24, NOT, HALT],
+        )
+
+    def test_short_circuit_and_emits_valid_forward_jumps(self):
+        compiled = compile_expression(parse_expression("true and false"))
+        code = compiled.instructions
+        self.assertEqual(code[0], type(code[0])(CONST_BOOL, 1))
+        self.assertEqual(code[1].opcode, JUMP_IF_FALSE)
+        self.assertEqual(code[2], type(code[2])(CONST_BOOL, 0))
+        self.assertEqual(code[3].opcode, JUMP)
+        self.assertEqual(code[4], type(code[4])(CONST_BOOL, 0))
+        self.assertEqual(code[-1].opcode, HALT)
+        self.assertEqual(code[1].operand, 4)
+        self.assertEqual(code[3].operand, 5)
+
+    def test_short_circuit_or_emits_valid_forward_jumps(self):
+        compiled = compile_expression(parse_expression("false or true"))
+        code = compiled.instructions
+        self.assertEqual(code[1].opcode, JUMP_IF_FALSE)
+        self.assertEqual(code[2], type(code[2])(CONST_BOOL, 1))
+        self.assertEqual(code[3].opcode, JUMP)
+        self.assertEqual(code[1].operand, 4)
+        self.assertEqual(code[3].operand, 6)
+
+    def test_equality_and_inequality(self):
+        equal = compile_expression(parse_expression("true == false"))
+        unequal = compile_expression(parse_expression("1 != 2"))
+        self.assertEqual([i.opcode for i in equal.instructions], [CONST_BOOL, CONST_BOOL, EQUAL, HALT])
+        self.assertEqual([i.opcode for i in unequal.instructions], [CONST_INT, CONST_INT, EQUAL, NOT, HALT])
+
+    def test_rejects_semantics_not_supported_by_vm_v1(self):
+        for source in ('1 / 2', '1 % 2', '1.5 + 2', '"a" + "b"', 'name + 1'):
+            with self.subTest(source=source):
+                with self.assertRaises(CompileError):
+                    compile_expression(parse_expression(source))
+
+    def test_rejects_i64_overflowing_literal(self):
+        with self.assertRaises(CompileError):
+            compile_expression(parse_expression("9223372036854775808"))
+
+    def test_rejects_mixed_type_comparison(self):
+        with self.assertRaises(CompileError):
+            compile_expression(parse_expression("1 == true"))
+
+
+if __name__ == "__main__":
+    unittest.main()
