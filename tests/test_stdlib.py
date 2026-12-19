@@ -173,8 +173,8 @@ class StandardLibraryTests(unittest.TestCase):
 
     def test_language_detection_handles_japanese_han_and_kana_together(self):
         output = self.execute(
-            'import language\\n'
-            'let result = language.detect("漢字かな")\\n'
+            'import language\n'
+            'let result = language.detect("漢字かな")\n'
             'print(result["code"])'
         )
         self.assertEqual(output, ["ja"])
