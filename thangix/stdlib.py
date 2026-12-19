@@ -1,10 +1,14 @@
 import datetime
 import json
+import locale
 import math
+import os
 import platform
+import re
 from pathlib import Path, PureWindowsPath
 import random
 import time
+import unicodedata
 
 
 MAX_COLLECTION_ITEMS = 100_000
@@ -257,6 +261,282 @@ def _collections(name, args):
     raise StandardLibraryError(f"Unknown collections function '{name}'", code="E3001", hint="Check the collections module API for supported functions.")
 
 
+
+
+_LANGUAGE_CATALOG = [
+    {"code": "ar", "name": "Arabic", "native_name": "العربية"},
+    {"code": "de", "name": "German", "native_name": "Deutsch"},
+    {"code": "en", "name": "English", "native_name": "English"},
+    {"code": "es", "name": "Spanish", "native_name": "Español"},
+    {"code": "fr", "name": "French", "native_name": "Français"},
+    {"code": "hi", "name": "Hindi", "native_name": "हिन्दी"},
+    {"code": "id", "name": "Indonesian", "native_name": "Bahasa Indonesia"},
+    {"code": "it", "name": "Italian", "native_name": "Italiano"},
+    {"code": "ja", "name": "Japanese", "native_name": "日本語"},
+    {"code": "ko", "name": "Korean", "native_name": "한국어"},
+    {"code": "pt", "name": "Portuguese", "native_name": "Português"},
+    {"code": "ru", "name": "Russian", "native_name": "Русский"},
+    {"code": "th", "name": "Thai", "native_name": "ไทย"},
+    {"code": "tr", "name": "Turkish", "native_name": "Türkçe"},
+    {"code": "vi", "name": "Vietnamese", "native_name": "Tiếng Việt"},
+    {"code": "zh", "name": "Chinese", "native_name": "中文"},
+]
+_LANGUAGE_NAMES = {item["code"]: item["name"] for item in _LANGUAGE_CATALOG}
+_LANGUAGE_STOPWORDS = {
+    "de": {"der", "die", "das", "und", "ist", "nicht", "ein", "eine", "ich", "mit"},
+    "en": {"the", "and", "is", "are", "you", "that", "this", "for", "with", "have", "hello", "world"},
+    "es": {"el", "la", "los", "las", "y", "es", "una", "que", "por", "hola", "mundo"},
+    "fr": {"le", "la", "les", "et", "est", "une", "un", "vous", "pour", "bonjour", "monde"},
+    "id": {"dan", "yang", "ini", "itu", "dengan", "untuk", "saya", "adalah", "halo", "dunia"},
+    "it": {"il", "lo", "la", "gli", "e", "che", "è", "una", "per", "ciao", "mondo"},
+    "pt": {"o", "a", "os", "as", "e", "é", "uma", "que", "para", "olá", "mundo"},
+    "ru": {"и", "в", "не", "на", "что", "это", "как", "я", "мы", "привет"},
+    "tr": {"ve", "bir", "bu", "için", "ile", "değil", "merhaba", "dünya"},
+    "vi": {"và", "là", "của", "có", "cho", "một", "những", "xin", "chào", "thế", "giới", "tôi", "bạn"},
+}
+_COUNTRY_NAMES = {
+    "AU": "Australia", "BR": "Brazil", "CA": "Canada", "CN": "China",
+    "DE": "Germany", "ES": "Spain", "FR": "France", "GB": "United Kingdom",
+    "ID": "Indonesia", "IN": "India", "IT": "Italy", "JP": "Japan",
+    "KR": "South Korea", "MX": "Mexico", "MY": "Malaysia", "NZ": "New Zealand",
+    "PH": "Philippines", "PK": "Pakistan", "PT": "Portugal", "RU": "Russia",
+    "SG": "Singapore", "TH": "Thailand", "TR": "Türkiye", "TW": "Taiwan",
+    "UA": "Ukraine", "US": "United States", "VN": "Vietnam",
+}
+_LANGUAGE_CODES = set(_LANGUAGE_NAMES)
+
+
+def _language_error(message, code, hint):
+    raise StandardLibraryError(message, code=code, hint=hint)
+
+
+def _language_tag(value):
+    _string("language", value)
+    raw = value.strip().replace("_", "-")
+    if not raw or len(raw) > 35:
+        _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
+    parts = raw.split("-")
+    if not re.fullmatch(r"[A-Za-z]{2,3}", parts[0]):
+        _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
+    normalized = [parts[0].lower()]
+    for part in parts[1:]:
+        if re.fullmatch(r"[A-Za-z]{4}", part):
+            normalized.append(part.title())
+        elif re.fullmatch(r"[A-Za-z]{2}", part) or re.fullmatch(r"\d{3}", part):
+            normalized.append(part.upper())
+        elif re.fullmatch(r"[A-Za-z0-9]{4,8}", part):
+            normalized.append(part.lower())
+        else:
+            _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
+    return "-".join(normalized)
+
+
+def _language_locale_value():
+    candidate = (
+        os.environ.get("LC_ALL")
+        or os.environ.get("LC_MESSAGES")
+        or os.environ.get("LANG")
+    )
+    if not candidate:
+        try:
+            candidate = locale.getlocale()[0]
+        except (ValueError, TypeError):
+            candidate = None
+    if not candidate or candidate in ("C", "POSIX"):
+        return None, "unknown"
+    candidate = candidate.split(".", 1)[0].split("@", 1)[0]
+    try:
+        return _language_tag(candidate), "system_locale"
+    except StandardLibraryError:
+        return None, "unknown"
+
+
+def _language_locale():
+    tag, source = _language_locale_value()
+    parts = tag.split("-") if tag else []
+    return {
+        "tag": tag,
+        "language_code": parts[0] if parts else None,
+        "region_code": next((part for part in parts[1:] if len(part) == 2 or part.isdigit()), None),
+        "source": source,
+    }
+
+
+def _language_timezone():
+    now = datetime.datetime.now().astimezone()
+    zone = now.tzinfo
+    name = getattr(zone, "key", None)
+    configured = os.environ.get("TZ", "").lstrip(":")
+    if not name and configured and "/" in configured and len(configured) <= 100:
+        name = configured
+    offset = now.utcoffset()
+    daylight = now.dst()
+    return {
+        "name": name,
+        "utc_offset_minutes": int(offset.total_seconds() // 60) if offset is not None else None,
+        "is_dst": bool(daylight and daylight.total_seconds() != 0) if daylight is not None else None,
+        "source": "system" if offset is not None else "unknown",
+    }
+
+
+def _language_country():
+    locale_data = _language_locale()
+    region = locale_data["region_code"]
+    country_name = _COUNTRY_NAMES.get(region) if region else None
+    if country_name:
+        return {
+            "name": country_name,
+            "code": region,
+            "region": None,
+            "source": "locale",
+            "confidence": 0.9,
+        }
+    return {
+        "name": None,
+        "code": None,
+        "region": None,
+        "source": "unknown",
+        "confidence": 0.0,
+    }
+
+
+def _script_language(text):
+    counts = {}
+    for char in text:
+        if not char.isalpha():
+            continue
+        name = unicodedata.name(char, "")
+        for marker, code in (
+            ("HIRAGANA", "ja"), ("KATAKANA", "ja"), ("HANGUL", "ko"),
+            ("ARABIC", "ar"), ("HEBREW", "he"), ("THAI", "th"),
+            ("DEVANAGARI", "hi"), ("GREEK", "el"), ("ARMENIAN", "hy"),
+            ("GEORGIAN", "ka"), ("CYRILLIC", "ru"), ("CJK", "zh"),
+            ("IDEOGRAPH", "zh"),
+        ):
+            if marker in name:
+                counts[code] = counts.get(code, 0) + 1
+                break
+    if not counts:
+        return None, 0.0
+    code, count = max(counts.items(), key=lambda item: item[1])
+    if code == "zh" and counts.get("ja", 0):
+        code = "ja"
+    total = sum(counts.values())
+    return code, min(0.99, 0.75 + 0.24 * count / max(1, total))
+
+
+def _detect_language(text):
+    _string("language.detect", text)
+    if len(text) > MAX_STRING_LENGTH:
+        _language_error("language.detect() text exceeds 1000000 character limit", "E3009", "Pass text containing no more than 1000000 characters.")
+    letters = [char for char in text if char.isalpha()]
+    if len(letters) < 2:
+        return {"language": "Unknown", "code": None, "confidence": 0.0, "alternatives": []}
+
+    script_code, script_confidence = _script_language(text)
+    if script_code:
+        name = _LANGUAGE_NAMES.get(script_code, {
+            "he": "Hebrew", "el": "Greek", "hy": "Armenian", "ka": "Georgian"
+        }.get(script_code, "Unknown"))
+        return {
+            "language": name,
+            "code": script_code,
+            "confidence": round(script_confidence, 3),
+            "alternatives": [{"code": script_code, "confidence": round(script_confidence, 3)}],
+        }
+
+    lowered = text.lower()
+    vietnamese_marks = sum(1 for char in lowered if char in "ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ")
+    words = re.findall(r"[^\W\d_]+", lowered, flags=re.UNICODE)
+    scores = {}
+    for code, stopwords in _LANGUAGE_STOPWORDS.items():
+        scores[code] = sum(1 for word in words if word in stopwords)
+    if vietnamese_marks:
+        scores["vi"] = scores.get("vi", 0) + vietnamese_marks * 2
+    ranked = sorted(
+        ((code, score) for code, score in scores.items() if score),
+        key=lambda item: (-item[1], item[0]),
+    )
+    if not ranked:
+        return {"language": "Unknown", "code": None, "confidence": 0.0, "alternatives": []}
+    top_code, top_score = ranked[0]
+    second_score = ranked[1][1] if len(ranked) > 1 else 0
+    confidence = min(0.99, 0.55 + 0.12 * top_score + 0.06 * max(0, top_score - second_score))
+    if top_score < 1 or confidence < 0.62:
+        return {"language": "Unknown", "code": None, "confidence": round(confidence, 3), "alternatives": []}
+    alternatives = [
+        {"code": code, "confidence": round(min(0.99, 0.55 + 0.12 * score), 3)}
+        for code, score in ranked[:5]
+    ]
+    return {
+        "language": _LANGUAGE_NAMES[top_code],
+        "code": top_code,
+        "confidence": round(confidence, 3),
+        "alternatives": alternatives,
+    }
+
+
+def _language(name, args, provider=None):
+    if name == "detect":
+        _arity("language.detect", args, 1)
+        return _detect_language(args[0])
+    if name == "translate":
+        _arity("language.translate", args, 2)
+        text, target = args
+        _string("language.translate", text)
+        if len(text) > MAX_STRING_LENGTH:
+            _language_error("language.translate() text exceeds 1000000 character limit", "E3009", "Pass text containing no more than 1000000 characters.")
+        target_tag = _language_tag(target)
+        target_code = target_tag.split("-")[0]
+        if target_code not in _LANGUAGE_CODES:
+            _language_error(f"Unsupported target language '{target_code}'", "E3013", "Choose a language code listed by language.languages().")
+        if provider is None:
+            _language_error("No translation provider is configured", "E3010", "Configure a trusted translation provider in the host application before calling language.translate().")
+        detection = _detect_language(text)
+        source_code = detection["code"]
+        try:
+            if callable(provider):
+                translated = provider(text, source_code, target_code)
+                provider_name = getattr(provider, "provider_id", provider.__class__.__name__)
+            else:
+                translated = provider.translate(text, source_code, target_code)
+                provider_name = getattr(provider, "provider_id", provider.__class__.__name__)
+        except TimeoutError:
+            _language_error("Translation provider timed out", "E3011", "Check the provider connection or increase its configured timeout.")
+        except Exception:
+            _language_error("Translation provider is unavailable", "E3011", "Check the configured provider and try again later.")
+        if type(translated) is not str or len(translated) > MAX_STRING_LENGTH:
+            _language_error("Translation provider returned an invalid or oversized response", "E3012", "The provider must return a string no longer than 1000000 characters.")
+        return {
+            "text": translated,
+            "source_code": source_code,
+            "target_code": target_code,
+            "provider": str(provider_name)[:100],
+        }
+    if name == "country":
+        _arity("language.country", args, 0)
+        return _language_country()
+    if name == "locale":
+        _arity("language.locale", args, 0)
+        return _language_locale()
+    if name == "timezone":
+        _arity("language.timezone", args, 0)
+        return _language_timezone()
+    if name == "normalize":
+        _arity("language.normalize", args, 1, 2)
+        _string("language.normalize", args[0])
+        if len(args[0]) > MAX_STRING_LENGTH:
+            _language_error("language.normalize() text exceeds 1000000 character limit", "E3009", "Pass text containing no more than 1000000 characters.")
+        form = args[1] if len(args) == 2 else "NFC"
+        if type(form) is not str or form not in ("NFC", "NFD", "NFKC", "NFKD"):
+            _language_error("Invalid Unicode normalization form", "E3014", "Choose NFC, NFD, NFKC, or NFKD.")
+        return unicodedata.normalize(form, args[0])
+    if name == "languages":
+        _arity("language.languages", args, 0)
+        return [item.copy() for item in _LANGUAGE_CATALOG]
+    raise StandardLibraryError(f"Unknown language function '{name}'", code="E3001", hint="Use detect, translate, country, locale, timezone, normalize, or languages.")
+
+
 MODULES = {
     "math": (_math, {"pi": math.pi, "e": math.e}),
     "string": (_string_module, {}),
@@ -265,6 +545,7 @@ MODULES = {
     "json": (_json, {}),
     "time": (_time, {}),
     "collections": (_collections, {}),
+    "language": (_language, {}),
     "system": (None, {
         "name": platform.system(),
         "version": platform.python_version(),
