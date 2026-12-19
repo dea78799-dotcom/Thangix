@@ -86,7 +86,12 @@ It does not require third-party packages and does not execute shell commands.
   `device.storage_total_gib`, `device.storage_free_gib`.
 
 Unavailable numeric measurements are `null`; unavailable text values use
-`unknown`. RAM and GPU availability vary by platform and permissions. On Android,
+`unknown`. On Android, public system properties are read through the native
+system-property API and RAM is read from `/proc/meminfo`. ARM CPU implementer/part
+identifiers are decoded only when a known mapping is available. If Android exposes
+only the generic `mali` EGL stack property and no GPU sysfs model, the GPU label
+reports the Mali family while explicitly marking the exact model unavailable.
+RAM and GPU availability vary by platform and permissions. On Android,
 the type identifies an Android phone/tablet family but does not distinguish phones
 from tablets. On macOS, MacBook models are identified as laptops when the system model
 is available; some Mac systems may remain ambiguous. Storage describes the filesystem containing the Thangix runtime's home
