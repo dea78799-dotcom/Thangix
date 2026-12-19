@@ -279,6 +279,14 @@ else {}"""
         self.assertIsNotNone(inner.else_branch)
         self.assertIsNotNone(outer.else_branch)
 
+    def test_try_catch_after_newline_is_accepted(self):
+        program = Parser(Lexer("try {}\ncatch (error) {}").tokenize()).parse()
+        self.assertIsInstance(program.statements[0].statement, TryCatch)
+
+    def test_catch_after_semicolon_is_rejected(self):
+        with self.assertRaises(ParseError):
+            Parser(Lexer("try {} ; catch (error) {}").tokenize()).parse()
+
     def test_nested_try_catch_accepts_blank_lines(self):
         source = """try {
 try {}
