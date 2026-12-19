@@ -1,9 +1,10 @@
 from . import parser as ast
 from .diagnostics import DiagnosticError
 from .types import (
-    ANY, BOOL, FLOAT, INT, STRING, UNKNOWN,
-    array_of, dict_of, literal_type, module_type, struct_type, union_of,
+    ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN,
+    array_of, dict_of, function_type, literal_type, module_type, struct_type, union_of,
 )
+from .type_signatures import BUILTINS, MODULES as MODULE_SIGNATURES, Signature
 
 
 class TypeAnalysisError(DiagnosticError):
@@ -34,6 +35,14 @@ class TypeScope:
                 scope.values[name] = previous if previous == value else ANY
                 return
 
+    def assign_exact(self, name, value):
+        scope = self
+        while scope is not None:
+            if name in scope.values:
+                scope.values[name] = value
+                return
+            scope = scope.parent
+
     def widen_collection(self, name, value_type):
         scope = self
         while scope is not None:
@@ -49,6 +58,14 @@ class TypeScope:
             scope = scope.parent
 
 
+class _FunctionSignature:
+    def __init__(self, parameters, returns):
+        self.minimum = self.maximum = len(parameters)
+        self.parameters = parameters
+        self.returns = returns
+        self.variadic = None
+
+
 class TypeChecker:
     """Conservative expression inference; this pass never evaluates Thangix code."""
 
@@ -56,6 +73,8 @@ class TypeChecker:
         self.scope = TypeScope()
         self.location = None
         self.pending_functions = []
+        self.struct_fields = {}
+        self.struct_methods = {}
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -78,6 +97,24 @@ class TypeChecker:
         if create_scope:
             self.scope = TypeScope(previous)
         try:
+            declarations = []
+            for wrapped in block.statements:
+                declaration = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+                if isinstance(declaration, ast.Function):
+                    self.scope.define(declaration.name, function_type((UNKNOWN,) * len(declaration.parameters), UNKNOWN))
+                    declarations.append((declaration, False))
+                elif isinstance(declaration, ast.Struct):
+                    self.scope.define(declaration.name, struct_type(declaration.name))
+                    self.struct_fields[declaration.name] = set(declaration.fields)
+                    self.struct_methods[declaration.name] = {}
+                    declarations.extend((method, True, declaration.name) for method in declaration.methods)
+            for entry in declarations:
+                declaration, method = entry[:2]
+                signature = function_type((UNKNOWN,) * len(declaration.parameters), self._infer_return_type(declaration, method=method))
+                if method:
+                    self.struct_methods[entry[2]][declaration.name] = signature
+                else:
+                    self.scope.assign_exact(declaration.name, signature)
             for statement in block.statements:
                 self._statement(statement)
             for declaration, method, location in pending:
@@ -123,10 +160,8 @@ class TypeChecker:
             value_type = self._expression(node.value)
             self.scope.assign(node.name, value_type)
         elif isinstance(node, ast.Function):
-            self.scope.define(node.name, UNKNOWN)
             self.pending_functions[-1].append((node, False, self.location))
         elif isinstance(node, ast.Struct):
-            self.scope.define(node.name, struct_type(node.name))
             for method in node.methods:
                 self.pending_functions[-1].append((method, True, self.location))
         elif isinstance(node, ast.Return):
@@ -235,16 +270,55 @@ class TypeChecker:
             index_type = self._expression(node.index)
             return self._check_index(collection_type, index_type)
         if isinstance(node, ast.Call):
-            for argument in node.arguments:
-                self._expression(argument)
+            argument_types = [self._expression(argument) for argument in node.arguments]
+            signature = BUILTINS.get(node.name)
+            if signature is not None:
+                result = self._check_signature(node.name, signature, argument_types)
+                if node.name == "push" and node.arguments and isinstance(node.arguments[0], ast.Variable):
+                    self.scope.widen_collection(node.arguments[0].name, argument_types[1])
+                if node.name == "pop" and argument_types and argument_types[0].kind == "Array":
+                    return argument_types[0].arguments[0]
+                return result
+            callee_type = self.scope.get(node.name)
+            if callee_type.kind == "Struct":
+                if node.arguments:
+                    self._arity_error(node.name, 0, 0, len(node.arguments))
+                return callee_type
+            if callee_type.kind == "Function":
+                signature = _FunctionSignature(callee_type.parameters, callee_type.return_type)
+                return self._check_signature(node.name, signature, argument_types)
             return UNKNOWN
         if isinstance(node, ast.Get):
-            self._expression(node.object)
+            object_type = self._expression(node.object)
+            if object_type.kind == "Module":
+                members = MODULE_SIGNATURES.get(object_type.name, {})
+                if node.name not in members:
+                    self._member_error(object_type.name, node.name)
+                value_type = members[node.name]
+                return UNKNOWN if isinstance(value_type, Signature) else value_type
+            if object_type.kind == "Struct" and node.name not in self.struct_fields.get(object_type.name, set()):
+                self._member_error(object_type.name, node.name)
             return UNKNOWN
         if isinstance(node, ast.MethodCall):
-            self._expression(node.object)
-            for argument in node.arguments:
-                self._expression(argument)
+            object_type = self._expression(node.object)
+            argument_types = [self._expression(argument) for argument in node.arguments]
+            if object_type.kind == "Module":
+                signature = MODULE_SIGNATURES.get(object_type.name, {}).get(node.name)
+                if not isinstance(signature, Signature):
+                    self._member_error(object_type.name, node.name)
+                result = self._check_signature(f"{object_type.name}.{node.name}", signature, argument_types)
+                if object_type.name == "list" and node.name == "push" and node.arguments and isinstance(node.arguments[0], ast.Variable):
+                    self.scope.widen_collection(node.arguments[0].name, argument_types[1])
+                if node.name == "pop" and argument_types and argument_types[0].kind == "Array":
+                    return argument_types[0].arguments[0]
+                if node.name in ("copy", "sort", "reverse", "unique") and argument_types and argument_types[0].kind == "Array":
+                    return argument_types[0]
+                return result
+            if object_type.kind == "Struct":
+                signature = self.struct_methods.get(object_type.name, {}).get(node.name)
+                if signature is None:
+                    self._member_error(object_type.name, node.name)
+                return self._check_signature(f"{object_type.name}.{node.name}", _FunctionSignature(signature.parameters, signature.return_type), argument_types)
             return UNKNOWN
         self._fail(
             f"Unsupported expression in type analysis: {type(node).__name__}",
@@ -307,6 +381,88 @@ class TypeChecker:
             "E5199",
             "Update the type checker when a new binary operator is added.",
         )
+
+
+    def _arity_error(self, name, minimum, maximum, actual):
+        expected = str(minimum) if minimum == maximum else f"{minimum} to {maximum}"
+        self._fail(f"{name}() expects {expected} argument(s), got {actual}", "E5103", f"Pass {expected} argument(s) to {name}().")
+
+    def _member_error(self, owner, member):
+        self._fail(f"Unknown member '{member}' on {owner}", "E5105", "Check the standard-library API or declared struct members.")
+
+    def _check_signature(self, name, signature, arguments):
+        if not signature.minimum <= len(arguments) <= signature.maximum:
+            self._arity_error(name, signature.minimum, signature.maximum, len(arguments))
+        for index, actual in enumerate(arguments):
+            expected = signature.parameters[index] if index < len(signature.parameters) else signature.variadic
+            if expected is not None and not self._assignable(actual, expected):
+                self._fail(f"Argument {index + 1} to {name}() expects {expected}, got {actual}", "E5104", f"Pass a value compatible with {expected} as argument {index + 1}.")
+        return signature.returns
+
+    def _assignable(self, actual, expected):
+        if actual in (ANY, UNKNOWN) or expected == ANY:
+            return True
+        if expected.kind == "Union":
+            return any(self._assignable(actual, member) for member in expected.arguments)
+        if actual.kind == "Union":
+            return all(self._assignable(member, expected) for member in actual.arguments)
+        if actual.kind == "Array" and expected.kind == "Array":
+            return self._assignable(actual.arguments[0], expected.arguments[0])
+        if actual.kind == "Dict" and expected.kind == "Dict":
+            return actual.arguments[0] == expected.arguments[0] and self._assignable(actual.arguments[1], expected.arguments[1])
+        return actual == expected
+
+    def _infer_return_type(self, declaration, *, method=False):
+        previous = self.scope
+        self.scope = TypeScope(previous)
+        if method:
+            self.scope.define("self", ANY)
+        for parameter in declaration.parameters:
+            self.scope.define(parameter, UNKNOWN)
+        try:
+            results = self._collect_returns(declaration.body)
+            if not self._block_always_returns(declaration.body):
+                results.append(NULL)
+            return union_of(*results)
+        finally:
+            self.scope = previous
+
+    def _collect_returns(self, block):
+        results = []
+        for wrapped in block.statements:
+            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            previous = self.location
+            if isinstance(wrapped, ast.Located):
+                self.location = (wrapped.line, wrapped.column)
+            try:
+                if isinstance(node, ast.Return):
+                    results.append(NULL if node.value is None else self._expression(node.value))
+                elif isinstance(node, ast.Block):
+                    results.extend(self._collect_returns(node))
+                elif isinstance(node, ast.If):
+                    results.extend(self._collect_returns(node.then_branch))
+                    if node.else_branch is not None:
+                        results.extend(self._collect_returns(node.else_branch))
+                elif isinstance(node, (ast.While, ast.For)):
+                    results.extend(self._collect_returns(node.body))
+                elif isinstance(node, ast.TryCatch):
+                    results.extend(self._collect_returns(node.try_branch))
+                    results.extend(self._collect_returns(node.catch_branch))
+            finally:
+                self.location = previous
+        return results
+
+    def _block_always_returns(self, block):
+        for wrapped in block.statements:
+            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            if isinstance(node, ast.Return):
+                return True
+            if isinstance(node, ast.Block) and self._block_always_returns(node):
+                return True
+            if isinstance(node, ast.If) and node.else_branch is not None:
+                if self._block_always_returns(node.then_branch) and self._block_always_returns(node.else_branch):
+                    return True
+        return False
 
     def _operator_error(self, operator, left, right):
         self._fail(
