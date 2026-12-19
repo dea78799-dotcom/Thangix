@@ -79,12 +79,12 @@ class StandardLibraryTests(unittest.TestCase):
         output = self.execute(
             'import language\n'
             'let result = language.detect("Xin chào thế giới")\n'
-            'print(result.code)\n'
-            'print(result.language)\n'
-            'print(result.confidence > 0.5)\n'
+            'print(result["code"])\n'
+            'print(result["language"])\n'
+            'print(result["confidence"] > 0.5)\n'
             'print(language.normalize("é", "NFC") == "é")\n'
             'let items = language.languages()\n'
-            'print(items[0].code != "")'
+            'print(items[0]["code"] != "")'
         )
         self.assertEqual(output, ["vi", "Vietnamese", "true", "true", "true"])
 
@@ -93,9 +93,9 @@ class StandardLibraryTests(unittest.TestCase):
         output = self.execute(
             'import language\n'
             'let result = language.detect("12345")\n'
-            'print(result.language)\n'
-            'print(result.code == null)\n'
-            'print(result.confidence == 0)'
+            'print(result["language"])\n'
+            'print(result["code"] == null)\n'
+            'print(result["confidence"] == 0)'
         )
         self.assertEqual(output, ["Unknown", "true", "true"])
 
@@ -112,7 +112,7 @@ class StandardLibraryTests(unittest.TestCase):
                 result = self.execute(
                     'import language\n'
                     f'let result = language.detect("{text}")\n'
-                    'print(result.code)'
+                    'print(result["code"])'
                 )
                 self.assertEqual(result, [expected])
 
@@ -122,9 +122,9 @@ class StandardLibraryTests(unittest.TestCase):
             'let current = language.locale()\n'
             'let zone = language.timezone()\n'
             'let country = language.country()\n'
-            'print(current.source != "")\n'
-            'print(zone.source != "")\n'
-            'print(country.confidence >= 0 and country.confidence <= 1)'
+            'print(current["source"] != "")\n'
+            'print(zone["source"] != "")\n'
+            'print(country["confidence"] >= 0 and country["confidence"] <= 1)'
         )
         self.assertEqual(output, ["true", "true", "true"])
 
@@ -143,9 +143,9 @@ class StandardLibraryTests(unittest.TestCase):
         output = self.execute(
             'import language\n'
             'let result = language.translate("Hello world", "vi")\n'
-            'print(result.text)\n'
-            'print(result.source_code)\n'
-            'print(result.target_code)\n'
+            'print(result["text"])\n'
+            'print(result["source_code"])\n'
+            'print(result["target_code"])\n'
             'print(result.provider != "")',
             language_provider=provider,
         )
