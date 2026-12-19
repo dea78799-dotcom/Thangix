@@ -149,6 +149,13 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             self.analyze_source('import math\nmath.sqrt("nine")')
         self.assertEqual(caught.exception.code, "E5104")
 
+    def test_numeric_union_is_accepted_by_numeric_signatures(self):
+        self.analyze_source(
+            'import math\n'
+            'let value = to_number("9")\n'
+            'let root = math.sqrt(value)'
+        )
+
     def test_standard_module_constants_have_types(self):
         self.analyze_source('import math\nlet pi = math.pi\nprint(pi + 1)')
 
