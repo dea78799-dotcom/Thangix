@@ -71,7 +71,10 @@ with normal dictionary indexing, including nested objects and arrays.
 ### device
 
 The `device` module captures a read-only snapshot of host hardware when imported.
-It does not require third-party packages and does not execute shell commands.
+The snapshot's scalar members cannot be reassigned through the Thangix language.
+Importing `device` again creates a new snapshot; a previously stored module reference
+continues to expose its original snapshot. A new runtime also captures a fresh snapshot.
+The module does not require third-party packages and does not execute shell commands.
 
 - `device.type`: detected form factor; may be `android_phone_or_tablet`,
   `laptop`, `desktop`, or an explicit unknown/ambiguous category.
@@ -91,12 +94,17 @@ system-property API and RAM is read from `/proc/meminfo`. ARM CPU implementer/pa
 identifiers are decoded only when a known mapping is available. If Android exposes
 only the generic `mali` EGL stack property and no GPU sysfs model, the GPU label
 reports the Mali family while explicitly marking the exact model unavailable.
-RAM and GPU availability vary by platform and permissions. On Android,
-the type identifies an Android phone/tablet family but does not distinguish phones
-from tablets. On macOS, MacBook models are identified as laptops when the system model
-is available; some Mac systems may remain ambiguous. Storage describes the filesystem containing the Thangix runtime's home
-directory, not necessarily all physical storage partitions. CPU core count is the
-logical processor count, not the number of physical cores.
+RAM and GPU availability vary by platform and permissions. `ram_available_bytes`
+uses the operating system's available-memory estimate where provided; on Linux systems
+without `MemAvailable`, Thangix falls back to `MemFree + Buffers + Cached`, which is
+an approximation. `ram_used_bytes` is calculated as total system RAM minus available
+system RAM; it is not the memory consumed by the Thangix process.
+On Android, the type identifies an Android phone/tablet family but does not distinguish
+phones from tablets. On macOS, MacBook models are identified as laptops when the system
+model is available; some Mac systems may remain ambiguous. Storage describes the
+filesystem containing the Thangix runtime's home directory, not necessarily all
+physical storage partitions. CPU core count is the logical processor count, not the
+number of physical cores.
 
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
