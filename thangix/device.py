@@ -99,8 +99,7 @@ def _cpu_name():
     info = _read("/proc/cpuinfo")
     preferred = ("model name", "hardware", "processor", "model")
     values = {}
-    arm_implementer = ""
-    arm_part = ""
+    arm_parts = set()
     for line in info.splitlines():
         if ":" not in line:
             continue
@@ -114,9 +113,10 @@ def _cpu_name():
         elif key == "cpu implementer":
             arm_implementer = value.lower()
         elif key == "cpu part":
-            arm_part = value.lower()
+            if arm_implementer:
+                arm_parts.add((arm_implementer, value.lower()))
 
-    if arm_implementer and arm_part:
+    if arm_parts:
         arm_cores = {
             ("0x41", "0xd03"): "Cortex-A53",
             ("0x41", "0xd04"): "Cortex-A35",
@@ -136,8 +136,11 @@ def _cpu_name():
             ("0x41", "0xd48"): "Cortex-X2",
             ("0x41", "0xd4d"): "Cortex-A715",
         }
-        if (arm_implementer, arm_part) in arm_cores:
-            return "ARM " + arm_cores[(arm_implementer, arm_part)]
+        detected = sorted({
+            arm_cores[part] for part in arm_parts if part in arm_cores
+        })
+        if detected:
+            return "ARM " + " + ".join(detected)
     for key in preferred:
         if values.get(key):
             return values[key]
@@ -210,7 +213,7 @@ def _memory():
             pass
         return None, None
 
-    if platform.system() == "Linux":
+    if platform.system() in ("Linux", "Android"):
         values = {}
         for line in _read("/proc/meminfo").splitlines():
             parts = line.split()
