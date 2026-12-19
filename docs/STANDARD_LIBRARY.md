@@ -68,6 +68,21 @@ with normal dictionary indexing, including nested objects and arrays.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
 
+### regex
+
+The \`regex\` module provides bounded regular-expression operations:
+- \`regex.is_match(pattern, text)\`: returns whether any match exists.
+- \`regex.search(pattern, text)\`: returns \`null\` or a dictionary containing \`match\`, \`start\`, \`end\`, and captured \`groups\`.
+- \`regex.find_all(pattern, text)\`: returns all full matched strings.
+- \`regex.replace(pattern, text, replacement[, count])\`: replaces matches; zero count means all matches.
+
+To constrain worst-case matching time, patterns are limited to 256 characters and input
+text to 2048 characters. Only one quantifier is allowed, and it cannot be applied to a
+group. Backreferences, lookarounds, and special groups are not supported. These are
+intentional compatibility limits, not full Python regular-expression compatibility.
+Invalid patterns raise \`E3004\`; argument type/count errors use \`E3003\`/\`E3002\`;
+resource-limit violations use \`E3009\`.
+
 ### path
 
 Portable, lexical path helpers use forward-slash separators on every platform.
