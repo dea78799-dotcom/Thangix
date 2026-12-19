@@ -123,8 +123,7 @@ mod tests {
         record[14..16].copy_from_slice(&3_u16.to_le_bytes());
         record[16..20].copy_from_slice(&14_u32.to_le_bytes());
         record[20..].copy_from_slice(&[
-            0xd6, 0xff, 0xff, 0xff, 0x01, 0x05, 0x00, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c,
-            0x6f,
+            0xd6, 0xff, 0xff, 0xff, 0x01, 0x05, 0x00, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f,
         ]);
         record
     }
@@ -150,7 +149,10 @@ mod tests {
     fn rejects_invalid_magic_version_and_schema() {
         let mut record = valid_record();
         record[0] = b'X';
-        assert_eq!(validate_thxr_header(&record), Err(HeaderError::InvalidMagic));
+        assert_eq!(
+            validate_thxr_header(&record),
+            Err(HeaderError::InvalidMagic)
+        );
 
         let mut record = valid_record();
         record[4] = 2;
@@ -188,9 +190,7 @@ mod tests {
     fn c_abi_reports_status_without_taking_ownership() {
         let record = valid_record();
         // SAFETY: record.as_ptr() remains valid for record.len() bytes in this call.
-        let status = unsafe {
-            thangix_thxr_validate_header(record.as_ptr(), record.len())
-        };
+        let status = unsafe { thangix_thxr_validate_header(record.as_ptr(), record.len()) };
         assert_eq!(status, STATUS_OK);
         assert_eq!(thangix_abi_version(), ABI_VERSION);
         // SAFETY: null is explicitly handled before any dereference.
