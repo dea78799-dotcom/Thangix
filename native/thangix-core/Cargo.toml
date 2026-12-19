@@ -1,0 +1,13 @@
+[package]
+name = "thangix-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "MIT"
+description = "Native runtime foundation and bounded THXR v1 header validation for Thangix"
+
+[lib]
+name = "thangix_core"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
