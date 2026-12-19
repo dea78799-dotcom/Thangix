@@ -8,9 +8,11 @@ from thangix.parser import (
     Call,
     DictionaryLiteral,
     ExpressionStatement,
+    If,
     Let,
     Parser,
     ParseError,
+    TryCatch,
     Unary,
 )
 
