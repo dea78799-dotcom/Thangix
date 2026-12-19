@@ -63,6 +63,12 @@ class SemanticAnalyzerTests(unittest.TestCase):
     def test_function_parameters_and_recursive_name_resolve(self):
         self.check("fn factorial(n) { if n <= 1 { return 1 } return n * factorial(n - 1) }")
 
+    def test_function_can_capture_a_later_outer_binding(self):
+        self.check("fn read_value() { return value }\\nlet value = 7\\nprint(read_value())")
+
+    def test_function_can_reference_a_later_function_declaration(self):
+        self.check("fn first() { return second() }\\nfn second() { return 2 }")
+
     def test_function_local_name_is_not_visible_outside(self):
         source = "fn build() { let local = 1 }\nprint(local)"
         with self.assertRaisesRegex(SemanticError, "Undefined name 'local'"):

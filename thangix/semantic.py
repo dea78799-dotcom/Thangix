@@ -33,6 +33,7 @@ class SemanticAnalyzer:
         self.function_depth = 0
         self.loop_depth = 0
         self.location = None
+        self.pending_functions = []
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -54,12 +55,22 @@ class SemanticAnalyzer:
 
     def _block(self, block, *, create_scope=True):
         previous = self.scope
+        pending = []
+        self.pending_functions.append(pending)
         if create_scope:
             self.scope = Scope(previous)
         try:
             for statement in block.statements:
                 self._statement(statement)
+            for declaration, method, location in pending:
+                previous_location = self.location
+                self.location = location
+                try:
+                    self._function(declaration, method=method)
+                finally:
+                    self.location = previous_location
         finally:
+            self.pending_functions.pop()
             self.scope = previous
 
     def _function(self, declaration, *, method=False):
@@ -104,11 +115,11 @@ class SemanticAnalyzer:
             self._expression(node.value)
         elif isinstance(node, ast.Function):
             self.scope.define(node.name)
-            self._function(node)
+            self.pending_functions[-1].append((node, False, self.location))
         elif isinstance(node, ast.Struct):
             self.scope.define(node.name)
             for method in node.methods:
-                self._function(method, method=True)
+                self.pending_functions[-1].append((method, True, self.location))
         elif isinstance(node, ast.Return):
             if self.function_depth == 0:
                 self._fail("'return' can only be used inside a function", "E5002",
