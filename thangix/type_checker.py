@@ -414,7 +414,11 @@ class TypeChecker:
         if actual in (ANY, UNKNOWN) or expected in (ANY, UNKNOWN):
             return True
         if expected.kind == "Union":
-            return any(self._assignable(actual, member) for member in expected.arguments)
+            actual_members = actual.arguments if actual.kind == "Union" else (actual,)
+            return all(
+                any(self._assignable(member, expected_member) for expected_member in expected.arguments)
+                for member in actual_members
+            )
         if actual.kind == "Union":
             return all(self._assignable(member, expected) for member in actual.arguments)
         if actual.kind == "Array" and expected.kind == "Array":
