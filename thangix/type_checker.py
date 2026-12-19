@@ -52,7 +52,7 @@ class TypeScope:
                 if previous.kind != "Dict":
                     scope.values[name] = ANY
                     return
-                if not previous.fields:
+                if previous.fields is None:
                     scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
                     return
                 fields = dict(previous.fields)
