@@ -2,8 +2,8 @@ import unittest
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
-from thangix.type_checker import TypeAnalysisError, TypeChecker, analyze_types, infer_expression
-from thangix.types import ANY, BOOL, FLOAT, INT, STRING, UNKNOWN, array_of, dict_of
+from thangix.type_checker import TypeAnalysisError, TypeChecker, TypeScope, analyze_types, infer_expression
+from thangix.types import ANY, BOOL, FLOAT, INT, STRING, UNKNOWN, array_of, dict_of, record_of, union_of
 
 
 def parse_expression(source):
@@ -70,6 +70,50 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(self.infer("[1, 2][0]"), INT)
         self.assertIs(self.infer('"abc"[0]'), STRING)
         self.assertIs(self.infer('{"a": 1}["a"]'), INT)
+
+    def test_dictionary_literal_preserves_value_type_per_key(self):
+        source = (
+            'let user = {"name": "Ada", "scores": [10, 9], "active": true}\n'
+            'print(user["name"] + "!")\n'
+            'print(user["scores"][1] + 1)\n'
+            'print(user["active"] and true)'
+        )
+        self.assertIsNotNone(analyze_types(Parser(Lexer(source).tokenize()).parse()))
+
+    def test_empty_dictionary_assignment_infers_first_key_type(self):
+        source = 'let data = {}\ndata["score"] = 100'
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("data"), record_of({"score": INT}))
+        self.assertIs(checker._expression(parse_expression('data["score"]')), INT)
+
+    def test_dictionary_key_assignment_preserves_generic_value_type(self):
+        scope = TypeScope()
+        scope.define("values", dict_of(INT))
+        scope.assign_dict_key("values", "new", STRING)
+        self.assertEqual(scope.get("values"), dict_of(union_of(INT, STRING)))
+
+    def test_dictionary_assignment_tracks_new_and_updated_keys(self):
+        self.analyze_source(
+            'let user = {"name": "Ada"}\n'
+            'user["level"] = 3\n'
+            'print(user["level"] + 1)\n'
+            'user["name"] = "Grace"\n'
+            'print(user["name"] + "!")'
+        )
+
+    def test_dynamic_dictionary_key_uses_union_of_values(self):
+        self.analyze_source(
+            'let user = {"name": "Ada", "scores": [10]}\n'
+            'let key = "name"\n'
+            'let value = user[key]'
+        )
+
+    def test_dictionary_key_precision_survives_nested_indexing(self):
+        self.analyze_source(
+            'let data = {"profile": {"scores": [4, 5]}}\n'
+            'print(data["profile"]["scores"][0] + 1)'
+        )
 
     def test_dictionary_rejects_non_string_key(self):
         with self.assertRaises(TypeAnalysisError) as caught:

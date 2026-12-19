@@ -2,7 +2,7 @@ import unittest
 
 from thangix.types import (
     ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN,
-    array_of, dict_of, function_type, is_numeric, literal_type,
+    array_of, dict_of, function_type, is_numeric, literal_type, record_of,
     module_type, struct_type, union_of, MAX_UNION_MEMBERS,
 )
 
@@ -26,6 +26,12 @@ class TypeModelTests(unittest.TestCase):
         self.assertEqual(dict_of(STRING), dict_of(STRING, STRING))
         self.assertEqual(str(array_of(INT)), "Array<Int>")
         self.assertEqual(str(dict_of(INT)), "Dict<String, Int>")
+
+    def test_empty_record_is_distinct_from_generic_dictionary(self):
+        empty_record = record_of({})
+        self.assertEqual(empty_record.fields, ())
+        self.assertIsNone(dict_of(UNKNOWN).fields)
+        self.assertNotEqual(empty_record, dict_of(UNKNOWN))
 
     def test_dictionary_rejects_non_string_key_type(self):
         with self.assertRaises(ValueError):

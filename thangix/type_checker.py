@@ -2,7 +2,7 @@ from . import parser as ast
 from .diagnostics import DiagnosticError
 from .types import (
     ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN,
-    array_of, dict_of, function_type, literal_type, module_type, struct_type, union_of,
+    array_of, dict_of, function_type, literal_type, module_type, record_of, struct_type, union_of,
 )
 from .type_signatures import BUILTINS, MODULES as MODULE_SIGNATURES, Signature
 
@@ -41,6 +41,23 @@ class TypeScope:
         while scope is not None:
             if name in scope.values:
                 scope.values[name] = value
+                return
+            scope = scope.parent
+
+    def assign_dict_key(self, name, key, value_type):
+        scope = self
+        while scope is not None:
+            if name in scope.values:
+                previous = scope.values[name]
+                if previous.kind != "Dict":
+                    scope.values[name] = ANY
+                    return
+                if previous.fields is None:
+                    scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
+                    return
+                fields = dict(previous.fields)
+                fields[key] = union_of(fields[key], value_type) if key in fields else value_type
+                scope.values[name] = record_of(fields)
                 return
             scope = scope.parent
 
@@ -208,8 +225,11 @@ class TypeChecker:
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
             value_type = self._expression(node.value)
-            self._check_index(collection_type, index_type)
-            if isinstance(node.collection, ast.Variable):
+            key = node.index.value if isinstance(node.index, ast.Literal) and isinstance(node.index.value, str) else None
+            self._check_index(collection_type, index_type, key=key)
+            if isinstance(node.collection, ast.Variable) and collection_type.kind == "Dict" and key is not None:
+                self.scope.assign_dict_key(node.collection.name, key, value_type)
+            elif isinstance(node.collection, ast.Variable):
                 self.scope.widen_collection(node.collection.name, value_type)
             elif isinstance(node.collection, ast.Index):
                 self._widen_nested_collection(node.collection)
@@ -252,7 +272,7 @@ class TypeChecker:
         if isinstance(node, ast.ArrayLiteral):
             return array_of(union_of(*(self._expression(item) for item in node.elements)))
         if isinstance(node, ast.DictionaryLiteral):
-            return dict_of(union_of(*(self._expression(value) for _, value in node.entries)))
+            return record_of({key: self._expression(value) for key, value in node.entries})
         if isinstance(node, ast.Unary):
             operand = self._expression(node.right)
             if node.operator == "!":
@@ -271,7 +291,8 @@ class TypeChecker:
         if isinstance(node, ast.Index):
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
-            return self._check_index(collection_type, index_type)
+            key = node.index.value if isinstance(node.index, ast.Literal) and isinstance(node.index.value, str) else None
+            return self._check_index(collection_type, index_type, key=key)
         if isinstance(node, ast.Call):
             argument_types = [self._expression(argument) for argument in node.arguments]
             signature = BUILTINS.get(node.name)
@@ -494,7 +515,7 @@ class TypeChecker:
             "Use compatible numeric operands, or two strings with '+'.",
         )
 
-    def _check_index(self, collection_type, index_type):
+    def _check_index(self, collection_type, index_type, *, key=None):
         if self._is_dynamic(collection_type) or self._is_dynamic(index_type):
             return UNKNOWN
         index_members = self._members(index_type)
@@ -515,7 +536,10 @@ class TypeChecker:
                         "E5102",
                         "Use a string key when indexing a dictionary.",
                     )
-                results.append(member.arguments[1])
+                if key is not None and member.fields is not None:
+                    results.append(dict(member.fields).get(key, member.arguments[1]))
+                else:
+                    results.append(member.arguments[1])
             else:
                 self._fail(
                     f"Cannot index value of type {member}",
