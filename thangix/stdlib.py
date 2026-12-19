@@ -341,7 +341,7 @@ def _language_tag_parts(value):
             part.lower() if len(part) != 2 else part.upper()
             for part in parts
         )
-        region = next((part.upper() for part in parts[1:] if re.fullmatch(r"[A-Za-z]{2}", part) or re.fullmatch(r"\\d{3}", part)), None)
+        region = next((part.upper() for part in parts[1:] if re.fullmatch(r"[A-Za-z]{2}", part) or re.fullmatch(r"\d{3}", part)), None)
         return canonical, region
     if parts[0].lower() == "x":
         if len(parts) < 2 or any(not re.fullmatch(r"[A-Za-z0-9]{1,8}", part) for part in parts[1:]):
