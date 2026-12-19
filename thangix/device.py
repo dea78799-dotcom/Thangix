@@ -277,7 +277,11 @@ def _device_type(android):
                 return "laptop_or_tablet"
             if kind in (3, 4, 5, 6, 7, 13, 15, 16):
                 return "desktop"
-        if any(Path("/sys/class/power_supply").glob("BAT*")):
+        try:
+            has_battery = any(Path("/sys/class/power_supply").glob("BAT*"))
+        except OSError:
+            has_battery = False
+        if has_battery:
             return "laptop"
         return "linux_pc_unknown_form_factor"
 
