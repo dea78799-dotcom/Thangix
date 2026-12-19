@@ -146,7 +146,7 @@ class StandardLibraryTests(unittest.TestCase):
             'print(result["text"])\n'
             'print(result["source_code"])\n'
             'print(result["target_code"])\n'
-            'print(result.provider != "")',
+            'print(result["provider"] != "")',
             language_provider=provider,
         )
         self.assertEqual(output, ["Xin chào thế giới", "en", "vi", "true"])
