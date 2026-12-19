@@ -32,7 +32,12 @@ class Lexer:
             return "\0"
         ch = self.source[self.i]
         self.i += 1
-        if ch == "\n":
+        if ch == "\r":
+            if self.peek() in ("\n", "\r"):
+                self.i += 1
+            self.line += 1
+            self.column = 1
+        elif ch == "\n":
             self.line += 1
             self.column = 1
         else:
@@ -52,14 +57,14 @@ class Lexer:
             ch = self.peek()
             if ch == "\0":
                 raise LexerError("Unexpected character '\\0'", self.line, self.column, code="E0001")
-            if ch in " \t\r":
+            if ch in " \t":
                 self.advance()
-            elif ch == "\n" or ch == ";":
+            elif ch in "\r\n;":
                 line, col = self.line, self.column
                 self.advance()
                 result.append(Token("NEWLINE", "\n", line, col))
             elif ch == "/" and self.peek(1) == "/":
-                while not self.is_at_end() and self.peek() != "\n":
+                while not self.is_at_end() and self.peek() not in ("\n", "\r"):
                     if self.peek() == "\0":
                         raise LexerError("Unexpected character '\\0'", self.line, self.column, code="E0001")
                     self.advance()
