@@ -184,7 +184,7 @@ try {
 
 A `struct` declares a named object type. Fields are declared by name and start with the value `null`. A constructor call uses the struct name with no arguments, for example `Person()`. Assign fields with dot syntax and read them with the same syntax.
 
-Methods are declared with `fn` inside the struct body. Methods can access the current instance through `self`. Method parameters are positional and method return values use `return`.
+Methods are declared with `fn` inside the struct body. Methods can access the current instance through `self`. Struct members may be written on the same line without separators; newlines and semicolons are also accepted. Method parameters are positional and method return values use `return`.
 
 ```thangix
 struct Person {
