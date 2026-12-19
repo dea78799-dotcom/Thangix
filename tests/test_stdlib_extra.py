@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from thangix.cli import run_source
 from thangix.runtime import RuntimeErrorThangix
@@ -111,6 +112,22 @@ class PathCsvTests(unittest.TestCase):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             self.execute('import regex\nregex.is_match("[", "a")')
         self.assertEqual(caught.exception.code, "E3004")
+
+
+    def test_extended_standard_library_example_runs(self):
+        example = Path(__file__).resolve().parents[1] / "examples" / "stdlib_extended.thx"
+        output = []
+        run_source(example.read_text(encoding="utf-8"), output=output.append)
+        self.assertEqual(
+            output,
+            [
+                "Rows: 3",
+                "First name: Ada",
+                "CSV path: data/scores.csv",
+                "Name valid: true",
+                "Updated: score=done",
+            ],
+        )
 
 
 if __name__ == "__main__":
