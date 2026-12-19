@@ -27,6 +27,12 @@ class TypeModelTests(unittest.TestCase):
         self.assertEqual(str(array_of(INT)), "Array<Int>")
         self.assertEqual(str(dict_of(INT)), "Dict<String, Int>")
 
+    def test_empty_record_is_distinct_from_generic_dictionary(self):
+        empty_record = record_of({})
+        self.assertEqual(empty_record.fields, ())
+        self.assertIsNone(dict_of(UNKNOWN).fields)
+        self.assertNotEqual(empty_record, dict_of(UNKNOWN))
+
     def test_dictionary_rejects_non_string_key_type(self):
         with self.assertRaises(ValueError):
             dict_of(INT, INT)
