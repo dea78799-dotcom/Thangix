@@ -84,7 +84,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_check_command_validates_without_executing(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "valid.thx"
-            path.write_text('import file\\nfile.write_text("marker", "not executed")', encoding="utf-8")
+            path.write_text('import file\nfile.write_text("marker", "not executed")', encoding="utf-8")
             result, stdout, stderr = self.invoke(["check", str(path)])
             self.assertEqual(result, 0)
             self.assertIn("OK:", stdout)
