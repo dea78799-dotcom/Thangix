@@ -160,7 +160,7 @@ def _csv(name, args):
         estimated_size = sum(
             len(cell) + 2 * cell.count('"') + 2
             for row in rows for cell in row
-        ) + max(0, len(rows) - 1) + sum(
+        ) + len(rows) + sum(
             max(0, len(row) - 1) for row in rows
         ) * len(delimiter)
         if estimated_size > MAX_STRING_LENGTH:
