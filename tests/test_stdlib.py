@@ -88,6 +88,17 @@ class StandardLibraryTests(unittest.TestCase):
         )
         self.assertEqual(output, ["vi", "Vietnamese", "true", "true", "true"])
 
+
+    def test_language_detection_returns_unknown_for_ambiguous_input(self):
+        output = self.execute(
+            'import language\n'
+            'let result = language.detect("12345")\n'
+            'print(result.language)\n'
+            'print(result.code == null)\n'
+            'print(result.confidence == 0)'
+        )
+        self.assertEqual(output, ["Unknown", "true", "true"])
+
     def test_language_detects_non_latin_scripts(self):
         cases = (
             ('こんにちは世界', "ja"),
