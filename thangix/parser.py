@@ -92,7 +92,7 @@ class Parser:
         while self.match("NEWLINE"): pass
 
     def skip_line_breaks(self):
-        while self.check("NEWLINE") and self.peek().value == "\\n":
+        while self.check("NEWLINE") and self.peek().value == "\n":
             self.advance()
 
     def parse(self):
