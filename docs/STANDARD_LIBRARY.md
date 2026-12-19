@@ -11,6 +11,9 @@ print(math.sqrt(81))
 Imports currently support the built-in modules listed below. Import aliases,
 user-defined modules, and package installation are not supported yet.
 
+The combined `regex`, `path`, and `csv` example is available at
+[`examples/stdlib_extended.thx`](../examples/stdlib_extended.thx).
+
 ## Modules
 
 ### math
