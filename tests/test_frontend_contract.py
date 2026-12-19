@@ -75,6 +75,25 @@ class LexerContractTests(unittest.TestCase):
         self.assertEqual(eof.kind, "EOF")
         self.assertEqual((eof.line, eof.column), (2, 1))
 
+    def test_crlf_is_one_newline_with_correct_locations(self):
+        tokens = self.tokenize("let a = 1\r\nlet b = 2")
+        self.assertEqual(tokens[4].kind, "NEWLINE")
+        self.assertEqual((tokens[4].line, tokens[4].column), (1, 10))
+        self.assertEqual((tokens[5].line, tokens[5].column), (2, 1))
+        self.assertEqual((tokens[-1].line, tokens[-1].column), (2, 10))
+
+    def test_carriage_return_ends_line_comment(self):
+        tokens = self.tokenize("let a = 1\r// ignored\rlet b = 2")
+        self.assertEqual([token.kind for token in tokens],
+                         ["let", "IDENT", "=", "NUMBER", "NEWLINE",
+                          "NEWLINE", "let", "IDENT", "=", "NUMBER", "EOF"])
+        self.assertEqual((tokens[6].line, tokens[6].column), (3, 1))
+
+    def test_carriage_return_terminates_string(self):
+        with self.assertRaises(LexerError) as caught:
+            self.tokenize('"before\\rafter"')
+        self.assertEqual(caught.exception.code, "E0002")
+
     def test_invalid_character_is_rejected(self):
         with self.assertRaises(LexerError):
             self.tokenize("let value = @ 1")
