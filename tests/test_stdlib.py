@@ -388,6 +388,17 @@ class StandardLibraryTests(unittest.TestCase):
                 "Mali GPU (exact model unavailable)",
             )
 
+    def test_linux_device_detection_tolerates_power_supply_permission_error(self):
+        from unittest.mock import patch
+        from thangix.device import _device_type
+
+        with patch("thangix.device.platform.system", return_value="Linux"), patch(
+            "thangix.device._read", return_value=""
+        ), patch(
+            "thangix.device.Path.glob", side_effect=PermissionError("permission denied")
+        ):
+            self.assertEqual(_device_type(False), "linux_pc_unknown_form_factor")
+
     def test_windows_unknown_battery_status_keeps_form_factor_unknown(self):
         from types import SimpleNamespace
         from unittest.mock import patch
