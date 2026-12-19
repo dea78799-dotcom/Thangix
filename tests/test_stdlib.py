@@ -388,6 +388,23 @@ class StandardLibraryTests(unittest.TestCase):
                 "Mali GPU (exact model unavailable)",
             )
 
+    def test_windows_unknown_battery_status_keeps_form_factor_unknown(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from thangix.device import _device_type
+
+        def get_power_status(pointer):
+            pointer._obj.BatteryFlag = 0
+            return 1
+
+        kernel32 = SimpleNamespace(GetSystemPowerStatus=get_power_status)
+        with patch("thangix.device.platform.system", return_value="Windows"), patch(
+            "thangix.device.ctypes.windll",
+            SimpleNamespace(kernel32=kernel32),
+            create=True,
+        ):
+            self.assertEqual(_device_type(False), "windows_pc_unknown_form_factor")
+
     def test_device_detection_identifies_macbook(self):
         from unittest.mock import patch
         from thangix.device import _device_type
