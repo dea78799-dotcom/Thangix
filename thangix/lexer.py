@@ -97,14 +97,14 @@ class Lexer:
         digit_count = 0
         while self.peek().isdigit():
             if digit_count >= MAX_NUMBER_DIGITS:
-                raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
+                raise LexerError(f"Numeric literal exceeds {MAX_NUMBER_DIGITS} digit limit", line, col, code="E0004")
             chars.append(self.advance())
             digit_count += 1
         if self.peek() == "." and self.peek(1).isdigit():
             chars.append(self.advance())
             while self.peek().isdigit():
                 if digit_count >= MAX_NUMBER_DIGITS:
-                    raise LexerError("Numeric literal exceeds 1234 digit limit", line, col, code="E0004")
+                    raise LexerError(f"Numeric literal exceeds {MAX_NUMBER_DIGITS} digit limit", line, col, code="E0004")
                 chars.append(self.advance())
                 digit_count += 1
             value = float("".join(chars))
