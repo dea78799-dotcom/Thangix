@@ -9,6 +9,7 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 import unicodedata
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 MAX_COLLECTION_ITEMS = 100_000
@@ -320,7 +321,7 @@ def _language_tag(value):
     if not raw or len(raw) > 35:
         _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
     parts = raw.split("-")
-    if not re.fullmatch(r"[A-Za-z]{2,3}", parts[0]):
+    if not re.fullmatch(r"[A-Za-z]{2,4}", parts[0]):
         _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
     normalized = [parts[0].lower()]
     for part in parts[1:]:
@@ -372,7 +373,11 @@ def _language_timezone():
     name = getattr(zone, "key", None)
     configured = os.environ.get("TZ", "").lstrip(":")
     if not name and configured and "/" in configured and len(configured) <= 100:
-        name = configured
+        try:
+            ZoneInfo(configured)
+            name = configured
+        except ZoneInfoNotFoundError:
+            pass
     offset = now.utcoffset()
     daylight = now.dst()
     return {
