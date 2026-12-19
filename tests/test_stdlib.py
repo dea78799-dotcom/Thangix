@@ -355,11 +355,16 @@ class StandardLibraryTests(unittest.TestCase):
             self.assertEqual(_cpu_name(), "ARM Cortex-A55 + Cortex-A75")
 
     def test_android_gpu_egl_property_is_reported_as_family_only(self):
+        from unittest.mock import patch
         from thangix.device import _gpu_name
-        self.assertEqual(
-            _gpu_name({"ro.hardware.egl": "mali"}),
-            "Mali GPU (exact model unavailable)",
-        )
+        # Isolate Android's EGL fallback from host GPU devices (e.g. CI Hyper-V DRM).
+        with patch("thangix.device._read", return_value=""), patch(
+            "thangix.device.Path.glob", return_value=[]
+        ):
+            self.assertEqual(
+                _gpu_name({"ro.hardware.egl": "mali"}),
+                "Mali GPU (exact model unavailable)",
+            )
 
     def test_device_detection_identifies_macbook(self):
         from unittest.mock import patch
