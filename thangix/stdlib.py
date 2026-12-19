@@ -557,7 +557,7 @@ MODULES = {
 
 
 class StandardModule:
-    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None):
+    def __init__(self, name, input_fn=input, output=print, stringify=str, file_root=None, language_provider=None):
         if name not in MODULES:
             raise StandardLibraryError(f"Unknown standard module '{name}'", code="E3001", hint="Import a module listed in the Thangix standard-library documentation.")
         self.name = name
@@ -566,6 +566,7 @@ class StandardModule:
         self.output = output
         self.stringify = stringify
         self.file_root = Path(file_root or Path.cwd()).resolve()
+        self.language_provider = language_provider
 
     def get(self, name):
         if name in self.constants:
@@ -573,6 +574,8 @@ class StandardModule:
         raise StandardLibraryError(f"Module '{self.name}' has no member '{name}'", code="E3001", hint="Check the module name and its documented members.")
 
     def call(self, name, arguments):
+        if self.name == "language":
+            return self.function(name, arguments, self.language_provider)
         if self.name == "io":
             return self._call_io(name, arguments)
         if self.name == "file":
