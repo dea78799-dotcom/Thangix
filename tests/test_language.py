@@ -18,6 +18,16 @@ class ThangixTests(unittest.TestCase):
     def test_if_else(self):
         self.assertEqual(self.execute('if 2 > 1 { print("yes") } else { print("no") }'), ["yes"])
 
+    def test_nested_if_else_uses_nearest_branch(self):
+        source = (
+            "if true {\\n"
+            "  if false { print(\\"wrong\\") }\\n"
+            "  else { print(\\"inner\\") }\\n"
+            "}\\n"
+            "else { print(\\"outer\\") }"
+        )
+        self.assertEqual(self.execute(source), ["inner"])
+
     def test_while(self):
         self.assertEqual(self.execute("let i = 1\nwhile i <= 3 { print(i)\ni = i + 1 }"), ["1", "2", "3"])
 
