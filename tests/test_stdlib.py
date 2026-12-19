@@ -152,8 +152,8 @@ class StandardLibraryTests(unittest.TestCase):
         for text, incorrect_code in cases:
             with self.subTest(text=text):
                 output = self.execute(
-                    'import language\\n'
-                    f'let result = language.detect("{text}")\\n'
+                    'import language\n'
+                    f'let result = language.detect("{text}")\n'
                     f'print(result["code"] != "{incorrect_code}")'
                 )
                 self.assertEqual(output, ["true"])
@@ -174,7 +174,7 @@ class StandardLibraryTests(unittest.TestCase):
         for value in ("en-US-GB", "en-a", "en-x", "en-abcde-abcde", "en-u-ca-u-nu"):
             with self.subTest(value=value):
                 with self.assertRaises(RuntimeErrorThangix) as caught:
-                    self.execute(f'import language\\nlanguage.translate("hello", "{value}")')
+                    self.execute(f'import language\nlanguage.translate("hello", "{value}")')
                 self.assertEqual(caught.exception.code, "E3014")
 
     def test_locale_derived_country_has_no_geographic_confidence(self):
@@ -190,7 +190,7 @@ class StandardLibraryTests(unittest.TestCase):
 
         with self.assertRaises(RuntimeErrorThangix) as caught:
             self.execute(
-                'import language\\nlanguage.translate("Hello", "vi")',
+                'import language\nlanguage.translate("Hello", "vi")',
                 language_provider=provider,
             )
         self.assertEqual(caught.exception.code, "E3013")
