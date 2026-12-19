@@ -68,6 +68,30 @@ with normal dictionary indexing, including nested objects and arrays.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
 
+### device
+
+The `device` module captures a read-only snapshot of host hardware when imported.
+It does not require third-party packages and does not execute shell commands.
+
+- `device.type`: detected form factor; may be `android_phone_or_tablet`,
+  `laptop`, `desktop`, or an explicit unknown/ambiguous category.
+- `device.model`, `device.manufacturer`: model and vendor when exposed by the OS.
+- `device.os_name`, `device.os_version`, `device.architecture`.
+- `device.cpu_name`, `device.cpu_cores`: processor label and logical CPU count.
+- `device.ram_total_bytes`, `device.ram_available_bytes`,
+  `device.ram_used_bytes`, `device.ram_total_gib`, `device.ram_available_gib`.
+- `device.gpu_name`: GPU model/driver label when exposed through supported system files.
+- `device.storage_path`, `device.storage_total_bytes`,
+  `device.storage_free_bytes`, `device.storage_used_bytes`,
+  `device.storage_total_gib`, `device.storage_free_gib`.
+
+Unavailable numeric measurements are `null`; unavailable text values use
+`unknown`. RAM and GPU availability vary by platform and permissions. On Android,
+the type identifies an Android phone/tablet family but does not distinguish phones
+from tablets. Storage describes the filesystem containing the Thangix runtime's home
+directory, not necessarily all physical storage partitions. CPU core count is the
+logical processor count, not the number of physical cores.
+
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
 - `io.read_line([prompt])`: reads one line of text.
