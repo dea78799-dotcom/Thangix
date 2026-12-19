@@ -319,6 +319,14 @@ class StandardLibraryTests(unittest.TestCase):
         from thangix.device import _device_type
         self.assertEqual(_device_type(True), "android_phone_or_tablet")
 
+    def test_device_detection_identifies_macbook(self):
+        from unittest.mock import patch
+        from thangix.device import _device_type
+        with patch("thangix.device.platform.system", return_value="Darwin"), patch(
+            "thangix.device._model", return_value="MacBookPro18,3"
+        ):
+            self.assertEqual(_device_type(False), "laptop")
+
     def test_device_snapshot_has_stable_schema(self):
         from thangix.device import collect_device_info
         info = collect_device_info()
