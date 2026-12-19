@@ -329,6 +329,10 @@ def _language_tag_parts(value):
     parts = raw.split("-")
     if any(not part for part in parts):
         _language_error(invalid, "E3014", hint)
+    if parts[0].lower() == "x":
+        if len(parts) < 2 or any(not re.fullmatch(r"[A-Za-z0-9]{1,8}", part) for part in parts[1:]):
+            _language_error(invalid, "E3014", hint)
+        return "-".join(["x", *(part.lower() for part in parts[1:])]), None
 
     language = parts[0]
     if not re.fullmatch(r"[A-Za-z]{2,8}", language):
@@ -488,14 +492,22 @@ def _script_language(text):
         ("ARMENIAN", "hy"), ("GEORGIAN", "ka"),
     )
     counts = {}
+    han_count = 0
     for char in text:
         if not char.isalpha():
             continue
         name = unicodedata.name(char, "")
+        if "CJK UNIFIED IDEOGRAPH" in name or "CJK COMPATIBILITY IDEOGRAPH" in name:
+            han_count += 1
+            continue
         for marker, code in markers:
             if marker in name:
                 counts[code] = counts.get(code, 0) + 1
                 break
+    # Han characters are shared across languages, but become useful Japanese
+    # evidence when kana is also present in the same text.
+    if counts.get("ja") and han_count:
+        counts["ja"] += han_count
     if not counts:
         return None, 0.0
     code, count = max(counts.items(), key=lambda item: item[1])
