@@ -100,6 +100,7 @@ def _cpu_name():
     preferred = ("model name", "hardware", "processor", "model")
     values = {}
     arm_parts = set()
+    arm_implementer = ""
     for line in info.splitlines():
         if ":" not in line:
             continue
@@ -108,13 +109,15 @@ def _cpu_name():
         value = value.strip()
         if not value:
             continue
-        if key in preferred and not (key == "processor" and value.isdigit()):
+        if key == "processor" and value.isdigit():
+            arm_implementer = ""
+            continue
+        if key in preferred:
             values.setdefault(key, value)
         elif key == "cpu implementer":
             arm_implementer = value.lower()
-        elif key == "cpu part":
-            if arm_implementer:
-                arm_parts.add((arm_implementer, value.lower()))
+        elif key == "cpu part" and arm_implementer:
+            arm_parts.add((arm_implementer, value.lower()))
 
     if arm_parts:
         arm_cores = {
