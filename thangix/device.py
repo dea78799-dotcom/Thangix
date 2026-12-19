@@ -294,9 +294,11 @@ def _device_type(android):
         status = PowerStatus()
         try:
             if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
-                if status.BatteryFlag not in (128, 255):
-                    return "laptop_or_tablet"
-                return "desktop_or_batteryless_pc"
+                if status.BatteryFlag == 128:
+                    return "desktop_or_batteryless_pc"
+                if status.BatteryFlag in (0, 255):
+                    return "windows_pc_unknown_form_factor"
+                return "laptop_or_tablet"
         except (AttributeError, OSError):
             pass
         return "windows_pc_unknown_form_factor"
