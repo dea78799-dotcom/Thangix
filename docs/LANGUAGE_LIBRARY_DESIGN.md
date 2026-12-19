@@ -1,6 +1,6 @@
 # Language Standard Library — Architecture and API Design
 
-**Status:** Design baseline; implementation in progress in PR #15  
+**Status:** Implemented baseline; post-merge audit hardening  
 **Library name:** `Language`  
 **Thangix import name:** `language`  
 **Target:** Thangix Standard Library v1
@@ -86,7 +86,7 @@ Contract:
 - Output dictionary:
   - `language`: display name, or `"Unknown"`;
   - `code`: BCP 47-compatible language tag where known, or `null`;
-  - `confidence`: number from 0.0 to 1.0; a locale-derived region is returned with `0.0` confidence because it does not establish the user's actual location;
+  - `confidence`: number from 0.0 to 1.0;
   - `alternatives`: bounded array of candidate dictionaries with `code` and `confidence`.
 - Detection is best-effort. Very short, mixed-language, numeric-only, or ambiguous text may return `Unknown` or low confidence. Script-only guesses require at least two distinctive letters and at least 80% of all letters to belong to the recognized script.
 - The detector is offline and must not send text to a provider.
