@@ -88,7 +88,8 @@ It does not require third-party packages and does not execute shell commands.
 Unavailable numeric measurements are `null`; unavailable text values use
 `unknown`. RAM and GPU availability vary by platform and permissions. On Android,
 the type identifies an Android phone/tablet family but does not distinguish phones
-from tablets. Storage describes the filesystem containing the Thangix runtime's home
+from tablets. On macOS, MacBook models are identified as laptops when the system model
+is available; some Mac systems may remain ambiguous. Storage describes the filesystem containing the Thangix runtime's home
 directory, not necessarily all physical storage partitions. CPU core count is the
 logical processor count, not the number of physical cores.
 
