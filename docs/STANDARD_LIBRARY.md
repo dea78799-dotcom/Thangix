@@ -112,10 +112,12 @@ a saved record can never establish a grant. The `files` and `storage` permission
 application-level declarations and do not expand the existing `.thangix_data` file
 sandbox or permit arbitrary host-file access.
 
-Tests may use the Python-only `MockPermissionBackend` from
-`thangix.stdlib_right` to simulate decisions with `set_status()`, `revoke()`, and
-`reset()`. These test controls are not callable from Thangix source and are never
-persisted. A real platform permission adapter is not implemented in this version.
+Tests may pass the Python-only `MockPermissionBackend` from
+`thangix.stdlib_right` to `thangix.cli.run_source(..., permission_backend=backend)`.
+The backend simulates decisions with `set_status()`, `revoke()`, and `reset()`; this
+allows `.thx` code to be tested against granted, denied, and blocked states without a
+platform UI. These controls are not callable from Thangix source and are never persisted.
+A real platform permission adapter is not implemented in this version.
 
 ## Errors and behavior
 
