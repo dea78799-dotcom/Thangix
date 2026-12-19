@@ -3,7 +3,7 @@ import unittest
 from thangix.types import (
     ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN,
     array_of, dict_of, function_type, is_numeric, literal_type,
-    module_type, struct_type, union_of,
+    module_type, struct_type, union_of, MAX_UNION_MEMBERS,
 )
 
 
@@ -52,6 +52,15 @@ class TypeModelTests(unittest.TestCase):
     def test_any_and_unknown_dominate_union(self):
         self.assertIs(union_of(INT, ANY, STRING), ANY)
         self.assertIs(union_of(INT, UNKNOWN, STRING), UNKNOWN)
+
+
+    def test_union_growth_is_bounded(self):
+        values = [struct_type(f"Type{i}") for i in range(MAX_UNION_MEMBERS + 1)]
+        self.assertIs(union_of(*values), ANY)
+
+    def test_any_dominates_unknown_independent_of_order(self):
+        self.assertIs(union_of(ANY, UNKNOWN), ANY)
+        self.assertIs(union_of(UNKNOWN, ANY), ANY)
 
     def test_numeric_predicate(self):
         self.assertTrue(is_numeric(INT))
