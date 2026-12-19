@@ -68,3 +68,5 @@ jobs:
         run: python -m thangix examples/structs.thx
       - name: Run standard library example
         run: python -m thangix examples/standard_library.thx
+      - name: Run Language example
+        run: python -m thangix examples/language.thx
