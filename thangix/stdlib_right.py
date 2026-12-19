@@ -203,6 +203,26 @@ class PermissionManager:
                 "Check write access to .thangix_data/.thangix_system.",
             ) from None
 
+    def get(self, name):
+        if name == "mode":
+            return self.mode
+        raise _error(f"Module 'right' has no member '{name}'", "E3001", "Use right.mode or a documented right function.")
+
+    def call(self, name, arguments):
+        if name in ("status", "check"):
+            _arity(name, arguments, 1)
+            return self.status(arguments[0])
+        if name == "request":
+            _arity(name, arguments, 1, 2)
+            return self.request(arguments[0], arguments[1] if len(arguments) == 2 else "")
+        if name == "request_many":
+            _arity(name, arguments, 1, 2)
+            return self.request_many(arguments[0], arguments[1] if len(arguments) == 2 else "")
+        if name == "list":
+            _arity(name, arguments, 0)
+            return self.list_permissions()
+        raise _error(f"Unknown right function '{name}'", "E3001", "Use status, check, request, request_many, or list.")
+
     def status(self, permission):
         permission = self._permission(permission)
         self._load()
