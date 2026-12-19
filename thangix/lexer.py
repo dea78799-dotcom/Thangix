@@ -62,7 +62,7 @@ class Lexer:
             elif ch in "\r\n;":
                 line, col = self.line, self.column
                 self.advance()
-                result.append(Token("NEWLINE", "\n", line, col))
+                result.append(Token("NEWLINE", ";" if ch == ";" else "\n", line, col))
             elif ch == "/" and self.peek(1) == "/":
                 while not self.is_at_end() and self.peek() not in ("\n", "\r"):
                     if self.peek() == "\0":
