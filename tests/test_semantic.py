@@ -86,5 +86,46 @@ class SemanticAnalyzerTests(unittest.TestCase):
         self.check('import file\nfile.write_text("marker", "not executed")')
 
 
+
+    def test_nested_block_function_captures_its_lexical_scope(self):
+        source = (
+            "if true {\n"
+            "    let value = 7\n"
+            "    fn read_value() { return value }\n"
+            "    print(read_value())\n"
+            "}"
+        )
+        self.check(source)
+
+    def test_nested_block_function_does_not_escape_its_scope(self):
+        source = "if true { fn local() { return 1 } }\nlocal()"
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'local'"):
+            self.check(source)
+
+    def test_loop_variable_is_visible_in_nested_blocks_only(self):
+        source = (
+            "for item in [1] {\n"
+            "    if true { print(item) }\n"
+            "}\n"
+            "print(item)"
+        )
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'item'"):
+            self.check(source)
+
+    def test_break_and_continue_are_valid_in_nested_loops(self):
+        self.check(
+            "while true {\n"
+            "    for item in [1] {\n"
+            "        if item == 1 { continue }\n"
+            "        break\n"
+            "    }\n"
+            "    break\n"
+            "}"
+        )
+
+    def test_return_is_valid_inside_nested_loop_in_function(self):
+        self.check("fn find() {\n    while true { return 1 }\n}")
+
+
 if __name__ == "__main__":
     unittest.main()
