@@ -54,6 +54,18 @@ class RightStandardLibraryTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, "E3007")
             self.assertTrue(caught.exception.hint)
 
+    def test_file_module_cannot_read_case_variant_reserved_state_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(RuntimeErrorThangix) as caught:
+                self.execute('import file\nfile.exists(".THANGIX_SYSTEM/right_permissions.json")', directory)
+        self.assertEqual(caught.exception.code, "E3007")
+
+    def test_request_many_validates_all_names_before_side_effects(self):
+        backend = MockPermissionBackend()
+        with self.assertRaises(Exception):
+            backend.request_many(["camera", "not_a_permission"])
+        self.assertEqual(backend.status("camera"), "prompt")
+
     def test_list_returns_every_supported_permission(self):
         output = self.execute('import right\nprint(len(right.list()))')
         self.assertEqual(output, [str(len(PERMISSIONS))])
