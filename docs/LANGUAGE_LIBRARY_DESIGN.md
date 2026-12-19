@@ -74,9 +74,9 @@ All calls below use positional arguments because the current Thangix parser does
 import language
 
 let result = language.detect("Xin chào thế giới")
-print(result.language)
-print(result.code)
-print(result.confidence)
+print(result["language"])
+print(result["code"])
+print(result["confidence"])
 ```
 
 Contract:
@@ -97,10 +97,10 @@ Contract:
 import language
 
 let result = language.translate("Hello world", "vi")
-print(result.text)
-print(result.source_code)
-print(result.target_code)
-print(result.provider)
+print(result["text"])
+print(result["source_code"])
+print(result["target_code"])
+print(result["provider"])
 ```
 
 Contract:
@@ -122,10 +122,10 @@ Contract:
 import language
 
 let country = language.country()
-print(country.name)
-print(country.code)
-print(country.source)
-print(country.confidence)
+print(country["name"])
+print(country["code"])
+print(country["source"])
+print(country["confidence"])
 ```
 
 Contract:
@@ -147,10 +147,10 @@ Contract:
 import language
 
 let current = language.locale()
-print(current.tag)
-print(current.language_code)
-print(current.region_code)
-print(current.source)
+print(current["tag"])
+print(current["language_code"])
+print(current["region_code"])
+print(current["source"])
 ```
 
 Contract:
@@ -170,8 +170,8 @@ Contract:
 import language
 
 let zone = language.timezone()
-print(zone.name)
-print(zone.source)
+print(zone["name"])
+print(zone["source"])
 ```
 
 Contract:
@@ -208,8 +208,8 @@ import language
 
 let items = language.languages()
 for item in items {
-    print(item.name)
-    print(item.code)
+    print(item["name"])
+    print(item["code"])
 }
 ```
 
