@@ -375,8 +375,9 @@ def _language_timezone():
             zone = ZoneInfo(configured)
             now = datetime.datetime.now(zone)
             name = configured
-        except ZoneInfoNotFoundError:
+        except (ZoneInfoNotFoundError, ValueError):
             now = datetime.datetime.now().astimezone()
+            name = getattr(now.tzinfo, "key", None)
     else:
         now = datetime.datetime.now().astimezone()
         name = getattr(now.tzinfo, "key", None)
@@ -412,28 +413,28 @@ def _language_country():
 
 
 def _script_language(text):
+    # These scripts are sufficiently distinctive for a useful language guess.
+    # Cyrillic, Arabic, Devanagari and Han characters are shared by multiple
+    # languages, so script alone must not be treated as a language identity.
+    markers = (
+        ("HIRAGANA", "ja"), ("KATAKANA", "ja"), ("HANGUL", "ko"),
+        ("HEBREW", "he"), ("THAI", "th"), ("GREEK", "el"),
+        ("ARMENIAN", "hy"), ("GEORGIAN", "ka"),
+    )
     counts = {}
     for char in text:
         if not char.isalpha():
             continue
         name = unicodedata.name(char, "")
-        for marker, code in (
-            ("HIRAGANA", "ja"), ("KATAKANA", "ja"), ("HANGUL", "ko"),
-            ("ARABIC", "ar"), ("HEBREW", "he"), ("THAI", "th"),
-            ("DEVANAGARI", "hi"), ("GREEK", "el"), ("ARMENIAN", "hy"),
-            ("GEORGIAN", "ka"), ("CYRILLIC", "ru"), ("CJK", "zh"),
-            ("IDEOGRAPH", "zh"),
-        ):
+        for marker, code in markers:
             if marker in name:
                 counts[code] = counts.get(code, 0) + 1
                 break
     if not counts:
         return None, 0.0
     code, count = max(counts.items(), key=lambda item: item[1])
-    if code == "zh" and counts.get("ja", 0):
-        code = "ja"
     total = sum(counts.values())
-    return code, min(0.99, 0.75 + 0.24 * count / max(1, total))
+    return code, min(0.98, 0.80 + 0.18 * count / max(1, total))
 
 
 def _detect_language(text):
@@ -446,45 +447,23 @@ def _detect_language(text):
 
     script_code, script_confidence = _script_language(text)
     if script_code:
-        name = _LANGUAGE_NAMES.get(script_code, {
-            "he": "Hebrew", "el": "Greek", "hy": "Armenian", "ka": "Georgian"
-        }.get(script_code, "Unknown"))
         return {
-            "language": name,
+            "language": _LANGUAGE_NAMES[script_code],
             "code": script_code,
             "confidence": round(script_confidence, 3),
             "alternatives": [{"code": script_code, "confidence": round(script_confidence, 3)}],
         }
 
     lowered = text.lower()
-    vietnamese_marks = sum(1 for char in lowered if char in "ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ")
-    words = re.findall(r"[^\W\d_]+", lowered, flags=re.UNICODE)
+    # Only count characters that are strongly characteristic of Vietnamese.
+    # Accents such as é, à, â and ô are common in other languages.
+    vietnamese_marks = sum(1 for char in lowered if char in "ăđơư")
+    words = re.findall(r"[^\\W\\d_]+", lowered, flags=re.UNICODE)
     scores = {}
     for code, stopwords in _LANGUAGE_STOPWORDS.items():
         scores[code] = sum(1 for word in words if word in stopwords)
     if vietnamese_marks:
         scores["vi"] = scores.get("vi", 0) + vietnamese_marks * 2
-    ranked = sorted(
-        ((code, score) for code, score in scores.items() if score),
-        key=lambda item: (-item[1], item[0]),
-    )
-    if not ranked:
-        return {"language": "Unknown", "code": None, "confidence": 0.0, "alternatives": []}
-    top_code, top_score = ranked[0]
-    second_score = ranked[1][1] if len(ranked) > 1 else 0
-    confidence = min(0.99, 0.55 + 0.12 * top_score + 0.06 * max(0, top_score - second_score))
-    if top_score < 2 or confidence < 0.62:
-        return {"language": "Unknown", "code": None, "confidence": round(confidence, 3), "alternatives": []}
-    alternatives = [
-        {"code": code, "confidence": round(min(0.99, 0.55 + 0.12 * score), 3)}
-        for code, score in ranked[:5]
-    ]
-    return {
-        "language": _LANGUAGE_NAMES[top_code],
-        "code": top_code,
-        "confidence": round(confidence, 3),
-        "alternatives": alternatives,
-    }
 
 
 def _language(name, args, provider=None):
