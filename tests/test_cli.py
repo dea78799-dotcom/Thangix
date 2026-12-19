@@ -58,7 +58,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_invalid_utf8_has_cli_diagnostic(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "invalid.thx"
-            path.write_bytes(b"print(\\xff)")
+            path.write_bytes(b"print(\xff)")
             result, _, stderr = self.invoke([str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E4004]", stderr)
@@ -73,7 +73,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_runtime_error_uses_shared_diagnostic_formatter(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "broken.thx"
-            path.write_text("print(missing)\\n", encoding="utf-8")
+            path.write_text("print(missing)\n", encoding="utf-8")
             result, _, stderr = self.invoke([str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E2001]", stderr)
@@ -84,7 +84,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_check_command_validates_without_executing(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "valid.thx"
-            path.write_text('import file\\nfile.write_text("marker", "not executed")', encoding="utf-8")
+            path.write_text('import file\nfile.write_text("marker", "not executed")', encoding="utf-8")
             result, stdout, stderr = self.invoke(["check", str(path)])
             self.assertEqual(result, 0)
             self.assertIn("OK:", stdout)
@@ -103,7 +103,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_check_command_reports_expression_type_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "type_error.thx"
-            path.write_text('let value = 1 + "text"\\n', encoding="utf-8")
+            path.write_text('let value = 1 + "text"\n', encoding="utf-8")
             result, _, stderr = self.invoke(["check", str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E5101]", stderr)
@@ -113,7 +113,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_check_command_reports_invalid_index_types(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "index_error.thx"
-            path.write_text('let values = [1]\\nlet item = values["zero"]\\n', encoding="utf-8")
+            path.write_text('let values = [1]\nlet item = values["zero"]\n', encoding="utf-8")
             result, _, stderr = self.invoke(["check", str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E5102]", stderr)
@@ -123,10 +123,10 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_valid_source_file_runs_successfully(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hello.thx"
-            path.write_text('print("hello")\\n', encoding="utf-8")
+            path.write_text('print("hello")\n', encoding="utf-8")
             result, stdout, stderr = self.invoke([str(path)])
         self.assertEqual(result, 0)
-        self.assertEqual(stdout, "hello\\n")
+        self.assertEqual(stdout, "hello\n")
         self.assertEqual(stderr, "")
 
 
