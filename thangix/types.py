@@ -1,0 +1,123 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Type:
+    kind: str
+    name: str | None = None
+    arguments: tuple["Type", ...] = ()
+    parameters: tuple["Type", ...] = ()
+    return_type: "Type | None" = None
+
+    def __str__(self):
+        if self.kind == "Array":
+            return f"Array<{self.arguments[0]}>"
+        if self.kind == "Dict":
+            return f"Dict<{self.arguments[0]}, {self.arguments[1]}>"
+        if self.kind == "Struct":
+            return f"Struct<{self.name}>"
+        if self.kind == "Module":
+            return f"Module<{self.name}>"
+        if self.kind == "Function":
+            parameters = ", ".join(map(str, self.parameters))
+            return f"Function<({parameters}) -> {self.return_type}>"
+        if self.kind == "Union":
+            return "Union<" + ", ".join(map(str, self.arguments)) + ">"
+        return self.kind
+
+
+NULL = Type("Null")
+BOOL = Type("Bool")
+INT = Type("Int")
+FLOAT = Type("Float")
+STRING = Type("String")
+ANY = Type("Any")
+UNKNOWN = Type("Unknown")
+
+
+def array_of(element_type):
+    _require_type(element_type)
+    return Type("Array", arguments=(element_type,))
+
+
+def dict_of(value_type, key_type=STRING):
+    _require_type(key_type)
+    _require_type(value_type)
+    if key_type != STRING:
+        raise ValueError("Thangix dictionary keys must have String type")
+    return Type("Dict", arguments=(key_type, value_type))
+
+
+def struct_type(name):
+    _require_name(name)
+    return Type("Struct", name=name)
+
+
+def module_type(name):
+    _require_name(name)
+    return Type("Module", name=name)
+
+
+def function_type(parameters, return_type):
+    parameters = tuple(parameters)
+    for parameter in parameters:
+        _require_type(parameter)
+    _require_type(return_type)
+    return Type("Function", parameters=parameters, return_type=return_type)
+
+
+def union_of(*types):
+    flattened = set()
+    for value in types:
+        _require_type(value)
+        if value == ANY:
+            return ANY
+        if value == UNKNOWN:
+            return UNKNOWN
+        if value.kind == "Union":
+            flattened.update(value.arguments)
+        else:
+            flattened.add(value)
+    if not flattened:
+        return UNKNOWN
+    if len(flattened) == 1:
+        return next(iter(flattened))
+    ordered = tuple(sorted(flattened, key=_sort_key))
+    return Type("Union", arguments=ordered)
+
+
+def literal_type(value):
+    if value is None:
+        return NULL
+    if type(value) is bool:
+        return BOOL
+    if type(value) is int:
+        return INT
+    if type(value) is float:
+        return FLOAT
+    if type(value) is str:
+        return STRING
+    return ANY
+
+
+def is_numeric(value):
+    _require_type(value)
+    if value in (INT, FLOAT):
+        return True
+    if value.kind == "Union":
+        return all(is_numeric(member) for member in value.arguments)
+    return False
+
+
+def _sort_key(value):
+    return (value.kind, value.name or "", str(value))
+
+
+def _require_type(value):
+    if not isinstance(value, Type):
+        raise TypeError("expected a Thangix Type")
+
+
+def _require_name(name):
+    if not isinstance(name, str) or not name:
+        raise ValueError("type name must be a non-empty string")
