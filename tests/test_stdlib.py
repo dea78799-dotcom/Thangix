@@ -299,6 +299,41 @@ class StandardLibraryTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E3009")
         self.assertTrue(caught.exception.hint)
 
+
+    def test_device_module_exposes_hardware_snapshot(self):
+        output = self.execute(
+            "import device\n"
+            "print(device.os_name != \"\")\n"
+            "print(device.architecture != \"\")\n"
+            "print(device.cpu_cores > 0)\n"
+            "print(device.ram_total_bytes == null or device.ram_total_bytes > 0)\n"
+            "print(device.storage_total_bytes == null or device.storage_total_bytes > 0)"
+        )
+        self.assertEqual(output, ["true", "true", "true", "true", "true"])
+
+    def test_device_module_unknown_members_are_rejected(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "has no member"):
+            self.execute("import device\nprint(device.not_a_real_property)")
+
+    def test_device_detection_identifies_android_without_shell_commands(self):
+        from thangix.device import _device_type
+        self.assertEqual(_device_type(True), "android_phone_or_tablet")
+
+    def test_device_snapshot_has_stable_schema(self):
+        from thangix.device import collect_device_info
+        info = collect_device_info()
+        required = {
+            "type", "model", "manufacturer", "os_name", "os_version",
+            "architecture", "cpu_name", "cpu_cores", "ram_total_bytes",
+            "ram_available_bytes", "ram_used_bytes", "gpu_name",
+            "storage_total_bytes", "storage_free_bytes",
+        }
+        self.assertTrue(required.issubset(info))
+        self.assertIsInstance(info["cpu_cores"], int)
+        self.assertGreater(info["cpu_cores"], 0)
+        self.assertIsInstance(info["os_name"], str)
+        self.assertIsInstance(info["gpu_name"], str)
+
     def test_wrong_module_argument_type(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):
             self.execute("import string\nstring.upper(42)")
