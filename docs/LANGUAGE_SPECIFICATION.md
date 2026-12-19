@@ -12,6 +12,7 @@ This document describes the implemented language surface in Thangix v0.10.0.
 - A completed block statement (`if`, `while`, `for`, function, struct, or `try/catch`) may be followed immediately by another statement; its closing brace marks the boundary.
 - `//` starts a line comment.
 - Braces delimit blocks.
+- A line break may separate a block header from its opening brace; a semicolon cannot.
 
 ## Values
 
