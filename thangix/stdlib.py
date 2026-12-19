@@ -350,7 +350,7 @@ def _language_tag_parts(value):
     region = None
     if index < len(parts) and (
         re.fullmatch(r"[A-Za-z]{2}", parts[index])
-        or re.fullmatch(r"\\d{3}", parts[index])
+        or re.fullmatch(r"\d{3}", parts[index])
     ):
         region = parts[index].upper()
         normalized.append(region)
@@ -359,7 +359,7 @@ def _language_tag_parts(value):
     variants = set()
     while index < len(parts) and (
         re.fullmatch(r"[A-Za-z0-9]{5,8}", parts[index])
-        or re.fullmatch(r"\\d[A-Za-z0-9]{3}", parts[index])
+        or re.fullmatch(r"\d[A-Za-z0-9]{3}", parts[index])
     ):
         variant = parts[index].lower()
         if variant in variants:
@@ -424,11 +424,11 @@ def _language_locale_value():
 
 def _language_locale():
     tag, source = _language_locale_value()
-    parts = tag.split("-") if tag else []
+    region = _language_tag_parts(tag)[1] if tag else None
     return {
         "tag": tag,
-        "language_code": parts[0] if parts else None,
-        "region_code": next((part for part in parts[1:] if len(part) == 2 or part.isdigit()), None),
+        "language_code": tag.split("-")[0] if tag else None,
+        "region_code": region,
         "source": source,
     }
 
