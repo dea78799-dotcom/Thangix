@@ -322,7 +322,7 @@ class StandardLibraryTests(unittest.TestCase):
     def test_android_memory_uses_proc_meminfo(self):
         from unittest.mock import patch
         from thangix.device import _memory
-        meminfo = "MemTotal: 3841420 kB\\nMemAvailable: 812900 kB\\n"
+        meminfo = "MemTotal: 3841420 kB\nMemAvailable: 812900 kB\n"
         with patch("thangix.device.platform.system", return_value="Android"), patch(
             "thangix.device._read", return_value=meminfo
         ):
@@ -334,13 +334,25 @@ class StandardLibraryTests(unittest.TestCase):
         from unittest.mock import patch
         from thangix.device import _cpu_name
         cpuinfo = (
-            "processor : 0\\nCPU implementer : 0x41\\nCPU part : 0xd05\\n"
-            "processor : 1\\nCPU implementer : 0x41\\nCPU part : 0xd05\\n"
+            "processor : 0\nCPU implementer : 0x41\nCPU part : 0xd05\n"
+            "processor : 1\nCPU implementer : 0x41\nCPU part : 0xd05\n"
         )
         with patch("thangix.device.platform.system", return_value="Android"), patch(
             "thangix.device._read", return_value=cpuinfo
         ):
             self.assertEqual(_cpu_name(), "ARM Cortex-A55")
+
+    def test_android_heterogeneous_arm_cores_are_all_reported(self):
+        from unittest.mock import patch
+        from thangix.device import _cpu_name
+        cpuinfo = (
+            "processor : 0\nCPU implementer : 0x41\nCPU part : 0xd05\n"
+            "processor : 1\nCPU implementer : 0x41\nCPU part : 0xd0a\n"
+        )
+        with patch("thangix.device.platform.system", return_value="Android"), patch(
+            "thangix.device._read", return_value=cpuinfo
+        ):
+            self.assertEqual(_cpu_name(), "ARM Cortex-A55 + Cortex-A75")
 
     def test_android_gpu_egl_property_is_reported_as_family_only(self):
         from thangix.device import _gpu_name
