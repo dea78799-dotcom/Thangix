@@ -206,6 +206,14 @@ class ParserContractTests(unittest.TestCase):
         program = Parser(Lexer("let a = 1; let b = 2\nprint(a + b)").tokenize()).parse()
         self.assertEqual(len(program.statements), 3)
 
+    def test_if_without_else_preserves_following_statement_separator(self):
+        program = Parser(Lexer("if true { print(1) }\nprint(2)").tokenize()).parse()
+        self.assertEqual(len(program.statements), 2)
+
+    def test_else_on_next_line_stays_attached_to_if(self):
+        program = Parser(Lexer("if true { print(1) }\nelse { print(2) }\nprint(3)").tokenize()).parse()
+        self.assertEqual(len(program.statements), 2)
+
     def test_parser_rejects_missing_expression(self):
         with self.assertRaises(ParseError):
             Parser(Lexer("let value =").tokenize()).parse()
