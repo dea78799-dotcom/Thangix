@@ -269,9 +269,13 @@ _LANGUAGE_CATALOG = [
     {"code": "en", "name": "English", "native_name": "English"},
     {"code": "es", "name": "Spanish", "native_name": "Español"},
     {"code": "fr", "name": "French", "native_name": "Français"},
+    {"code": "el", "name": "Greek", "native_name": "Ελληνικά"},
+    {"code": "he", "name": "Hebrew", "native_name": "עברית"},
     {"code": "hi", "name": "Hindi", "native_name": "हिन्दी"},
+    {"code": "hy", "name": "Armenian", "native_name": "Հայերեն"},
     {"code": "id", "name": "Indonesian", "native_name": "Bahasa Indonesia"},
     {"code": "it", "name": "Italian", "native_name": "Italiano"},
+    {"code": "ka", "name": "Georgian", "native_name": "ქართული"},
     {"code": "ja", "name": "Japanese", "native_name": "日本語"},
     {"code": "ko", "name": "Korean", "native_name": "한국어"},
     {"code": "pt", "name": "Portuguese", "native_name": "Português"},
@@ -462,7 +466,7 @@ def _detect_language(text):
     top_code, top_score = ranked[0]
     second_score = ranked[1][1] if len(ranked) > 1 else 0
     confidence = min(0.99, 0.55 + 0.12 * top_score + 0.06 * max(0, top_score - second_score))
-    if top_score < 1 or confidence < 0.62:
+    if top_score < 2 or confidence < 0.62:
         return {"language": "Unknown", "code": None, "confidence": round(confidence, 3), "alternatives": []}
     alternatives = [
         {"code": code, "confidence": round(min(0.99, 0.55 + 0.12 * score), 3)}
