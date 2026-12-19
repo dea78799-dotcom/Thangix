@@ -279,6 +279,32 @@ else {}"""
         self.assertIsNotNone(inner.else_branch)
         self.assertIsNotNone(outer.else_branch)
 
+    def test_block_headers_accept_newlines_but_reject_semicolons(self):
+        valid_sources = (
+            "if true\\n{}",
+            "while true\\n{}",
+            "for item in []\\n{}",
+            "fn run()\\n{}",
+            "struct Item\\n{}",
+            "try\\n{}\\ncatch (error)\\n{}",
+        )
+        invalid_sources = (
+            "if true ; {}",
+            "while true ; {}",
+            "for item in [] ; {}",
+            "fn run() ; {}",
+            "struct Item ; {}",
+            "try ; {} catch (error) {}",
+            "try {} catch (error) ; {}",
+        )
+        for source in valid_sources:
+            with self.subTest(source=source):
+                Parser(Lexer(source).tokenize()).parse()
+        for source in invalid_sources:
+            with self.subTest(source=source):
+                with self.assertRaises(ParseError):
+                    Parser(Lexer(source).tokenize()).parse()
+
     def test_try_catch_after_newline_is_accepted(self):
         program = Parser(Lexer("try {}\ncatch (error) {}").tokenize()).parse()
         self.assertIsInstance(program.statements[0].statement, TryCatch)
