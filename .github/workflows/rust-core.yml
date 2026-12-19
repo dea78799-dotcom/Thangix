@@ -1,0 +1,41 @@
+name: Thangix Rust core
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "native/thangix-core/**"
+      - ".github/workflows/rust-core.yml"
+  push:
+    branches: [main]
+    paths:
+      - "native/thangix-core/**"
+      - ".github/workflows/rust-core.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thangix-rust-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-core:
+    name: Rust core checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        working-directory: native/thangix-core
+        run: cargo fmt --check
+      - name: Run unit tests
+        working-directory: native/thangix-core
+        run: cargo test --locked
+      - name: Run Clippy
+        working-directory: native/thangix-core
+        run: cargo clippy --all-targets --all-features -- -D warnings
