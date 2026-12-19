@@ -39,6 +39,8 @@ jobs:
             python-version: "3.12"
           - os: windows-latest
             python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -68,3 +70,5 @@ jobs:
         run: python -m thangix examples/structs.thx
       - name: Run standard library example
         run: python -m thangix examples/standard_library.thx
+      - name: Run device inspector example
+        run: python -m thangix examples/device_info.thx

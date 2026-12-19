@@ -6,6 +6,8 @@ from pathlib import Path, PureWindowsPath
 import random
 import time
 
+from .device import collect_device_info
+
 
 MAX_COLLECTION_ITEMS = 100_000
 MAX_STRING_LENGTH = 1_000_000
@@ -272,6 +274,7 @@ MODULES = {
     }),
     "io": (None, {}),
     "file": (None, {}),
+    "device": (None, {}),
 }
 
 
@@ -281,6 +284,8 @@ class StandardModule:
             raise StandardLibraryError(f"Unknown standard module '{name}'", code="E3001", hint="Import a module listed in the Thangix standard-library documentation.")
         self.name = name
         self.function, self.constants = MODULES[name]
+        if name == "device":
+            self.constants = collect_device_info()
         self.input_fn = input_fn
         self.output = output
         self.stringify = stringify

@@ -68,6 +68,44 @@ with normal dictionary indexing, including nested objects and arrays.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
 
+### device
+
+The `device` module captures a read-only snapshot of host hardware when imported.
+The snapshot's scalar members cannot be reassigned through the Thangix language.
+Importing `device` again creates a new snapshot; a previously stored module reference
+continues to expose its original snapshot. A new runtime also captures a fresh snapshot.
+The module does not require third-party packages and does not execute shell commands.
+
+- `device.type`: detected form factor; may be `android_phone_or_tablet`,
+  `laptop`, `desktop`, or an explicit unknown/ambiguous category.
+- `device.model`, `device.manufacturer`: model and vendor when exposed by the OS.
+- `device.os_name`, `device.os_version`, `device.architecture`.
+- `device.cpu_name`, `device.cpu_cores`: processor label and logical CPU count.
+- `device.ram_total_bytes`, `device.ram_available_bytes`,
+  `device.ram_used_bytes`, `device.ram_total_gib`, `device.ram_available_gib`.
+- `device.gpu_name`: GPU model/driver label when exposed through supported system files.
+- `device.storage_path`, `device.storage_total_bytes`,
+  `device.storage_free_bytes`, `device.storage_used_bytes`,
+  `device.storage_total_gib`, `device.storage_free_gib`.
+
+Unavailable numeric measurements are `null`; unavailable text values use
+`unknown`. On Android, public system properties are read through the native
+system-property API and RAM is read from `/proc/meminfo`. ARM CPU implementer/part
+identifiers are decoded only when a known mapping is available. If Android exposes
+only the generic `mali` EGL stack property and no GPU sysfs model, the GPU label
+reports the Mali family while explicitly marking the exact model unavailable.
+RAM and GPU availability vary by platform and permissions. `ram_available_bytes`
+uses the operating system's available-memory estimate where provided; on Linux systems
+without `MemAvailable`, Thangix falls back to `MemFree + Buffers + Cached`, which is
+an approximation. `ram_used_bytes` is calculated as total system RAM minus available
+system RAM; it is not the memory consumed by the Thangix process.
+On Android, the type identifies an Android phone/tablet family but does not distinguish
+phones from tablets. On macOS, MacBook models are identified as laptops when the system
+model is available; some Mac systems may remain ambiguous. Storage describes the
+filesystem containing the Thangix runtime's home directory, not necessarily all
+physical storage partitions. CPU core count is the logical processor count, not the
+number of physical cores.
+
 ### io
 - `io.print(value, ...)`: writes values separated by spaces.
 - `io.read_line([prompt])`: reads one line of text.

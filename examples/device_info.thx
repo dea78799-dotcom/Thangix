@@ -1,0 +1,33 @@
+// Thangix Hardware Inspector v1
+import device
+
+print("===== THANGIX HARDWARE INSPECTOR =====")
+print("Device type:", device.type)
+print("Manufacturer:", device.manufacturer)
+print("Model:", device.model)
+print("Operating system:", device.os_name)
+print("OS version:", device.os_version)
+print("Architecture:", device.architecture)
+
+print("")
+print("--- CPU ---")
+print("Processor:", device.cpu_name)
+print("Logical CPU cores:", device.cpu_cores)
+
+print("")
+print("--- MEMORY ---")
+print("Total RAM (GiB):", device.ram_total_gib)
+print("Available RAM (GiB):", device.ram_available_gib)
+print("Used RAM (bytes):", device.ram_used_bytes)
+
+print("")
+print("--- GPU ---")
+print("GPU:", device.gpu_name)
+
+print("")
+print("--- STORAGE ---")
+print("Storage location:", device.storage_path)
+print("Total storage (GiB):", device.storage_total_gib)
+print("Free storage (GiB):", device.storage_free_gib)
+print("Used storage (bytes):", device.storage_used_bytes)
+print("===== INSPECTION COMPLETE =====")

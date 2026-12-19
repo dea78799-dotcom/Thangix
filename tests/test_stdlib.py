@@ -299,6 +299,146 @@ class StandardLibraryTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E3009")
         self.assertTrue(caught.exception.hint)
 
+
+    def test_device_module_exposes_hardware_snapshot(self):
+        output = self.execute(
+            "import device\n"
+            "print(device.os_name != \"\")\n"
+            "print(device.architecture != \"\")\n"
+            "print(device.cpu_cores > 0)\n"
+            "print(device.ram_total_bytes == null or device.ram_total_bytes > 0)\n"
+            "print(device.storage_total_bytes == null or device.storage_total_bytes > 0)"
+        )
+        self.assertEqual(output, ["true", "true", "true", "true", "true"])
+
+    def test_device_module_unknown_members_are_rejected(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "has no member"):
+            self.execute("import device\nprint(device.not_a_real_property)")
+
+    def test_device_detection_identifies_android_without_shell_commands(self):
+        from thangix.device import _device_type
+        self.assertEqual(_device_type(True), "android_phone_or_tablet")
+
+    def test_android_memory_uses_proc_meminfo(self):
+        from unittest.mock import patch
+        from thangix.device import _memory
+        meminfo = "MemTotal: 3841420 kB\nMemAvailable: 812900 kB\n"
+        with patch("thangix.device.platform.system", return_value="Android"), patch(
+            "thangix.device._read", return_value=meminfo
+        ):
+            total, available = _memory()
+        self.assertEqual(total, 3841420 * 1024)
+        self.assertEqual(available, 812900 * 1024)
+
+    def test_android_arm_cpu_part_is_decoded(self):
+        from unittest.mock import patch
+        from thangix.device import _cpu_name
+        cpuinfo = (
+            "processor : 0\nCPU implementer : 0x41\nCPU part : 0xd05\n"
+            "processor : 1\nCPU implementer : 0x41\nCPU part : 0xd05\n"
+        )
+        with patch("thangix.device.platform.system", return_value="Android"), patch(
+            "thangix.device._read", return_value=cpuinfo
+        ):
+            self.assertEqual(_cpu_name(), "ARM Cortex-A55")
+
+    def test_android_cpu_part_without_implementer_does_not_crash(self):
+        from unittest.mock import patch
+        from thangix.device import _cpu_name
+        with patch("thangix.device.platform.system", return_value="Android"), patch(
+            "thangix.device._read", return_value="processor : 0\nCPU part : 0xd05\n"
+        ), patch("thangix.device.platform.processor", return_value=""), patch(
+            "thangix.device.platform.machine", return_value="aarch64"
+        ):
+            self.assertEqual(_cpu_name(), "aarch64")
+
+    def test_android_cpu_implementer_does_not_leak_between_cores(self):
+        from unittest.mock import patch
+        from thangix.device import _cpu_name
+        cpuinfo = (
+            "processor : 0\nCPU implementer : 0x41\nCPU part : 0xd05\n"
+            "processor : 1\nCPU part : 0xd0a\n"
+        )
+        with patch("thangix.device.platform.system", return_value="Android"), patch(
+            "thangix.device._read", return_value=cpuinfo
+        ):
+            self.assertEqual(_cpu_name(), "ARM Cortex-A55")
+
+    def test_android_heterogeneous_arm_cores_are_all_reported(self):
+        from unittest.mock import patch
+        from thangix.device import _cpu_name
+        cpuinfo = (
+            "processor : 0\nCPU implementer : 0x41\nCPU part : 0xd05\n"
+            "processor : 1\nCPU implementer : 0x41\nCPU part : 0xd0a\n"
+        )
+        with patch("thangix.device.platform.system", return_value="Android"), patch(
+            "thangix.device._read", return_value=cpuinfo
+        ):
+            self.assertEqual(_cpu_name(), "ARM Cortex-A55 + Cortex-A75")
+
+    def test_android_gpu_egl_property_is_reported_as_family_only(self):
+        from unittest.mock import patch
+        from thangix.device import _gpu_name
+        # Isolate Android's EGL fallback from host GPU devices (e.g. CI Hyper-V DRM).
+        with patch("thangix.device._read", return_value=""), patch(
+            "thangix.device.Path.glob", return_value=[]
+        ):
+            self.assertEqual(
+                _gpu_name({"ro.hardware.egl": "mali"}),
+                "Mali GPU (exact model unavailable)",
+            )
+
+    def test_linux_device_detection_tolerates_power_supply_permission_error(self):
+        from unittest.mock import patch
+        from thangix.device import _device_type
+
+        with patch("thangix.device.platform.system", return_value="Linux"), patch(
+            "thangix.device._read", return_value=""
+        ), patch(
+            "thangix.device.Path.glob", side_effect=PermissionError("permission denied")
+        ):
+            self.assertEqual(_device_type(False), "linux_pc_unknown_form_factor")
+
+    def test_windows_unknown_battery_status_keeps_form_factor_unknown(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from thangix.device import _device_type
+
+        def get_power_status(pointer):
+            pointer._obj.BatteryFlag = 0
+            return 1
+
+        kernel32 = SimpleNamespace(GetSystemPowerStatus=get_power_status)
+        with patch("thangix.device.platform.system", return_value="Windows"), patch(
+            "thangix.device.ctypes.windll",
+            SimpleNamespace(kernel32=kernel32),
+            create=True,
+        ):
+            self.assertEqual(_device_type(False), "windows_pc_unknown_form_factor")
+
+    def test_device_detection_identifies_macbook(self):
+        from unittest.mock import patch
+        from thangix.device import _device_type
+        with patch("thangix.device.platform.system", return_value="Darwin"), patch(
+            "thangix.device._model", return_value="MacBookPro18,3"
+        ):
+            self.assertEqual(_device_type(False), "laptop")
+
+    def test_device_snapshot_has_stable_schema(self):
+        from thangix.device import collect_device_info
+        info = collect_device_info()
+        required = {
+            "type", "model", "manufacturer", "os_name", "os_version",
+            "architecture", "cpu_name", "cpu_cores", "ram_total_bytes",
+            "ram_available_bytes", "ram_used_bytes", "gpu_name",
+            "storage_total_bytes", "storage_free_bytes",
+        }
+        self.assertTrue(required.issubset(info))
+        self.assertIsInstance(info["cpu_cores"], int)
+        self.assertGreater(info["cpu_cores"], 0)
+        self.assertIsInstance(info["os_name"], str)
+        self.assertIsInstance(info["gpu_name"], str)
+
     def test_wrong_module_argument_type(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):
             self.execute("import string\nstring.upper(42)")
