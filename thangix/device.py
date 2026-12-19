@@ -3,6 +3,7 @@ import ctypes
 import os
 import platform
 import shutil
+import sys
 from pathlib import Path
 
 
@@ -37,7 +38,35 @@ def _android_properties():
     return _properties(("/system/build.prop", "/system/system/build.prop"))
 
 
+def _mac_sysctl(name):
+    try:
+        library = ctypes.CDLL(None)
+        query = library.sysctlbyname
+        query.argtypes = [
+            ctypes.c_char_p, ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t,
+        ]
+        query.restype = ctypes.c_int
+        size = ctypes.c_size_t(0)
+        encoded = name.encode("ascii")
+        if query(encoded, None, ctypes.byref(size), None, 0) != 0 or not size.value:
+            return ""
+        buffer = ctypes.create_string_buffer(size.value)
+        if query(encoded, buffer, ctypes.byref(size), None, 0) != 0:
+            return ""
+        raw = buffer.raw[:size.value].rstrip(b"\\x00")
+        if name == "hw.memsize":
+            return str(int.from_bytes(raw, byteorder=sys.byteorder))
+        return raw.decode("utf-8", errors="replace").strip()
+    except (AttributeError, OSError, ValueError):
+        return ""
+
+
 def _cpu_name():
+    if platform.system() == "Darwin":
+        value = _mac_sysctl("machdep.cpu.brand_string")
+        if value:
+            return value
     info = _read("/proc/cpuinfo")
     preferred = ("model name", "hardware", "processor", "model")
     values = {}
@@ -56,6 +85,10 @@ def _cpu_name():
 
 
 def _model(android, properties):
+    if platform.system() == "Darwin":
+        value = _mac_sysctl("hw.model")
+        if value:
+            return value
     if android:
         value = properties.get("ro.product.model") or properties.get("ro.product.device")
         if value:
@@ -75,6 +108,8 @@ def _model(android, properties):
 
 
 def _manufacturer(android, properties):
+    if platform.system() == "Darwin":
+        return "Apple"
     if android:
         value = properties.get("ro.product.manufacturer") or properties.get("ro.product.brand")
         if value:
@@ -87,6 +122,10 @@ def _manufacturer(android, properties):
 
 
 def _memory():
+    if platform.system() == "Darwin":
+        total = _mac_sysctl("hw.memsize")
+        return (int(total), None) if total.isdigit() else (None, None)
+
     if platform.system() == "Windows":
         class MemoryStatus(ctypes.Structure):
             _fields_ = [
@@ -192,6 +231,11 @@ def _device_type(android):
         return "windows_pc_unknown_form_factor"
 
     if system == "Darwin":
+        model = _model(False, {})
+        if model.startswith("MacBook"):
+            return "laptop"
+        if model.startswith(("iMac", "Macmini", "MacPro", "MacStudio")):
+            return "desktop"
         return "mac_unknown_form_factor"
     return _UNKNOWN
 
@@ -215,7 +259,8 @@ def collect_device_info():
         "Darwin": "macOS",
     }.get(system, system or _UNKNOWN)
 
-    os_version = platform.release() or _UNKNOWN
+    os_version = platform.mac_ver()[0] if system == "Darwin" else platform.release()
+    os_version = os_version or _UNKNOWN
     if android:
         os_version = (
             properties.get("ro.build.version.release")
