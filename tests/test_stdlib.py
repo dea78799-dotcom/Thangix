@@ -7,7 +7,7 @@ from pathlib import Path
 from thangix.cli import run_source
 from thangix.parser import ParseError
 from thangix.runtime import RuntimeErrorThangix
-from thangix.stdlib import _language_timezone
+from thangix.stdlib import UnsupportedLanguageError, _language_country, _language_tag, _language_timezone
 
 
 class StandardLibraryTests(unittest.TestCase):
@@ -142,6 +142,58 @@ class StandardLibraryTests(unittest.TestCase):
             'print(result["code"])'
         )
         self.assertEqual(result, ["vi"])
+
+    def test_language_detection_ignores_sparse_foreign_scripts(self):
+        cases = (
+            ("This is a test α", "el"),
+            ("This is a test αβ", "el"),
+            ("This is a test あ", "ja"),
+        )
+        for text, incorrect_code in cases:
+            with self.subTest(text=text):
+                output = self.execute(
+                    'import language\\n'
+                    f'let result = language.detect("{text}")\\n'
+                    f'print(result["code"] != "{incorrect_code}")'
+                )
+                self.assertEqual(output, ["true"])
+
+    def test_language_tags_accept_valid_bcp47_structures(self):
+        cases = {
+            "zh-cmn-Hans-CN": "zh-cmn-Hans-CN",
+            "en-US-u-ca-gregory": "en-US-u-ca-gregory",
+            "de-CH-1901": "de-CH-1901",
+            "en-x-private": "en-x-private",
+            "abcdefgh": "abcdefgh",
+        }
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                self.assertEqual(_language_tag(value), expected)
+
+    def test_language_tags_reject_invalid_bcp47_structures(self):
+        for value in ("en-US-GB", "en-a", "en-x", "en-abcde-abcde", "en-u-ca-u-nu"):
+            with self.subTest(value=value):
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    self.execute(f'import language\\nlanguage.translate("hello", "{value}")')
+                self.assertEqual(caught.exception.code, "E3014")
+
+    def test_locale_derived_country_has_no_geographic_confidence(self):
+        with patch.dict(os.environ, {"LC_ALL": "en_US.UTF-8"}):
+            country = _language_country()
+        self.assertEqual(country["code"], "US")
+        self.assertEqual(country["source"], "locale")
+        self.assertEqual(country["confidence"], 0.0)
+
+    def test_translation_provider_can_report_unsupported_language(self):
+        def provider(text, source_code, target_code):
+            raise UnsupportedLanguageError("unsupported")
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute(
+                'import language\\nlanguage.translate("Hello", "vi")',
+                language_provider=provider,
+            )
+        self.assertEqual(caught.exception.code, "E3013")
 
     def test_language_timezone_falls_back_for_invalid_zoneinfo_key(self):
         with patch.dict(os.environ, {"TZ": "/invalid/timezone/path"}):
