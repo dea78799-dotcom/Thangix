@@ -83,7 +83,7 @@ pub unsafe extern "C" fn thangix_execute_bytecode_v1(
         }
         Some(Value::Bool(value)) => {
             output.value_kind = 2;
-            output.value_i64 = i64::from(value);
+            output.value_i64 = if value { 1 } else { 0 };
         }
         None => {}
     }
