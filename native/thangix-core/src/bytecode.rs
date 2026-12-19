@@ -224,6 +224,7 @@ mod tests {
         assert_eq!(decode_program(&bytes), Err(DecodeError::InvalidOperand));
         let mut bytes = sample();
         bytes[HEADER_SIZE] = 0xff;
+        bytes[HEADER_SIZE + 1..HEADER_SIZE + INSTRUCTION_SIZE].fill(0);
         assert_eq!(decode_program(&bytes), Err(DecodeError::MissingHalt));
     }
 
