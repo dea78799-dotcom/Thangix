@@ -84,14 +84,14 @@ class RightStandardLibraryTests(unittest.TestCase):
         backend = MockPermissionBackend()
         backend.set_status("gamepad", "granted")
         output = self.execute(
-            'import right\\nif right.check("gamepad") == "granted" {\\n'
-            'print("gamepad-ready")\\n} else {\\nprint("blocked")\\n}',
+            'import right\nif right.check("gamepad") == "granted" {\n'
+            'print("gamepad-ready")\n} else {\nprint("blocked")\n}',
             permission_backend=backend,
         )
         self.assertEqual(output, ["gamepad-ready"])
         backend.revoke("gamepad")
         output = self.execute(
-            'import right\\nprint(right.status("gamepad"))',
+            'import right\nprint(right.status("gamepad"))',
             permission_backend=backend,
         )
         self.assertEqual(output, ["denied"])
