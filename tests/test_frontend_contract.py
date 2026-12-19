@@ -235,16 +235,18 @@ class ParserContractTests(unittest.TestCase):
         with self.assertRaises(ParseError):
             Parser(Lexer("let data = {1: \"value\"}").tokenize()).parse()
 
-    def test_struct_members_require_statement_separators(self):
-        for source in (
-            "struct Item { name age }",
-            "struct Item { name fn run() {} }",
-            "struct Item { fn first() {} fn second() {} }",
-        ):
+    def test_struct_members_accept_compact_same_line_syntax(self):
+        cases = (
+            ("struct Item { name age }", ["name", "age"], []),
+            ("struct Item { name fn run() {} }", ["name"], ["run"]),
+            ("struct Item { fn first() {} fn second() {} }", [], ["first", "second"]),
+        )
+        for source, expected_fields, expected_methods in cases:
             with self.subTest(source=source):
-                with self.assertRaises(ParseError) as caught:
-                    Parser(Lexer(source).tokenize()).parse()
-                self.assertEqual(caught.exception.code, "E0106")
+                program = Parser(Lexer(source).tokenize()).parse()
+                statement = program.statements[0].statement
+                self.assertEqual(statement.fields, expected_fields)
+                self.assertEqual([method.name for method in statement.methods], expected_methods)
 
     def test_struct_members_accept_newline_and_semicolon_separators(self):
         program = Parser(Lexer("struct Item { name; age\nfn run() {} }").tokenize()).parse()
