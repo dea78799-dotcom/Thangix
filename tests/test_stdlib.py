@@ -164,11 +164,20 @@ class StandardLibraryTests(unittest.TestCase):
             "en-US-u-ca-gregory": "en-US-u-ca-gregory",
             "de-CH-1901": "de-CH-1901",
             "en-x-private": "en-x-private",
+            "x-private": "x-private",
             "abcdefgh": "abcdefgh",
         }
         for value, expected in cases.items():
             with self.subTest(value=value):
                 self.assertEqual(_language_tag(value), expected)
+
+    def test_language_detection_handles_japanese_han_and_kana_together(self):
+        output = self.execute(
+            'import language\\n'
+            'let result = language.detect("漢字かな")\\n'
+            'print(result["code"])'
+        )
+        self.assertEqual(output, ["ja"])
 
     def test_language_tags_reject_invalid_bcp47_structures(self):
         for value in ("en-US-GB", "en-a", "en-x", "en-abcde-abcde", "en-u-ca-u-nu"):
