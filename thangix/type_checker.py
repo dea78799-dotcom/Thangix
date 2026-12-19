@@ -34,6 +34,7 @@ class TypeScope:
                 previous = scope.values[name]
                 scope.values[name] = previous if previous == value else ANY
                 return
+            scope = scope.parent
 
     def assign_exact(self, name, value):
         scope = self
@@ -278,6 +279,8 @@ class TypeChecker:
                     self.scope.widen_collection(node.arguments[0].name, argument_types[1])
                 if node.name == "pop" and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
+                if node.name == "choice" and argument_types and argument_types[0].kind == "Array":
+                    return argument_types[0].arguments[0]
                 return result
             callee_type = self.scope.get(node.name)
             if callee_type.kind == "Struct":
@@ -309,7 +312,7 @@ class TypeChecker:
                 result = self._check_signature(f"{object_type.name}.{node.name}", signature, argument_types)
                 if object_type.name == "list" and node.name == "push" and node.arguments and isinstance(node.arguments[0], ast.Variable):
                     self.scope.widen_collection(node.arguments[0].name, argument_types[1])
-                if node.name == "pop" and argument_types and argument_types[0].kind == "Array":
+                if node.name in ("pop", "choice") and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
                 if node.name in ("copy", "sort", "reverse", "unique") and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0]
