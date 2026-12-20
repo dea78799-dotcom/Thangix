@@ -229,7 +229,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_function_return_type_uses_local_variable_inference(self):
         source = (
-            'fn answer() { let value = 42\n return value }\n'
+            'fn answer() { let value = 0\n value = 42\n return value }\n'
             'let result = answer()\n'
             'print(result + 1)'
         )
