@@ -708,6 +708,13 @@ class TypeChecker:
                 summary = ("unknown", None)
             if summary is not None:
                 kind, value = summary
+                if (
+                    self._active_return_parameter_ids is not None
+                    and kind in ("nested_parameter", "nested_binding", "nested_field", "unknown", "ambiguous")
+                ):
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
+                    return
                 if kind == "binding":
                     self.scope.bind_alias_to_id(name, value)
                     self.scope.set_alias_source(name, summary)
