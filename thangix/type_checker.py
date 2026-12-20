@@ -521,7 +521,7 @@ class TypeChecker:
             key = node.index.value if isinstance(node.index, ast.Literal) and isinstance(node.index.value, str) else None
             return self._check_index(collection_type, index_type, key=key)
         if isinstance(node, ast.Call):
-            if node.name == "push" and node.arguments:
+            if node.name in ("push", "pop") and node.arguments:
                 self._mark_parameter_mutation(node.arguments[0])
             argument_types = [self._expression(argument) for argument in node.arguments]
             signature = BUILTINS.get(node.name)
@@ -582,7 +582,12 @@ class TypeChecker:
             return UNKNOWN
         if isinstance(node, ast.MethodCall):
             object_type = self._expression(node.object)
-            if object_type.kind == "Module" and object_type.name == "list" and node.name == "push" and node.arguments:
+            if (
+                object_type.kind == "Module"
+                and object_type.name == "list"
+                and node.name in ("push", "pop", "sort", "reverse")
+                and node.arguments
+            ):
                 self._mark_parameter_mutation(node.arguments[0])
             argument_types = [self._expression(argument) for argument in node.arguments]
             if object_type.kind == "Module":
