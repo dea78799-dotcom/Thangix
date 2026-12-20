@@ -133,7 +133,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_check_command_runs_semantic_analysis_before_type_analysis(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ordering.thx"
-            path.write_text('let value = missing + "text"\\n', encoding="utf-8")
+            path.write_text('let value = missing + "text"\n', encoding="utf-8")
             result, _, stderr = self.invoke(["check", str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E5001]", stderr)
@@ -142,7 +142,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_check_command_never_enters_runtime_execution_path(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "static_only.thx"
-            path.write_text('print("must not execute")\\n', encoding="utf-8")
+            path.write_text('print("must not execute")\n', encoding="utf-8")
             with patch("thangix.cli.run_source", side_effect=AssertionError("runtime path invoked")):
                 with patch("thangix.cli.Interpreter.run", side_effect=AssertionError("interpreter invoked")):
                     result, stdout, stderr = self.invoke(["check", str(path)])
