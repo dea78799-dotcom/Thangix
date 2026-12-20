@@ -1032,6 +1032,43 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("matrix"), ANY)
         self.assertIs(checker.scope.get("row"), ANY)
 
+    def test_nested_collection_return_from_parameter_invalidates_parent_binding(self):
+        source = (
+            'fn get_row(matrix) { return matrix[0] }\\n'
+            'let matrix = [[1]]\\n'
+            'let row = get_row(matrix)\\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_nested_collection_return_from_parameter_through_helper_invalidates_parent(self):
+        source = (
+            'fn get_row(matrix) { return matrix[0] }\\n'
+            'fn forward(matrix) { return get_row(matrix) }\\n'
+            'let matrix = [[1]]\\n'
+            'let row = forward(matrix)\\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_nested_collection_return_from_local_binding_is_fresh(self):
+        source = (
+            'let values = [1]\\n'
+            'fn fresh_row() { let local = [[2]]\\n return local[0] }\\n'
+            'let row = fresh_row()\\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
     def test_shadowed_local_collection_return_does_not_alias_outer_binding(self):
         source = (
             'let values = [1]\n'
