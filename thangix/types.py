@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 
 
+MAX_UNION_MEMBERS = 64
+MAX_TYPE_DEPTH = 128
+
+
 @dataclass(frozen=True, slots=True)
 class Type:
     kind: str
@@ -9,6 +13,9 @@ class Type:
     parameters: tuple["Type", ...] = ()
     return_type: "Type | None" = None
     fields: tuple[tuple[str, "Type"], ...] | None = None
+
+    def __post_init__(self):
+        _validate_type_shape(self)
 
     def __str__(self):
         if self.kind == "Array":
@@ -27,6 +34,88 @@ class Type:
         return self.kind
 
 
+def _validate_type_shape(value, depth=0):
+    if depth > MAX_TYPE_DEPTH:
+        raise ValueError(f"type nesting exceeds {MAX_TYPE_DEPTH} levels")
+    if not isinstance(value, Type):
+        raise TypeError("expected a Thangix Type")
+    if not isinstance(value.kind, str):
+        raise TypeError("type kind must be a string")
+
+    primitive = {"Null", "Bool", "Int", "Float", "String", "Any", "Unknown"}
+    if value.kind in primitive:
+        valid = (
+            value.name is None and value.arguments == ()
+            and value.parameters == () and value.return_type is None
+            and value.fields is None
+        )
+    elif value.kind == "Array":
+        valid = (
+            value.name is None and isinstance(value.arguments, tuple)
+            and len(value.arguments) == 1 and value.parameters == ()
+            and value.return_type is None and value.fields is None
+        )
+        if valid:
+            _validate_type_shape(value.arguments[0], depth + 1)
+    elif value.kind == "Dict":
+        valid = (
+            value.name is None and isinstance(value.arguments, tuple)
+            and len(value.arguments) == 2 and value.parameters == ()
+            and value.return_type is None
+            and (value.fields is None or isinstance(value.fields, tuple))
+        )
+        if valid:
+            _validate_type_shape(value.arguments[0], depth + 1)
+            _validate_type_shape(value.arguments[1], depth + 1)
+            valid = value.arguments[0].kind == "String"
+        if valid and value.fields is not None:
+            seen = set()
+            for item in value.fields:
+                if not isinstance(item, tuple) or len(item) != 2:
+                    valid = False
+                    break
+                key, field_type = item
+                if not isinstance(key, str) or key in seen:
+                    valid = False
+                    break
+                seen.add(key)
+                _validate_type_shape(field_type, depth + 1)
+    elif value.kind in ("Struct", "Module"):
+        valid = (
+            isinstance(value.name, str) and bool(value.name)
+            and value.arguments == () and value.parameters == ()
+            and value.return_type is None and value.fields is None
+        )
+    elif value.kind == "Function":
+        valid = (
+            value.name is None and value.arguments == ()
+            and isinstance(value.parameters, tuple)
+            and isinstance(value.return_type, Type) and value.fields is None
+        )
+        if valid:
+            for parameter in value.parameters:
+                _validate_type_shape(parameter, depth + 1)
+            _validate_type_shape(value.return_type, depth + 1)
+    elif value.kind == "Union":
+        valid = (
+            value.name is None and isinstance(value.arguments, tuple)
+            and 2 <= len(value.arguments) <= MAX_UNION_MEMBERS
+            and value.parameters == () and value.return_type is None
+            and value.fields is None
+        )
+        if valid:
+            for member in value.arguments:
+                _validate_type_shape(member, depth + 1)
+                if member.kind in ("Union", "Any", "Unknown"):
+                    valid = False
+            valid = valid and len(set(value.arguments)) == len(value.arguments)
+    else:
+        valid = False
+
+    if not valid:
+        raise ValueError(f"invalid shape for Thangix type '{value.kind}'")
+
+
 NULL = Type("Null")
 BOOL = Type("Bool")
 INT = Type("Int")
@@ -34,7 +123,6 @@ FLOAT = Type("Float")
 STRING = Type("String")
 ANY = Type("Any")
 UNKNOWN = Type("Unknown")
-MAX_UNION_MEMBERS = 64
 
 
 def array_of(element_type):
