@@ -191,6 +191,42 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn emits_object_for_backedge_to_ir_entry_and_unit_return() {
+        let source = ir::Function {
+            entry: ir::BlockId(0),
+            result_type: ir::ValueType::Unit,
+            blocks: vec![
+                ir::BasicBlock {
+                    id: ir::BlockId(1),
+                    params: Vec::new(),
+                    instructions: Vec::new(),
+                    terminator: Some(ir::Terminator::Return { value: None }),
+                },
+                ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::ConstBool(false),
+                    }],
+                    terminator: Some(ir::Terminator::BranchBool {
+                        condition: ir::ValueId(0),
+                        then_target: ir::BlockId(0),
+                        then_args: Vec::new(),
+                        else_target: ir::BlockId(1),
+                        else_args: Vec::new(),
+                    }),
+                },
+            ],
+        };
+
+        let bytes = emit_object_for(&source)
+            .expect("IR-entry backedge and unit return lower to an object");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
+    }
+
     #[test]
     fn emits_object_for_boolean_block_parameter() {
         let source = ir::Function {
