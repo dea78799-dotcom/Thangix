@@ -425,33 +425,39 @@ mod tests {
             (status, value)
         }
 
+        fn format_thxb_hex(bytes: &[u8]) -> String {
+            bytes.iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join("")
+        }
+
         fn assert_program_parity(name: &str, code: &[vm::Instruction]) {
-            eprintln!("native parity case: {name}");
             let bytes = encode_thxb(code);
-            let decoded = bytecode::decode_program(&bytes).expect("decode THXB test program");
+            let case = format!("{name}; THXB={}", format_thxb_hex(&bytes));
+            eprintln!("native parity case: {case}");
+            let decoded = bytecode::decode_program(&bytes)
+                .unwrap_or_else(|error| panic!("{case}: decode THXB: {error:?}"));
             let vm_result = vm::execute(
                 &decoded.instructions,
                 decoded.local_count,
                 vm::DEFAULT_MAX_STEPS,
             );
             let source = ir_builder::build_ir(&decoded)
-                .unwrap_or_else(|error| panic!("{name}: build verified IR from THXB: {error:?}"));
+                .unwrap_or_else(|error| panic!("{case}: build verified IR: {error:?}"));
             let (native_status, native_value) = run_native(&source);
 
             match vm_result {
                 Ok(result) => {
-                    assert_eq!(native_status, 0, "{name}: native status");
+                    assert_eq!(native_status, 0, "{case}: native status");
                     let expected = match result.value {
                         Some(vm::Value::Int(value)) => value,
                         Some(vm::Value::Bool(value)) => if value { 1 } else { 0 },
                         None => 0,
                     };
-                    assert_eq!(native_value, expected, "{name}: native result");
+                    assert_eq!(native_value, expected, "{case}: native result");
                 }
                 Err(vm::VmError::ArithmeticOverflow) => {
-                    assert_eq!(native_status, 13, "{name}: overflow status");
+                    assert_eq!(native_status, 13, "{case}: overflow status");
                 }
-                other => panic!("{name}: unexpected VM result: {other:?}"),
+                other => panic!("{case}: unexpected VM result: {other:?}"),
             }
         }
 
@@ -756,6 +762,121 @@ mod tests {
                 code.push(instruction(vm::Opcode::Halt, 0));
                 assert!(code.len() <= MAX_PROGRAM_INSTRUCTIONS);
                 assert_program_parity(&format!("generated boolean composition {case_index}"), &code);
+            }
+        }
+
+        #[test]
+        fn seeded_nested_merge_branch_loop_and_overflow_cfgs_match_vm() {
+            const MAX_PROGRAM_INSTRUCTIONS: usize = 128;
+            let mut seed = 0x4544_4745_5f43_4647_u64;
+            let merge_values = [i64::MIN, i64::MAX, -23, -1, 0, 1, 9, 41];
+
+            // Four distinct predecessors feed one merge block. Every nested
+            // branch path must preserve the same stack shape and value type.
+            for outer in [false, true] {
+                for inner in [false, true] {
+                    for alternate in [false, true] {
+                        let a = merge_values[(next_seed(&mut seed) as usize) % merge_values.len()];
+                        let b = merge_values[(next_seed(&mut seed) as usize) % merge_values.len()];
+                        let c = merge_values[(next_seed(&mut seed) as usize) % merge_values.len()];
+                        let d = merge_values[(next_seed(&mut seed) as usize) % merge_values.len()];
+                        let code = [
+                            instruction(vm::Opcode::ConstBool, if outer { 1 } else { 0 }),
+                            instruction(vm::Opcode::JumpIfFalse, 8),
+                            instruction(vm::Opcode::ConstBool, if inner { 1 } else { 0 }),
+                            instruction(vm::Opcode::JumpIfFalse, 6),
+                            instruction(vm::Opcode::ConstInt, a),
+                            instruction(vm::Opcode::Jump, 13),
+                            instruction(vm::Opcode::ConstInt, b),
+                            instruction(vm::Opcode::Jump, 13),
+                            instruction(vm::Opcode::ConstBool, if alternate { 1 } else { 0 }),
+                            instruction(vm::Opcode::JumpIfFalse, 12),
+                            instruction(vm::Opcode::ConstInt, c),
+                            instruction(vm::Opcode::Jump, 13),
+                            instruction(vm::Opcode::ConstInt, d),
+                            instruction(vm::Opcode::Halt, 0),
+                        ];
+                        assert!(code.len() <= MAX_PROGRAM_INSTRUCTIONS);
+                        assert_program_parity(
+                            &format!("four-predecessor nested merge outer={outer} inner={inner} alternate={alternate}"),
+                            &code,
+                        );
+                    }
+                }
+            }
+
+            // The overflow operation is reachable only on one side of the
+            // branch. The other side must still return its ordinary result.
+            for overflow_branch in [false, true] {
+                let code = [
+                    instruction(vm::Opcode::ConstBool, if overflow_branch { 1 } else { 0 }),
+                    instruction(vm::Opcode::JumpIfFalse, 6),
+                    instruction(vm::Opcode::ConstInt, i64::MAX),
+                    instruction(vm::Opcode::ConstInt, 1),
+                    instruction(vm::Opcode::Add, 0),
+                    instruction(vm::Opcode::Jump, 9),
+                    instruction(vm::Opcode::ConstInt, 40),
+                    instruction(vm::Opcode::ConstInt, 2),
+                    instruction(vm::Opcode::Add, 0),
+                    instruction(vm::Opcode::Halt, 0),
+                ];
+                assert_program_parity(
+                    &format!("branch-local overflow overflow_branch={overflow_branch}"),
+                    &code,
+                );
+            }
+
+            // A branch either skips a bounded one-backedge loop or enters it.
+            // The loop carries its integer stack value through the header and
+            // exits after exactly one body execution.
+            let initial_values = [i64::MIN, i64::MAX, -7, -1, 0, 1, 7, 19];
+            let deltas = [-2_i64, -1, 0, 1, 2, 3, -3, 2];
+            for case_index in 0..8 {
+                let initial = initial_values[(next_seed(&mut seed) as usize) % initial_values.len()];
+                let delta = deltas[(next_seed(&mut seed) as usize) % deltas.len()];
+                for enter_loop in [false, true] {
+                    let code = [
+                        instruction(vm::Opcode::ConstBool, if enter_loop { 1 } else { 0 }),
+                        instruction(vm::Opcode::JumpIfFalse, 10),
+                        instruction(vm::Opcode::ConstInt, initial),
+                        instruction(vm::Opcode::ConstBool, 1),
+                        instruction(vm::Opcode::Jump, 5),
+                        instruction(vm::Opcode::JumpIfFalse, 11),
+                        instruction(vm::Opcode::ConstInt, delta),
+                        instruction(vm::Opcode::Add, 0),
+                        instruction(vm::Opcode::ConstBool, 0),
+                        instruction(vm::Opcode::Jump, 5),
+                        instruction(vm::Opcode::ConstInt, 77),
+                        instruction(vm::Opcode::Halt, 0),
+                    ];
+                    assert!(code.len() <= MAX_PROGRAM_INSTRUCTIONS);
+                    assert_program_parity(
+                        &format!("branch-loop CFG case={case_index} enter_loop={enter_loop}"),
+                        &code,
+                    );
+                }
+            }
+
+            // Explicit checked-overflow edges inside the loop body.
+            for (initial, delta) in [(i64::MAX, 1_i64), (i64::MIN, -1_i64)] {
+                let code = [
+                    instruction(vm::Opcode::ConstBool, 1),
+                    instruction(vm::Opcode::JumpIfFalse, 10),
+                    instruction(vm::Opcode::ConstInt, initial),
+                    instruction(vm::Opcode::ConstBool, 1),
+                    instruction(vm::Opcode::Jump, 5),
+                    instruction(vm::Opcode::JumpIfFalse, 11),
+                    instruction(vm::Opcode::ConstInt, delta),
+                    instruction(vm::Opcode::Add, 0),
+                    instruction(vm::Opcode::ConstBool, 0),
+                    instruction(vm::Opcode::Jump, 5),
+                    instruction(vm::Opcode::ConstInt, 77),
+                    instruction(vm::Opcode::Halt, 0),
+                ];
+                assert_program_parity(
+                    &format!("loop-body overflow initial={initial} delta={delta}"),
+                    &code,
+                );
             }
         }
 
