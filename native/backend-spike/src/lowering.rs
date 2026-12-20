@@ -113,8 +113,8 @@ pub fn define_function(
         let entry = builder.create_block();
         let overflow_block = builder.create_block();
 
-        builder.append_block_params_for_function_params(entry);
         builder.switch_to_block(entry);
+        builder.append_block_params_for_function_params(entry);
         let mut output_ptr = builder.block_params(entry)[0];
 
         builder.switch_to_block(overflow_block);
