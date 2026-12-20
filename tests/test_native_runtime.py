@@ -10,7 +10,7 @@ from thangix.native_runtime import (
     execute_expression_compatible,
 )
 from thangix.parser import ExpressionStatement, Located, Parser
-from thangix.runtime import Interpreter
+from thangix.runtime import Interpreter, RuntimeErrorThangix
 
 
 LIBRARY = os.environ.get("THANGIX_NATIVE_LIBRARY")
@@ -34,6 +34,16 @@ class NativeCompilerIntegerBoundaryTests(unittest.TestCase):
     def test_positive_i64_overflowing_literal_is_rejected_for_fallback(self):
         with self.assertRaises(CompileError):
             compile_expression(parse_expression("9223372036854775808"))
+
+    def test_python_fallback_preserves_the_4096_bit_integer_limit(self):
+        boundary_value = 1 << 4095
+        boundary = execute_expression_compatible(parse_expression(str(boundary_value)))
+        self.assertEqual(boundary.value, boundary_value)
+        self.assertEqual(boundary.backend, "python")
+
+        over_limit = parse_expression(str(1 << 4096))
+        with self.assertRaises(RuntimeErrorThangix):
+            execute_expression_compatible(over_limit)
 
 
 @unittest.skipUnless(LIBRARY, "native library path is not configured")
