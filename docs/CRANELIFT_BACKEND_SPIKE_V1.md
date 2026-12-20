@@ -125,3 +125,15 @@ The Cranelift workflow now performs additional independent ELF checks on both Li
 - A downstream CI job downloads both host artifacts and requires the emitted x86-64 ELF object and committed `Cargo.lock` to be byte-identical using `cmp`; SHA-256 values are printed in the job log.
 
 This is a deterministic comparison for the pinned source, lockfile, and CI toolchain environment. It is not a universal reproducible-build guarantee, a complete x86-64 ABI conformance suite, or evidence of Android/Termux support. The AArch64 Linux job still emits and inspects an x86-64 object without executing it.
+
+
+## Strict ELF structure gate
+
+The CI inspection now treats the current standalone scalar object as an explicit ELF contract:
+- ELF64, little-endian, relocatable (ET_REL), x86-64 machine.
+- A non-empty .text section marked allocatable and executable (AX).
+- Exactly one thangix_spike_answer symbol matching FUNC, GLOBAL, and DEFAULT, with a non-zero symbol size and a defined section index.
+- No undefined global symbols.
+- No relocation entries for the current self-contained object.
+
+The zero-relocation requirement is intentionally scoped to the current backend-spike output. If a later lowering feature introduces legitimate external or section relocations, that contract must be revised with an explicit relocation allowlist and tests rather than weakening the check silently. These checks validate the emitted object structure; they do not certify a complete platform ABI or runtime loader.
