@@ -91,9 +91,11 @@ class SemanticAnalyzerTests(unittest.TestCase):
     def test_nested_function_can_capture_a_later_enclosing_binding(self):
         source = (
             "fn outer() {\n"
-            "  if true { fn inner() { return later } }\n"
-            "  let later = 7\n"
-            "  return inner()\n"
+            "  if true {\n"
+            "    fn inner() { return later }\n"
+            "    let later = 7\n"
+            "    return inner()\n"
+            "  }\n"
             "}\n"
             "print(outer())"
         )
@@ -102,9 +104,11 @@ class SemanticAnalyzerTests(unittest.TestCase):
     def test_nested_function_can_reference_a_later_enclosing_function(self):
         source = (
             "fn outer() {\n"
-            "  if true { fn inner() { return later() } }\n"
-            "  fn later() { return 9 }\n"
-            "  return inner()\n"
+            "  if true {\n"
+            "    fn inner() { return later() }\n"
+            "    fn later() { return 9 }\n"
+            "    return inner()\n"
+            "  }\n"
             "}\n"
             "print(outer())"
         )
