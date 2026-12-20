@@ -791,6 +791,7 @@ class TypeChecker:
             else:
                 self._expression(node.value)
         elif isinstance(node, ast.IndexAssign):
+            self._mark_parameter_mutation(node.collection)
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
             value_type = self._expression(node.value)
