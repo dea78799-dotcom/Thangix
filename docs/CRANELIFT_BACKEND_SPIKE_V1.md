@@ -109,7 +109,7 @@ Do not execute generated machine code in this spike. Do not add JIT, executable 
 
 ## Prototype status
 
-The isolated prototype lives at `native/backend-spike`. It now lowers a verified single-block scalar IR function, emits a deterministic exported function, and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID. The object is inspected by `readelf`; generated machine code is not executed.
+The isolated prototype lives at `native/backend-spike`. It lowers verified scalar IR with multi-block control flow, block arguments, loop backedges, and checked arithmetic, emits an exported function, and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID. The object is inspected by `readelf`; generated machine code is not executed.
 
 The committed lockfile was recovered from the successful CI artifact and compared byte-for-byte between the two host jobs. Both copies were identical (SHA-256: `9db0c48c273ac7673620677da7012745feb341b1652833bb784812b117c795e1`). The workflow uses `cargo test --locked` and `cargo run --locked`.
 
