@@ -67,7 +67,7 @@ Union members must be deduplicated and deterministically ordered. Recursive type
 4. A variable declaration initially receives the initializer's inferred type.
 5. A variable assignment may change its runtime type. If analysis can prove one stable type, retain it. If assignments or control-flow joins make the type ambiguous, widen conservatively to Any rather than produce a false-positive diagnostic.
 6. An array or dictionary mutation widens its element/value type when the inserted value is known. If the collection or mutation target is dynamic, use Any.
-7. Struct fields are mutable and initialized to Null. Until all relevant writes can be modeled soundly, a field without a reliable inferred type is Any; do not assume its initial Null is its permanent type.
+7. Struct fields are mutable and initialized to Null. The checker unions Null with statically known writes across the analyzed program. A write through an unresolved receiver, a dynamic method call, or an unresolved value invalidates the affected field type to Unknown; reads never assume that the initial Null is permanent.
 8. A for loop over Array<T> binds its loop variable as T; over String it binds String; over Dict<String, T> it binds String because dictionary iteration yields keys.
 9. A function's return type is the union of its explicit return-value types and Null when a path can fall through. Recursive return inference uses bounded, deterministic component iteration. Recursive calls with no concrete reachable return type remain Unknown; components with concrete base return paths infer their reachable return-type union.
 10. Function parameters remain Unknown in v1 unless a sound, deterministic inference rule is available. Do not infer a parameter type from one call site and silently treat it as a global contract.
@@ -100,7 +100,7 @@ The checker must not report division-by-zero as a type error; that is a value/ru
 - Indexed assignment follows the same key/index rules. Collection bounds and missing dictionary keys remain runtime checks.
 - A known user function call checks argument count. Argument type checking is deferred until parameter types are declared or inferred soundly.
 - A known struct constructor accepts zero arguments in the current language.
-- Inside a struct method, `self` has the enclosing `Struct<Name>` type. Declared field and method names are validated; field values remain Unknown until a sound field-type inference rule is implemented.
+- Inside a struct method, `self` has the enclosing `Struct<Name>` type. Declared field and method names are validated. Field reads use a conservative program-wide field type: the union of initial Null and statically known writes, or Unknown when unresolved writes or dynamic calls may mutate the field.
 - A known function call returns its inferred return type. Same-block acyclic direct calls are inferred in dependency-first order, independent of declaration order. Direct and mutual recursive dependency components remain Unknown; calls through aliases or unresolved dynamic references remain conservative.
 - Return inference can use typed bindings captured from the enclosing lexical block, including later declarations in that same block. Conflicting assignments widen the captured binding conservatively.
 - A closure may reference a later declaration in the same lexical block, but the binding becomes available only when its declaration executes. Calling the closure before initialization can still raise a runtime undefined-name error.
