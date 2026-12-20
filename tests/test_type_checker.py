@@ -1005,5 +1005,21 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
         self.assertEqual(checker.scope.get("local_result"), array_of(INT))
 
+    def test_ambiguous_parameter_return_alias_invalidates_each_argument_source(self):
+        source = (
+            'fn choose(flag, first, second) {\n'
+            '  if flag { return first } else { return second }\n'
+            '}\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let alias = choose(true, first, second)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
