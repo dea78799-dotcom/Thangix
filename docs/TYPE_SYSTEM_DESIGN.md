@@ -146,7 +146,7 @@ Use the existing DiagnosticError and source-location formatter. Proposed stable 
 | E5101 | Incompatible unary/binary operand types |
 | E5102 | Invalid index or key type |
 | E5103 | Invalid known built-in argument type or arity |
-| E5104 | Invalid known function or constructor arity |
+| E5104 | Incompatible argument type for a known function or invalid known function/constructor arity |
 | E5105 | Incompatible known assignment where a stable declared type exists |
 | E5199 | Unsupported type-analysis node or internal type-analysis failure |
 
