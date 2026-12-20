@@ -40,6 +40,17 @@ fn returns_boolean_in_fixed_width_result() {
 }
 
 #[test]
+fn reports_arithmetic_overflow_as_a_distinct_status() {
+    let bytes = program(&[(0x01, i64::MAX), (0x01, 1), (0x10, 0), (0xff, 0)]);
+    let mut output = ThangixExecutionResult::default();
+    // SAFETY: pointers refer to valid buffers for the duration of this call.
+    let status =
+        unsafe { thangix_execute_bytecode_v1(bytes.as_ptr(), bytes.len(), 10, &mut output) };
+    assert_eq!(status, EXEC_STATUS_ARITHMETIC_OVERFLOW);
+    assert_eq!(output, ThangixExecutionResult::default());
+}
+
+#[test]
 fn fails_closed_and_initializes_output_on_errors() {
     let mut output = ThangixExecutionResult {
         value_kind: 99,
