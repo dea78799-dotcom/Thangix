@@ -163,9 +163,18 @@ pub struct Module {
 pub enum ModuleVerifyError {
     EmptyModule,
     TooManyFunctions,
-    InvalidFunction { function: FunctionId, error: VerifyError },
-    InvalidCallTarget { caller: FunctionId, target: FunctionId },
-    CallSignatureMismatch { caller: FunctionId, target: FunctionId },
+    InvalidFunction {
+        function: FunctionId,
+        error: VerifyError,
+    },
+    InvalidCallTarget {
+        caller: FunctionId,
+        target: FunctionId,
+    },
+    CallSignatureMismatch {
+        caller: FunctionId,
+        target: FunctionId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,7 +189,10 @@ pub enum VerifyError {
         index: usize,
     },
     InvalidFunctionParameterIndex(u32),
-    InvalidCallArgumentCount { expected: usize, actual: usize },
+    InvalidCallArgumentCount {
+        expected: usize,
+        actual: usize,
+    },
     DuplicateBlock(BlockId),
     MissingEntryBlock(BlockId),
     EntryBlockHasParameters,
@@ -225,22 +237,31 @@ impl Module {
         }
         for (index, function) in self.functions.iter().enumerate() {
             let id = FunctionId(index as u32);
-            function.verify().map_err(|error| ModuleVerifyError::InvalidFunction {
-                function: id,
-                error,
-            })?;
+            function
+                .verify()
+                .map_err(|error| ModuleVerifyError::InvalidFunction {
+                    function: id,
+                    error,
+                })?;
         }
         for (caller_index, caller) in self.functions.iter().enumerate() {
             let caller_id = FunctionId(caller_index as u32);
             for instruction in caller.blocks.iter().flat_map(|block| &block.instructions) {
-                if let InstructionKind::Call { function, signature, .. } = &instruction.kind {
+                if let InstructionKind::Call {
+                    function,
+                    signature,
+                    ..
+                } = &instruction.kind
+                {
                     let callee = self.functions.get(function.0 as usize).ok_or(
                         ModuleVerifyError::InvalidCallTarget {
                             caller: caller_id,
                             target: *function,
                         },
                     )?;
-                    if callee.params != signature.params || callee.result_type != signature.result_type {
+                    if callee.params != signature.params
+                        || callee.result_type != signature.result_type
+                    {
                         return Err(ModuleVerifyError::CallSignatureMismatch {
                             caller: caller_id,
                             target: *function,
@@ -253,10 +274,12 @@ impl Module {
     }
 
     pub fn signature(&self, id: FunctionId) -> Option<FunctionSignature> {
-        self.functions.get(id.0 as usize).map(|function| FunctionSignature {
-            params: function.params.clone(),
-            result_type: function.result_type,
-        })
+        self.functions
+            .get(id.0 as usize)
+            .map(|function| FunctionSignature {
+                params: function.params.clone(),
+                result_type: function.result_type,
+            })
     }
 }
 
@@ -482,7 +505,9 @@ fn instruction_result_type(
             .get(*index as usize)
             .copied()
             .ok_or(VerifyError::InvalidFunctionParameterIndex(*index)),
-        InstructionKind::Call { args, signature, .. } => {
+        InstructionKind::Call {
+            args, signature, ..
+        } => {
             if args.len() != signature.params.len() {
                 return Err(VerifyError::InvalidCallArgumentCount {
                     expected: signature.params.len(),
