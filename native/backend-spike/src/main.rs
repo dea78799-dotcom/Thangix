@@ -624,6 +624,94 @@ mod tests {
             ir::Module { functions: vec![caller, callee] }
         }
 
+        fn bool_direct_call_module() -> ir::Module {
+            let signature = ir::FunctionSignature {
+                params: vec![ir::ValueType::Bool],
+                result_type: ir::ValueType::Bool,
+            };
+            let caller = ir::Function {
+                params: Vec::new(),
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::Bool,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        ir::Instruction { result: ir::ValueId(0), kind: ir::InstructionKind::ConstBool(true) },
+                        ir::Instruction {
+                            result: ir::ValueId(1),
+                            kind: ir::InstructionKind::Call {
+                                function: ir::FunctionId(1),
+                                args: vec![ir::ValueId(0)],
+                                signature,
+                            },
+                        },
+                    ],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(1)) }),
+                }],
+            };
+            let callee = ir::Function {
+                params: vec![ir::ValueType::Bool],
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::Bool,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::FunctionParam { index: 0 },
+                    }],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(0)) }),
+                }],
+            };
+            ir::Module { functions: vec![caller, callee] }
+        }
+
+        fn unit_direct_call_module() -> ir::Module {
+            let signature = ir::FunctionSignature {
+                params: Vec::new(),
+                result_type: ir::ValueType::Unit,
+            };
+            let caller = ir::Function {
+                params: Vec::new(),
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::I64,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        ir::Instruction {
+                            result: ir::ValueId(0),
+                            kind: ir::InstructionKind::Call {
+                                function: ir::FunctionId(1),
+                                args: Vec::new(),
+                                signature,
+                            },
+                        },
+                        ir::Instruction { result: ir::ValueId(1), kind: ir::InstructionKind::ConstI64(40) },
+                        ir::Instruction { result: ir::ValueId(2), kind: ir::InstructionKind::ConstI64(2) },
+                        ir::Instruction {
+                            result: ir::ValueId(3),
+                            kind: ir::InstructionKind::AddChecked { lhs: ir::ValueId(1), rhs: ir::ValueId(2) },
+                        },
+                    ],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(3)) }),
+                }],
+            };
+            let callee = ir::Function {
+                params: Vec::new(),
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::Unit,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: Vec::new(),
+                    terminator: Some(ir::Terminator::Return { value: None }),
+                }],
+            };
+            ir::Module { functions: vec![caller, callee] }
+        }
+
         #[derive(Clone, Copy)]
         enum NativeArgument {
             I64(i64),
@@ -1469,6 +1557,22 @@ mod tests {
                 );
             }
         }
+        #[test]
+        fn typed_bool_and_unit_direct_calls_lower_correctly() {
+            for optimization in ["-O0", "-O2"] {
+                assert_eq!(
+                    run_native_module(&bool_direct_call_module(), optimization),
+                    (0, 1),
+                    "Bool call result at {optimization}"
+                );
+                assert_eq!(
+                    run_native_module(&unit_direct_call_module(), optimization),
+                    (0, 42),
+                    "Unit call before checked arithmetic at {optimization}"
+                );
+            }
+        }
+
     }
 
 }
