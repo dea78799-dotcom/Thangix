@@ -345,6 +345,20 @@ class StandardLibraryTests(unittest.TestCase):
                         input_fn=lambda prompt, value=value: value,
                     )
 
+    def test_collection_equality_matches_strict_language_equality(self):
+        self.assertEqual(
+            self.execute(
+                "import collections\\n"
+                "import list\\n"
+                "print(true == 1)\\n"
+                "print(collections.unique([true, 1]))\\n"
+                "print(collections.count([true, 1], true))\\n"
+                "print(list.contains([true], 1))\\n"
+                "print(list.index_of([true], 1))"
+            ),
+            ["false", "[true, 1]", "1", "false", "-1"],
+        )
+
     def test_collections_unique_preserves_order_and_mixed_values(self):
         self.assertEqual(
             self.execute('import collections\nprint(collections.unique([1, "1", 2, 1, "1"]))'),
