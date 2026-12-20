@@ -65,6 +65,16 @@ fn emit_object_for(source: &ir::Function) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(module.finish().emit()?)
 }
 
+fn emit_object_for_module(source: &ir::Module) -> Result<Vec<u8>, Box<dyn Error>> {
+    let isa_builder = isa::lookup_by_name(TARGET_TRIPLE)?;
+    let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
+    let builder = ObjectBuilder::new(isa, "thangix_backend_spike", default_libcall_names())?;
+    let mut module = ObjectModule::new(builder);
+
+    lowering::define_module(&mut module, source)?;
+    Ok(module.finish().emit()?)
+}
+
 fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
     emit_object_for(&sample_ir())
 }
