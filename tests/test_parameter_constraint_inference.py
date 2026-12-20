@@ -122,6 +122,18 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
             (UNKNOWN, UNKNOWN),
         )
 
+    def test_shadowed_local_does_not_conflict_with_outer_parameter_constraints(self):
+        checker = self.analyze(
+            'fn normalize(value, other) { '
+            'if true { let value = other\\n let adjusted = value + 1 } '
+            'return upper(value)'
+            '}'
+        )
+        self.assertEqual(
+            checker.scope.get("normalize").parameters,
+            (STRING, UNKNOWN),
+        )
+
     def test_parameter_reassignment_disables_constraint_inference(self):
         checker = self.analyze(
             'fn change(value) { value = "text"\n return value + 1 }'
