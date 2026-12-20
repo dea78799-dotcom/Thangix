@@ -151,9 +151,9 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
-                        self.scope.define(node.name, self._expression(node.initializer))
+                        self.scope.define(node.name, self._scan_expression_type(node.initializer))
                     elif isinstance(node, ast.Assign):
-                        self.scope.assign(node.name, self._expression(node.value))
+                        self.scope.assign(node.name, self._scan_expression_type(node.value))
                 finally:
                     self.location = previous_location
             self._collect_struct_field_writes(block)
@@ -465,7 +465,7 @@ class TypeChecker:
                 if node.name in ("copy", "sort", "reverse", "unique") and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0]
                 return result
-            if object_type in (ANY, UNKNOWN):
+            if object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
                 self._invalidate_all_struct_fields()
             if object_type.kind == "Struct":
                 signature = self.struct_methods.get(object_type.name, {}).get(node.name)
@@ -629,8 +629,15 @@ class TypeChecker:
                 receiver = current.object
                 if isinstance(receiver, ast.Variable):
                     receiver_type = self.scope.get(receiver.name)
-                elif isinstance(receiver, ast.Call) and receiver.name in self.scope.values:
-                    receiver_type = self.scope.get(receiver.name)
+                elif isinstance(receiver, ast.Call):
+                    if receiver.name in BUILTINS:
+                        receiver_type = UNKNOWN
+                    else:
+                        callee_type = self.scope.get(receiver.name)
+                        if callee_type.kind == "Function":
+                            receiver_type = callee_type.return_type
+                        else:
+                            receiver_type = callee_type
                 else:
                     receiver_type = UNKNOWN
                 if receiver_type in (ANY, UNKNOWN) or receiver_type.kind == "Union":
