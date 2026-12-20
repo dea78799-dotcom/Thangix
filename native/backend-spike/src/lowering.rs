@@ -168,12 +168,9 @@ fn lower_block(
     block: &BasicBlock,
     lowered_blocks: &HashMap<BlockId, ClifBlock>,
     overflow_block: ClifBlock,
-    entry_block: ClifBlock,
 ) -> Result<(), LowerError> {
     let current_block = lookup_block(lowered_blocks, block.id)?;
-    if current_block != entry_block {
-        builder.switch_to_block(current_block);
-    }
+    builder.switch_to_block(current_block);
 
     let block_params = builder.block_params(current_block);
     let mut output_ptr = *block_params.first().ok_or_else(|| {
@@ -332,47 +329,40 @@ pub fn define_function(
     let mut builder_context = FunctionBuilderContext::new();
     {
         let mut builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
+        let function_entry = builder.create_block();
+        builder.append_block_params_for_function_params(function_entry);
         let mut lowered_blocks = HashMap::with_capacity(source.blocks.len());
 
+        // Keep the function ABI entry separate from the IR entry. Every IR
+        // block then has the same hidden output-pointer parameter convention,
+        // including a valid IR backedge to the declared entry block.
         for block in &source.blocks {
             let lowered = builder.create_block();
-            if block.id == source.entry {
-                builder.append_block_params_for_function_params(lowered);
-            } else {
-                builder.append_block_param(lowered, types::I64);
-                for param in &block.params {
-                    builder.append_block_param(lowered, clif_type(param.ty)?);
-                }
+            builder.append_block_param(lowered, types::I64);
+            for param in &block.params {
+                builder.append_block_param(lowered, clif_type(param.ty)?);
             }
             lowered_blocks.insert(block.id, lowered);
         }
 
         let overflow_block = builder.create_block();
-        let entry_block = lookup_block(&lowered_blocks, source.entry)?;
-        builder.switch_to_block(entry_block);
+        builder.switch_to_block(function_entry);
         builder.ensure_inserted_block();
+        let output_ptr = builder.block_params(function_entry)[0];
+        let entry_args = [BlockArg::Value(output_ptr)];
+        builder
+            .ins()
+            .jump(lookup_block(&lowered_blocks, source.entry)?, &entry_args);
 
         let entry = source
             .blocks
             .iter()
             .find(|block| block.id == source.entry)
             .ok_or_else(|| LowerError::InvalidIr("entry block is missing".to_owned()))?;
-        lower_block(
-            &mut builder,
-            entry,
-            &lowered_blocks,
-            overflow_block,
-            entry_block,
-        )?;
+        lower_block(&mut builder, entry, &lowered_blocks, overflow_block)?;
 
         for block in source.blocks.iter().filter(|block| block.id != source.entry) {
-            lower_block(
-                &mut builder,
-                block,
-                &lowered_blocks,
-                overflow_block,
-                entry_block,
-            )?;
+            lower_block(&mut builder, block, &lowered_blocks, overflow_block)?;
         }
 
         // Fill the overflow block only after all source blocks and internal
