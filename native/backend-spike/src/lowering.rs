@@ -117,15 +117,6 @@ pub fn define_function(
         builder.append_block_params_for_function_params(entry);
         builder.ensure_inserted_block();
         let mut output_ptr = builder.block_params(entry)[0];
-
-        builder.switch_to_block(overflow_block);
-        let overflow_status =
-            builder
-                .ins()
-                .iconst(types::I32, EXEC_STATUS_ARITHMETIC_OVERFLOW);
-        builder.ins().return_(&[overflow_status]);
-
-        builder.switch_to_block(entry);
         let mut values: HashMap<ValueId, ClifValue> = HashMap::new();
         let mut value_types: HashMap<ValueId, ValueType> = HashMap::new();
         let mut ordered_values: Vec<ValueId> = Vec::new();
@@ -254,6 +245,16 @@ pub fn define_function(
 
         let success_status = builder.ins().iconst(types::I32, EXEC_STATUS_OK);
         builder.ins().return_(&[success_status]);
+
+        // Fill the overflow block only after the entry/continuation chain has
+        // been terminated. Cranelift forbids switching away from a pristine block.
+        builder.switch_to_block(overflow_block);
+        let overflow_status =
+            builder
+                .ins()
+                .iconst(types::I32, EXEC_STATUS_ARITHMETIC_OVERFLOW);
+        builder.ins().return_(&[overflow_status]);
+
         builder.seal_all_blocks();
         builder.finalize(module.target_config());
     }
