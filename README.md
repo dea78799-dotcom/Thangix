@@ -107,6 +107,11 @@ imports. User-defined `.thx` modules are not enabled in this version.
 | E4004 | Source file is not valid UTF-8 |
 | E4005 | Invalid source file extension |
 | E4006 | Source file exceeds the input-size limit |
+| E5001–E5003 | Semantic Core errors: undefined names, invalid control-flow context, unknown modules |
+| E5099 | Unsupported Semantic Core node |
+| E5101–E5105 | Type analysis errors: incompatible operations, invalid indexes, call contracts, and members |
+| E5198 | Type analysis recursion limit exceeded |
+| E5199 | Unsupported TypeChecker node |
 
 ## Example
 
