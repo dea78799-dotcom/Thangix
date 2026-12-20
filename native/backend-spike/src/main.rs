@@ -417,7 +417,7 @@ mod tests {
                     "    struct guarded_output output = { UINT64_C(0x1122334455667788), -INT64_C(1234567890123456789), UINT64_C(0x8877665544332211) };\n",
                     "    thangix_entry_fn entry = &thangix_spike_answer;\n",
                     "    int32_t status = entry(&output.value);\n",
-                    "    printf(\"%d %lld %llu %llu\n\", status, (long long)output.value, (unsigned long long)output.before, (unsigned long long)output.after);\n",
+                    "    printf(\"%d %lld %llu %llu\\n\", status, (long long)output.value, (unsigned long long)output.before, (unsigned long long)output.after);\n",
                     "    return 0;\n",
                     "}\n",
                 ),
