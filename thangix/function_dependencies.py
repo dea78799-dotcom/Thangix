@@ -61,6 +61,13 @@ def _scoped_dependencies(function, builtins, method_receiver):
 
     def visit_block(block, inherited):
         shadowed = set(inherited)
+        # Imports, functions, and structs are registered before statements in
+        # this lexical block are analyzed, so they shadow outer names from the
+        # beginning of the block regardless of their textual position.
+        for wrapped in block.statements:
+            declaration = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            if isinstance(declaration, (ast.Import, ast.Function, ast.Struct)):
+                shadowed.add(declaration.name)
         for wrapped in block.statements:
             node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
             yield from visit_statement(node, shadowed)
