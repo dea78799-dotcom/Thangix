@@ -119,6 +119,62 @@ class SemanticAnalyzerTests(unittest.TestCase):
         with self.assertRaisesRegex(SemanticError, "Undefined name 'inner'"):
             self.check(source)
 
+
+    def test_deeply_nested_function_captures_later_outer_binding(self):
+        source = (
+            "fn outer() {\\n"
+            "  if true {\\n"
+            "    fn middle() {\\n"
+            "      if true {\\n"
+            "        fn inner() { return later }\\n"
+            "        return inner()\\n"
+            "      }\\n"
+            "    }\\n"
+            "  }\\n"
+            "  let later = 11\\n"
+            "  return middle()\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.check(source)
+
+    def test_nested_function_captures_for_loop_and_body_bindings(self):
+        source = (
+            "fn outer() {\\n"
+            "  for item in [3] {\\n"
+            "    fn read() { return item + later }\\n"
+            "    let later = 4\\n"
+            "    return read()\\n"
+            "  }\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.check(source)
+
+    def test_nested_function_captures_catch_binding(self):
+        source = (
+            "fn outer() {\\n"
+            '  try { throw "caught" } catch (error) {\\n'
+            "    fn read() { return error }\\n"
+            "    return read()\\n"
+            "  }\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.check(source)
+
+    def test_struct_method_captures_later_enclosing_binding(self):
+        source = (
+            "fn outer() {\\n"
+            "  struct Box { fn read() { return later } }\\n"
+            "  let later = 13\\n"
+            "  let box = Box()\\n"
+            "  return box.read()\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.check(source)
+
     def test_function_can_reference_a_later_function_declaration(self):
         self.check("fn first() { return second() }\nfn second() { return 2 }")
 
