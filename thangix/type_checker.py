@@ -18,6 +18,8 @@ class TypeScope:
         self.values = {}
         self.function_mutations = {}
         self.collection_ids = {}
+        self.binding_ids = {}
+        self.function_return_aliases = {}
 
     @staticmethod
     def _is_mutable_collection(value):
@@ -67,6 +69,29 @@ class TypeScope:
             source.collection_ids[target] = token
         binding.collection_ids[name] = token
 
+    def bind_alias_to_id(self, name, binding_id):
+        binding = self._binding_scope(name)
+        if binding is None:
+            return
+        source = None
+        source_name = None
+        scope = self
+        while scope is not None and source is None:
+            for candidate, candidate_id in scope.binding_ids.items():
+                if candidate_id is binding_id:
+                    source = scope
+                    source_name = candidate
+                    break
+            scope = scope.parent
+        if source is None or not self._is_mutable_collection(source.values[source_name]):
+            binding.collection_ids.pop(name, None)
+            return
+        token = source.collection_ids.get(source_name)
+        if token is None:
+            token = object()
+            source.collection_ids[source_name] = token
+        binding.collection_ids[name] = token
+
     def detach_alias(self, name):
         binding = self._binding_scope(name)
         if binding is None:
@@ -78,6 +103,8 @@ class TypeScope:
 
     def define(self, name, value):
         self.values[name] = value
+        self.binding_ids[name] = object()
+        self.function_return_aliases.pop(name, None)
         if self._is_mutable_collection(value):
             self.collection_ids[name] = object()
         else:
@@ -166,6 +193,10 @@ class TypeChecker:
         self._parameter_constraint_conflicts = set()
         self._active_parameter_aliases = None
         self._active_parameter_mutation_effects = None
+        self._active_return_captured_binding_ids = None
+        self._active_return_parameter_ids = None
+        self._active_return_aliases = None
+        self._last_return_alias_summary = None
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -428,9 +459,63 @@ class TypeChecker:
         finally:
             self.scope = previous
 
+    def _collection_alias_source(self, expression):
+        if isinstance(expression, ast.Variable):
+            binding = self.scope._binding_scope(expression.name)
+            if binding is None:
+                return None
+            binding_id = binding.binding_ids.get(expression.name)
+            parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
+            if parameter_index is not None:
+                return ("parameter", parameter_index)
+            if binding_id in (self._active_return_captured_binding_ids or set()):
+                return ("binding", binding_id)
+            token = binding.collection_ids.get(expression.name)
+            if token is not None:
+                scope = self.scope
+                while scope is not None:
+                    for candidate, candidate_token in scope.collection_ids.items():
+                        if candidate_token is token:
+                            candidate_id = scope.binding_ids.get(candidate)
+                            parameter_index = (self._active_return_parameter_ids or {}).get(candidate_id)
+                            if parameter_index is not None:
+                                return ("parameter", parameter_index)
+                            if candidate_id in (self._active_return_captured_binding_ids or set()):
+                                return ("binding", candidate_id)
+                    scope = scope.parent
+            return None
+        if isinstance(expression, ast.Call):
+            binding = self.scope._binding_scope(expression.name)
+            summary = (
+                binding.function_return_aliases.get(expression.name)
+                if binding is not None else None
+            )
+            if summary is None:
+                return None
+            kind, value = summary
+            if kind == "binding":
+                return summary
+            if kind == "parameter" and value < len(expression.arguments):
+                return self._collection_alias_source(expression.arguments[value])
+        return None
+
     def _bind_collection_value(self, name, expression, value_type):
         if isinstance(expression, ast.Variable):
             self.scope.bind_alias(name, expression.name)
+            return
+        if isinstance(expression, ast.Call):
+            summary = self._collection_alias_source(expression)
+            if summary is not None:
+                kind, value = summary
+                if kind == "binding":
+                    self.scope.bind_alias_to_id(name, value)
+                    return
+                if kind == "parameter" and value < len(expression.arguments):
+                    self._bind_collection_value(
+                        name, expression.arguments[value], value_type
+                    )
+                    return
+            self.scope.detach_alias(name)
             return
         if not TypeScope._is_mutable_collection(value_type):
             self.scope.detach_alias(name)
@@ -1006,6 +1091,8 @@ class TypeChecker:
             copied = TypeScope(snapshot)
             copied.values = dict(original.values)
             copied.function_mutations = dict(original.function_mutations)
+            copied.binding_ids = dict(original.binding_ids)
+            copied.function_return_aliases = dict(original.function_return_aliases)
             copied.collection_ids = {
                 name: token_map.setdefault(token, object())
                 for name, token in original.collection_ids.items()
@@ -1389,11 +1476,24 @@ class TypeChecker:
         returns = self._infer_return_type(
             declaration, method=method, struct_name=struct_name
         )
+        if not method:
+            binding = self.scope._binding_scope(declaration.name)
+            if binding is not None:
+                if self._last_return_alias_summary is None:
+                    binding.function_return_aliases.pop(declaration.name, None)
+                else:
+                    binding.function_return_aliases[declaration.name] = self._last_return_alias_summary
         return function_type(parameters, returns)
 
     def _infer_return_type(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
-        self.scope = TypeScope(self._snapshot_scope(previous))
+        snapshot = self._snapshot_scope(previous)
+        captured_ids = set()
+        captured_scope = snapshot
+        while captured_scope is not None:
+            captured_ids.update(captured_scope.binding_ids.values())
+            captured_scope = captured_scope.parent
+        self.scope = TypeScope(snapshot)
         if method:
             self.scope.define("self", struct_type(struct_name))
         parameter_types = self._infer_parameter_types(
@@ -1401,12 +1501,30 @@ class TypeChecker:
         )
         for parameter, parameter_type in zip(declaration.parameters, parameter_types):
             self.scope.define(parameter, parameter_type)
+        previous_captured = self._active_return_captured_binding_ids
+        previous_parameters = self._active_return_parameter_ids
+        previous_aliases = self._active_return_aliases
+        self._active_return_captured_binding_ids = captured_ids
+        self._active_return_parameter_ids = {
+            self.scope.binding_ids[parameter]: index
+            for index, parameter in enumerate(declaration.parameters)
+        }
+        self._active_return_aliases = []
         try:
             results = self._collect_returns(declaration.body)
             if not self._block_always_terminates(declaration.body):
                 results.append(NULL)
+            aliases = self._active_return_aliases
+            self._last_return_alias_summary = (
+                aliases[0]
+                if aliases and aliases[0] is not None and all(item == aliases[0] for item in aliases)
+                else None
+            )
             return union_of(*results)
         finally:
+            self._active_return_captured_binding_ids = previous_captured
+            self._active_return_parameter_ids = previous_parameters
+            self._active_return_aliases = previous_aliases
             self.scope = previous
 
     def _collect_returns(self, block, *, create_scope=False):
@@ -1425,7 +1543,13 @@ class TypeChecker:
                         if node.value is None:
                             results.append(NULL)
                         elif not self._is_unresolved_recursive_return(node.value):
-                            results.append(self._expression(node.value))
+                            alias_source = self._collection_alias_source(node.value)
+                            value_type = self._expression(node.value)
+                            results.append(value_type)
+                            if alias_source is not None:
+                                self._active_return_aliases.append(alias_source)
+                            elif TypeScope._is_mutable_collection(value_type):
+                                self._active_return_aliases.append(None)
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
