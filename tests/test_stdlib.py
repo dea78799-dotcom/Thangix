@@ -508,5 +508,25 @@ class StandardLibraryTests(unittest.TestCase):
             self.execute("import string\nstring.upper(42)")
 
 
+    def test_list_sort_rejects_mixed_numeric_types_like_language_ordering(self):
+        for source in (
+            "import list\nlist.sort([1, 2.0])",
+            "import list\nlist.sort([true, false])",
+        ):
+            with self.subTest(source=source):
+                with self.assertRaises(RuntimeErrorThangix) as caught:
+                    self.execute(source)
+                self.assertEqual(caught.exception.code, "E3004")
+
+    def test_list_sort_accepts_homogeneous_orderable_types(self):
+        cases = (
+            ("import list\nprint(list.sort([3, 1, 2]))", "[1, 2, 3]"),
+            ("import list\nprint(list.sort([3.0, 1.0, 2.0]))", "[1.0, 2.0, 3.0]"),
+            ('import list\nprint(list.sort(["c", "a", "b"]))', "[a, b, c]"),
+        )
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self.execute(source), [expected])
+
 if __name__ == "__main__":
     unittest.main()
