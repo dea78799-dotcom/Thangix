@@ -1,0 +1,90 @@
+# NB-3 Cranelift Backend Spike v1
+
+Status: **Research spike / implementation gate — not selected for production**
+
+Parent: PR #93 (THXB v1 to verified IR builder)
+
+## Executive result
+
+Cranelift is the leading candidate for a small relocatable-object backend, but this research does **not** yet approve adding it to `thangix-core` or selecting a production dependency version.
+
+The official Wasmtime/Cranelift documentation identifies:
+- `cranelift-codegen` as the low-level machine-code generator.
+- `cranelift-module` as the module abstraction.
+- `cranelift-object` as the object-file backend.
+- `ObjectModule` as the object-emission implementation, distinct from `JITModule`.
+
+This matches Thangix's offline-object requirement and avoids JIT as a dependency of the initial execution model.
+
+References:
+- https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/docs/index.md
+- https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/module/README.md
+- https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/object/README.md
+
+## Compatibility finding: MSRV
+
+The existing `native/thangix-core/Cargo.toml` declares Rust 1.74. Current Cranelift release lines have moved substantially beyond that baseline. For example, the published `cranelift-object 0.136.1` manifest declares edition 2024 and Rust 1.96.0.
+
+Reference:
+- https://docs.rs/crate/cranelift-object/0.136.1/source/Cargo.toml
+
+Therefore:
+1. Do not add current Cranelift crates directly to `thangix-core`.
+2. Do not silently raise the core crate's MSRV.
+3. Keep the spike in an isolated crate with its own toolchain declaration and lockfile if/when the executable prototype is added.
+4. Before production adoption, compare an older Cranelift line compatible with the existing MSRV against the maintenance and security cost of raising MSRV in a separately approved change.
+
+## Cross-target requirement
+
+The user's available development device is Android/Termux on AArch64. The first output target remains `x86_64-unknown-linux-gnu`.
+
+The build host and object target must be independent:
+- Build host: AArch64 Linux/Android environment.
+- Requested object target: x86-64 Linux ELF.
+- Expected artifact: relocatable ELF object, not an executable and not a loaded library.
+
+A successful x86-64 CI build on an x86-64 runner is insufficient evidence for this requirement. The spike must include an AArch64-hosted job that emits an x86-64 ELF object and inspects its ELF machine field. This validates architecture-independent target selection on AArch64 Linux, but it does **not** prove Android/Termux compatibility. A separate Termux-device build remains required before claiming that support.
+
+## Candidate comparison
+
+| Criterion | Cranelift | LLVM / Inkwell |
+|---|---|---|
+| Native object emission | Dedicated `cranelift-object` backend | LLVM target-machine object emission |
+| Integration surface | Rust crates and module API | LLVM toolchain plus Rust bindings |
+| Toolchain footprint | Expected smaller; must measure actual build | Larger external toolchain footprint |
+| Cross-target validation | Must prove explicit target ISA works on AArch64 host | Mature target support, but LLVM installation/target components must be validated |
+| Current decision | First candidate for isolated spike | Retained alternative |
+
+This is a qualitative comparison, not a benchmark. No performance or binary-size advantage is claimed.
+
+## Required executable spike
+
+The implementation must remain isolated from `thangix-core` and must not be linked into the runtime.
+
+Minimum prototype:
+1. Construct a Cranelift object module for the explicit target triple `x86_64-unknown-linux-gnu`.
+2. Define one exported function with a deterministic integer result.
+3. Emit relocatable object bytes to a file.
+4. Inspect the artifact and assert ELF format and x86-64 machine architecture.
+5. Run the same test from an AArch64 Linux CI runner.
+6. Keep the AArch64 host test separate from the Android/Termux device acceptance test.
+7. Record compiler version, Cranelift crate versions, build duration, artifact size, and target metadata.
+
+Do not execute generated machine code in this spike. Do not add JIT, executable memory, linking into the Python runtime, or a default backend switch.
+
+## Acceptance gates
+
+- [ ] Cranelift dependency line selected with an explicit MSRV decision.
+- [ ] Isolated spike crate builds with locked dependencies.
+- [ ] x86-64 Linux host emits a valid x86-64 ELF relocatable object.
+- [ ] AArch64 Linux host emits the same target architecture object.
+- [ ] Termux/AArch64 device build is tested before Android/Termux support is claimed.
+- [ ] Object metadata is checked; generated code is not executed.
+- [ ] Existing Native Core remains buildable at Rust 1.74 until an explicit MSRV change is approved.
+- [ ] No runtime, CLI, Python fallback, Type System, or public language semantics change.
+
+## Decision
+
+**Cranelift remains the preferred candidate, not yet the selected production backend.** The next implementation step is an isolated object-emission prototype with CI coverage for x86-64 and AArch64 build hosts. If the Rust-version or Termux constraints cannot be met without destabilizing the core, retain the backend abstraction and reassess LLVM or a later Cranelift release line.
+
+NB-3 is not complete until the executable spike and architecture checks pass.
