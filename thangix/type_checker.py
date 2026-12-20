@@ -560,7 +560,10 @@ class TypeChecker:
             self.scope.define(node.name, module_type(node.name))
         elif isinstance(node, ast.Let):
             value_type = self._expression(node.initializer)
-            self.scope.define(node.name, value_type)
+            if node.name in self.scope.values:
+                self.scope.assign_exact(node.name, value_type)
+            else:
+                self.scope.define(node.name, value_type)
             self._bind_collection_value(node.name, node.initializer, value_type)
         elif isinstance(node, ast.Assign):
             value_type = self._expression(node.value)
