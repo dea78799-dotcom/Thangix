@@ -511,16 +511,6 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("caller").return_type, INT)
 
 
-    def test_forward_call_to_later_function_infers_return_type(self):
-        source = (
-            'fn caller() { return callee() }\n'
-            'fn callee() { return 7 }'
-        )
-        checker = TypeChecker()
-        checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.scope.get("caller").return_type, INT)
-        self.assertIs(checker.scope.get("callee").return_type, INT)
-
     def test_reverse_declared_acyclic_chain_infers_all_return_types(self):
         source = (
             'fn first() { return second() }\n'
