@@ -16,6 +16,7 @@ class TypeScope:
     def __init__(self, parent=None):
         self.parent = parent
         self.values = {}
+        self.function_mutations = {}
 
     def define(self, name, value):
         self.values[name] = value
@@ -106,7 +107,6 @@ class TypeChecker:
         self._parameter_constraint_conflicts = set()
         self._active_parameter_aliases = None
         self._active_parameter_mutation_effects = None
-        self._function_mutation_effects = {}
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -449,8 +449,9 @@ class TypeChecker:
             if callee_type.kind == "Function":
                 signature = _FunctionSignature(callee_type.parameters, callee_type.return_type)
                 callee_scope = self._binding_scope(node.name)
-                mutated_indices = self._function_mutation_effects.get(
-                    (callee_scope, node.name), ()
+                mutated_indices = (
+                    callee_scope.function_mutations.get(node.name, ())
+                    if callee_scope is not None else ()
                 )
                 for index in mutated_indices:
                     if index < len(node.arguments):
@@ -799,6 +800,7 @@ class TypeChecker:
         for original in reversed(chain):
             copied = TypeScope(snapshot)
             copied.values = dict(original.values)
+            copied.function_mutations = dict(original.function_mutations)
             snapshot = copied
         return snapshot
 
@@ -1128,7 +1130,7 @@ class TypeChecker:
                     for index, name in enumerate(declaration.parameters)
                     if name in self._active_parameter_mutation_effects
                 )
-                self._function_mutation_effects[(previous_scope, declaration.name)] = mutated_indices
+                previous_scope.function_mutations[declaration.name] = mutated_indices
             return tuple(
                 UNKNOWN if name in self._parameter_constraint_conflicts else constraints[name]
                 for name in declaration.parameters
