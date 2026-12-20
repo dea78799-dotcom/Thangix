@@ -243,7 +243,7 @@ pub fn define_function(
                     builder.ins().store(MemFlagsData::new(), result, output_ptr, 0);
                 }
                 ValueType::Bool => {
-                    builder.ins().store(MemFlags::new(), result, output_ptr, 0);
+                    builder.ins().store(MemFlagsData::new(), result, output_ptr, 0);
                 }
                 ValueType::Unit => return Err(LowerError::UnsupportedResultType),
             }
