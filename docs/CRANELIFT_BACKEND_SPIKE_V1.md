@@ -76,7 +76,7 @@ Still out of scope:
 - Locals, division, remainder, calls, memory access, and host capabilities.
 - Runtime loading or execution of emitted machine code.
 
-Object-emission tests validate that the supported CFG shapes lower and produce valid target objects. An additional x86-64 Linux CI parity harness links and executes generated functions for 215 supported THXB programs (103 fixed cases plus 112 seeded generated cases), then compares result values and overflow status codes with the existing VM. The matrix covers checked add/subtract/multiply across signed boundary pairs, negation boundaries, integer equality and all four ordered comparisons, every boolean equality combination, boolean negation, nested conditional branches, loop backedges/block parameters, chained SSA arithmetic, and unit returns. AArch64 Linux CI still only emits and inspects the x86-64 object; it does not execute it. The 112 generated cases comprise 64 integer expression trees, 32 comparison expressions, and 16 boolean compositions. A fixed seed makes generation reproducible; expression depth is capped at 3 and each program at 128 instructions. This is bounded deterministic generation, not random fuzzing or a general proof of semantic equivalence, and it does not authorize runtime integration.
+Object-emission tests validate that the supported CFG shapes lower and produce valid target objects. An additional x86-64 Linux CI parity harness links and executes generated functions for 295 supported THXB programs (103 fixed cases plus 192 seeded generated cases), then compares result values and overflow status codes with the existing VM. The matrix covers checked add/subtract/multiply across signed boundary pairs, negation boundaries, integer equality and all four ordered comparisons, every boolean equality combination, boolean negation, nested conditional branches, loop backedges/block parameters, chained SSA arithmetic, and unit returns. AArch64 Linux CI still only emits and inspects the x86-64 object; it does not execute it. The 192 generated cases comprise 64 integer expression trees, 32 comparison expressions, 16 boolean compositions, 48 conditional CFGs with branch-merge values, and 32 one-iteration loop CFGs with a carried integer block parameter and checked arithmetic. Fixed seeds make generation reproducible; expression depth is capped at 3 and each program at 128 instructions. The loop generator deliberately performs at most one backedge before taking its exit edge, so the harness remains bounded. This is bounded deterministic generation, not random fuzzing or a general proof of semantic equivalence, and it does not authorize runtime integration.
 
 ## Required executable spike
 
@@ -100,7 +100,7 @@ Generated machine code may execute only inside the isolated x86-64 CI parity tes
 - [x] Verified IR lowering supports the current verified IR control-flow model, including branches, jumps, block parameters, and loop backedges.
 - [x] Single-block scalar lowering preserves checked signed-overflow status.
 - [x] Object metadata is checked on x86-64 and AArch64 Linux build hosts.
-- [x] An x86-64 Linux differential harness executes 215 supported THXB programs (103 fixed cases plus 112 seeded generated cases) and compares results/status codes against the VM.
+- [x] An x86-64 Linux differential harness executes 295 supported THXB programs (103 fixed cases plus 192 seeded generated cases) and compares results/status codes against the VM.
 - [x] Existing Native Core remains buildable at Rust 1.74; no MSRV change was made.
 - [x] No runtime, CLI, Python fallback, Type System, or public language semantics change.
 
@@ -110,7 +110,7 @@ Generated machine code may execute only inside the isolated x86-64 CI parity tes
 
 ## Prototype status
 
-The isolated prototype lives at `native/backend-spike`. It lowers verified scalar IR with multi-block control flow, block arguments, loop backedges, and checked arithmetic, emits an exported function, and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID. The object is inspected by `readelf`. An x86-64 CI harness executes generated functions for 215 supported THXB programs (103 fixed cases plus 112 seeded generated cases) and compares their results/status codes against the VM; no runtime loading or execution path is introduced.
+The isolated prototype lives at `native/backend-spike`. It lowers verified scalar IR with multi-block control flow, block arguments, loop backedges, and checked arithmetic, emits an exported function, and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID. The object is inspected by `readelf`. An x86-64 CI harness executes generated functions for 295 supported THXB programs (103 fixed cases plus 192 seeded generated cases) and compares their results/status codes against the VM; no runtime loading or execution path is introduced.
 
 The committed lockfile was recovered from the successful CI artifact and compared byte-for-byte between the two host jobs. Both copies were identical (SHA-256: `9db0c48c273ac7673620677da7012745feb341b1652833bb784812b117c795e1`). The workflow uses `cargo test --locked` and `cargo run --locked`.
 
