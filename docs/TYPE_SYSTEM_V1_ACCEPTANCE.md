@@ -24,7 +24,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 | Semantic Core ordering | CLI check pipeline runs Semantic Core before TypeChecker and preserves semantic diagnostics; unsupported AST statements and expressions fail closed | `tests/test_cli.py`, `tests/test_semantic.py` (`E5099`), `tests/test_type_checker.py` (`E5199`) | Regression tests passed in Run #229 |
 | Diagnostics documentation | README, Language Specification, and Type System Design describe the actual static-check pipeline and stable diagnostic codes | `README.md`, `docs/LANGUAGE_SPECIFICATION.md`, `docs/TYPE_SYSTEM_DESIGN.md` | Source reviewed; documentation review is not a CI test |
 | Non-execution guarantee | Type analysis never enters the interpreter execution path | `tests/test_cli.py`: `test_check_command_validates_without_executing`, `test_check_command_never_enters_runtime_execution_path`; `tests/test_semantic.py`: `test_semantic_analysis_does_not_execute_program` | Regression tests passed in Run #223; broader callback instrumentation remains pending |
-| Runtime compatibility | Normal execution behavior and existing examples remain unchanged by opt-in checking | Full regression suite and examples; broader before/after behavior review remains required | Pending final review |
+| Runtime compatibility | Static checking remains non-executing; the only intentional runtime-contract delta is the documented 10,000-argument cap on built-in `print` and `io.print` | Runtime boundary regressions plus all 11 examples in Run #229; broader before/after behavior review remains required | Partially validated; final compatibility review pending |
 | Platform validation | Full suite and examples execute on Android/Termux using the supported device/runtime configuration | No physical-device run recorded for this candidate | Pending |
 | Release integration | Stacked changes are reviewed together and accepted on the intended base branch | PR #37, PR #40 and PR #65 remain Draft | Pending; do not merge |
 
@@ -35,7 +35,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 3. The latest mutable-alias provenance regressions, including nested parameter/captured returns and stale function-summary rebinding, passed Run #223. Continue final review for any unmodeled alias path before release.
 4. GitHub Actions Run #229 validated the stacked feature branch at exact commit `e732a5c52a3e5bafd22bd03d2bbfa347dcebaad2` across Python 3.10/Ubuntu, Python 3.12/Ubuntu, and Python 3.12/Windows. Each environment ran 517 unit tests and all 11 `.thx` examples successfully. Re-run if implementation or test code changes.
 5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
-6. Review compatibility and diagnostics documentation against the implemented behavior. README and Language Specification describe the Semantic Core → TypeChecker check pipeline; Type System Design's E5105 description matches the member diagnostics emitted by the implementation.
+6. Review compatibility and diagnostics documentation against the implementation. The language and standard-library references now document the 10,000-argument limits for `print` and `io.print`; the Type System Design documents this intentional runtime-contract delta and the static-check pipeline. Broader before/after runtime compatibility review remains required.
 7. Obtain explicit approval before merging. All stacked PRs must remain Draft until the user authorizes the merge.
 
 ## Current CI evidence
