@@ -660,6 +660,9 @@ class TypeChecker:
                 self.scope.set_alias_source(name, alias_source)
             return
         if isinstance(expression, ast.Call):
+            target_scope = self.scope._binding_scope(name)
+            if target_scope is not None:
+                target_scope.function_return_aliases.pop(name, None)
             summary = self._collection_alias_source(expression)
             if summary is None and TypeScope._is_mutable_collection(value_type):
                 summary = ("unknown", None)
