@@ -148,7 +148,7 @@ Use the existing DiagnosticError and source-location formatter. Proposed stable 
 | E5103 | Invalid known built-in argument type or arity |
 | E5104 | Incompatible argument type for a known function or invalid known function/constructor arity |
 | E5105 | Incompatible known assignment where a stable declared type exists |
-| E5199 | Unsupported type-analysis node or internal type-analysis failure |
+| E5198 | Type-analysis nesting/recursion limit exceeded |\n| E5199 | Unsupported type-analysis node or internal type-analysis failure |
 
 Every diagnostic must include the smallest useful source location and an actionable hint. Do not expose Python exception traces to Thangix users. Unsupported AST nodes must fail closed with E5199; they must never silently be treated as a valid type.
 
