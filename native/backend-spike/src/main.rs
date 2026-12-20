@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use cranelift_codegen::isa;
 use cranelift_codegen::settings;
-use cranelift_module::{default_libcall_names, Module};
+use cranelift_module::default_libcall_names;
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 #[path = "../../thangix-core/src/ir.rs"]
