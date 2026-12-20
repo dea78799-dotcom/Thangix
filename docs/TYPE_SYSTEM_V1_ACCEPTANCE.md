@@ -1,6 +1,6 @@
 # Type System v1 — Acceptance Matrix
 
-**Candidate revision:** `f67ee1203c6f8e91890d6fcdceed06bb16a42095`  
+**Candidate revision:** `9962b9b8c77d6331248a4aeaab97b04adc5529a1`  
 **Status:** Implementation candidate; not accepted for release.  
 **Scope:** Static analysis only. Runtime compatibility and Android/Termux validation remain release gates.
 
@@ -13,7 +13,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 | Expression inference | Literals, arrays, dictionaries, operators and indexing infer conservative types | `tests/test_type_checker.py` | Covered |
 | Operator diagnostics | Known incompatible operands produce stable diagnostics; Any/Unknown remain permissive | `tests/test_type_checker.py` | Covered |
 | Assignment and mutation | Reassignment and indexed writes widen or invalidate types without unsound narrowing | `tests/test_type_checker.py` | Covered |
-| Alias identity | Direct aliases, rebinding, sibling widening, captured returns, parameter forwarding, function rebinding, captured-source rebinding, stale-summary cleanup on binding replacement, function-factory call rebinding, function rebinding from struct fields/method calls, and nested collection returns through parameters/helpers preserve or invalidate provenance conservatively | `tests/test_type_checker.py` | Expanded regression added; exact-head CI pending |
+| Alias identity | Direct aliases, rebinding, sibling widening, captured returns, parameter forwarding, function rebinding, captured-source rebinding, stale-summary cleanup on binding replacement, function-factory call rebinding, function rebinding from struct fields/method calls, nested collection returns through parameters/helpers, local alias forwarding, and ambiguous nested returns preserve or invalidate provenance conservatively | `tests/test_type_checker.py` | Expanded regression added; exact-head CI pending |
 | Function inference | Arity, parameter constraints, return unions, fallthrough Null, unreachable returns and recursive base cases | `tests/test_type_checker.py` | Covered |
 | Mutation effects | Mutating user functions, forwarding helpers, indexed writes, struct methods and struct-valued arguments invalidate caller-visible state conservatively | `tests/test_type_checker.py` | Covered |
 | Dynamic dispatch | Unknown/Any callees invalidate mutable collection arguments and tracked aliases | `tests/test_type_checker.py` | Covered on current candidate |
@@ -21,7 +21,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 | Built-in contracts | Runtime registry and static signatures agree on names, arity and sampled return categories | `tests/test_stdlib_signature_contract.py` | Covered |
 | Standard-library contracts | Module/member inventory, arity, constants and sampled return categories match runtime | `tests/test_stdlib_signature_contract.py` | Covered |
 | Diagnostics | Stable type errors include source locations; recursion exhaustion becomes E5198 | `tests/test_type_checker.py` | Covered |
-| Semantic Core ordering | CLI check pipeline runs Semantic Core before TypeChecker and preserves semantic diagnostics | Existing Semantic Core and CLI tests; final cross-pass audit still required | Pending final audit |
+| Semantic Core ordering | CLI check pipeline runs Semantic Core before TypeChecker and preserves semantic diagnostics; unsupported AST statements fail closed | `tests/test_cli.py`, `tests/test_semantic.py` (`E5099`), `tests/test_type_checker.py` (`E5199`) | Focused regressions added; exact-head CI pending |
 | Non-execution guarantee | Type analysis never enters the interpreter execution path | `tests/test_cli.py`: `test_check_command_validates_without_executing`, `test_check_command_never_enters_runtime_execution_path`; `tests/test_semantic.py`: `test_semantic_analysis_does_not_execute_program` | Covered by focused regression tests; broader callback instrumentation remains pending |
 | Runtime compatibility | Normal execution behavior and existing examples remain unchanged by opt-in checking | Full regression suite and examples; broader before/after behavior review remains required | Pending final review |
 | Platform validation | Full suite and examples execute on Android/Termux using the supported device/runtime configuration | No physical-device run recorded for this candidate | Pending |
@@ -29,9 +29,9 @@ This matrix separates implemented behavior from release acceptance. A passing un
 
 ## Required release gates
 
-1. Complete the Semantic Core → TypeChecker pipeline audit, including unsupported AST-node handling. CLI ordering now has a regression test proving Semantic Core diagnostics take precedence over type diagnostics.
-2. Add explicit instrumentation tests proving type analysis does not execute built-ins or external side effects.
-3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, removal of function return summaries that reference a replaced binding identity, and clearing stale summaries when a function variable is rebound from a factory call, a struct field, or a method call. Nested collection return regressions now cover direct parameters, helper forwarding, and local fresh collections. The latest cleanup test is committed but awaits exact-head CI.
+1. Complete the Semantic Core → TypeChecker pipeline audit. CLI ordering has a regression proving Semantic Core diagnostics take precedence over type diagnostics; unsupported statement nodes now have explicit fail-closed diagnostic regressions in both analyzers.
+2. Strengthen instrumentation tests proving type analysis does not execute built-ins or external side effects; current CLI tests guard both the runtime entry point and interpreter execution path.
+3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, removal of function return summaries that reference a replaced binding identity, clearing stale summaries when a function variable is rebound from a factory call/struct field/method call, and nested collection returns through direct parameters, helper forwarding, local aliases, ambiguous parameter paths, and fresh local collections. The latest cleanup test is committed but awaits exact-head CI.
 4. Run GitHub Actions on the exact final head across supported Python/OS targets. The new CLI regression tests have been committed but are not yet CI-validated.
 5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
 6. Review compatibility and diagnostics documentation against the implemented behavior.
