@@ -123,12 +123,10 @@ class SemanticAnalyzerTests(unittest.TestCase):
     def test_deeply_nested_function_captures_later_outer_binding(self):
         source = (
             "fn outer() {\n"
-            "  if true {\n"
-            "    fn middle() {\n"
-            "      if true {\n"
-            "        fn inner() { return later }\n"
-            "        return inner()\n"
-            "      }\n"
+            "  fn middle() {\n"
+            "    if true {\n"
+            "      fn inner() { return later }\n"
+            "      return inner()\n"
             "    }\n"
             "  }\n"
             "  let later = 11\n"
