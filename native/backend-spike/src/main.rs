@@ -111,6 +111,164 @@ mod tests {
         validate_x86_64_elf(&bytes).expect("object header matches requested target");
     }
 
+
+    #[test]
+    fn emits_object_for_cfg_with_loop_backedge_and_block_arguments() {
+        let source = ir::Function {
+            entry: ir::BlockId(0),
+            result_type: ir::ValueType::I64,
+            // Deliberately place the entry block after another block to ensure
+            // lowering follows the declared entry ID rather than vector order.
+            blocks: vec![
+                ir::BasicBlock {
+                    id: ir::BlockId(2),
+                    params: vec![ir::BlockParam {
+                        value: ir::ValueId(6),
+                        ty: ir::ValueType::I64,
+                    }],
+                    instructions: Vec::new(),
+                    terminator: Some(ir::Terminator::Return {
+                        value: Some(ir::ValueId(6)),
+                    }),
+                },
+                ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::ConstI64(0),
+                    }],
+                    terminator: Some(ir::Terminator::Jump {
+                        target: ir::BlockId(1),
+                        args: vec![ir::ValueId(0)],
+                    }),
+                },
+                ir::BasicBlock {
+                    id: ir::BlockId(1),
+                    params: vec![ir::BlockParam {
+                        value: ir::ValueId(1),
+                        ty: ir::ValueType::I64,
+                    }],
+                    instructions: vec![
+                        ir::Instruction {
+                            result: ir::ValueId(2),
+                            kind: ir::InstructionKind::ConstI64(1),
+                        },
+                        ir::Instruction {
+                            result: ir::ValueId(3),
+                            kind: ir::InstructionKind::AddChecked {
+                                lhs: ir::ValueId(1),
+                                rhs: ir::ValueId(2),
+                            },
+                        },
+                        ir::Instruction {
+                            result: ir::ValueId(4),
+                            kind: ir::InstructionKind::ConstI64(4),
+                        },
+                        ir::Instruction {
+                            result: ir::ValueId(5),
+                            kind: ir::InstructionKind::CompareI64 {
+                                op: ir::IntCompare::Lt,
+                                lhs: ir::ValueId(3),
+                                rhs: ir::ValueId(4),
+                            },
+                        },
+                    ],
+                    terminator: Some(ir::Terminator::BranchBool {
+                        condition: ir::ValueId(5),
+                        then_target: ir::BlockId(1),
+                        then_args: vec![ir::ValueId(3)],
+                        else_target: ir::BlockId(2),
+                        else_args: vec![ir::ValueId(4)],
+                    }),
+                },
+            ],
+        };
+
+        let bytes = emit_object_for(&source)
+            .expect("verified CFG with loop and block arguments lowers to an object");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
+    }
+
+
+
+    #[test]
+    fn emits_object_for_backedge_to_ir_entry_and_unit_return() {
+        let source = ir::Function {
+            entry: ir::BlockId(0),
+            result_type: ir::ValueType::Unit,
+            blocks: vec![
+                ir::BasicBlock {
+                    id: ir::BlockId(1),
+                    params: Vec::new(),
+                    instructions: Vec::new(),
+                    terminator: Some(ir::Terminator::Return { value: None }),
+                },
+                ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::ConstBool(false),
+                    }],
+                    terminator: Some(ir::Terminator::BranchBool {
+                        condition: ir::ValueId(0),
+                        then_target: ir::BlockId(0),
+                        then_args: Vec::new(),
+                        else_target: ir::BlockId(1),
+                        else_args: Vec::new(),
+                    }),
+                },
+            ],
+        };
+
+        let bytes = emit_object_for(&source)
+            .expect("IR-entry backedge and unit return lower to an object");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
+    }
+
+    #[test]
+    fn emits_object_for_boolean_block_parameter() {
+        let source = ir::Function {
+            entry: ir::BlockId(0),
+            result_type: ir::ValueType::Bool,
+            blocks: vec![
+                ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::ConstBool(true),
+                    }],
+                    terminator: Some(ir::Terminator::Jump {
+                        target: ir::BlockId(1),
+                        args: vec![ir::ValueId(0)],
+                    }),
+                },
+                ir::BasicBlock {
+                    id: ir::BlockId(1),
+                    params: vec![ir::BlockParam {
+                        value: ir::ValueId(1),
+                        ty: ir::ValueType::Bool,
+                    }],
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(2),
+                        kind: ir::InstructionKind::NotBool {
+                            value: ir::ValueId(1),
+                        },
+                    }],
+                    terminator: Some(ir::Terminator::Return {
+                        value: Some(ir::ValueId(2)),
+                    }),
+                },
+            ],
+        };
+
+        let bytes = emit_object_for(&source)
+            .expect("boolean block parameter lowers to an object");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
+    }
+
     #[test]
     fn emits_object_for_boolean_comparison_ir() {
         let source = ir::Function {
