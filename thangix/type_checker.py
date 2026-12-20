@@ -134,6 +134,18 @@ class TypeChecker:
                         for method in declaration.methods
                     }
                     declarations.extend((method, True, declaration.name) for method in declaration.methods)
+            for wrapped in block.statements:
+                node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+                previous_location = self.location
+                if isinstance(wrapped, ast.Located):
+                    self.location = (wrapped.line, wrapped.column)
+                try:
+                    if isinstance(node, ast.Let):
+                        self.scope.define(node.name, self._expression(node.initializer))
+                    elif isinstance(node, ast.Assign):
+                        self.scope.assign(node.name, self._expression(node.value))
+                finally:
+                    self.location = previous_location
             for entry in declarations:
                 declaration, method = entry[:2]
                 struct_name = entry[2] if method else None
