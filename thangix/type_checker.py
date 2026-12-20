@@ -18,6 +18,9 @@ class TypeScope:
         self.values = {}
         self.function_mutations = {}
         self.collection_ids = {}
+        self.binding_ids = {}
+        self.binding_alias_sources = {}
+        self.function_return_aliases = {}
 
     @staticmethod
     def _is_mutable_collection(value):
@@ -53,12 +56,56 @@ class TypeScope:
             scope = scope.parent
         return tuple(result)
 
+    def set_alias_source(self, name, summary):
+        binding = self._binding_scope(name)
+        if binding is not None:
+            binding.binding_alias_sources[name] = summary
+
+    @staticmethod
+    def _alias_summary_references_binding(summary, binding_id):
+        if not isinstance(summary, tuple) or len(summary) != 2:
+            return False
+        kind, value = summary
+        if kind in ("binding", "nested_binding"):
+            return value is binding_id
+        if kind == "ambiguous":
+            return any(
+                TypeScope._alias_summary_references_binding(item, binding_id)
+                for item in value
+            )
+        return False
+
+    def _clear_alias_sources_for_binding(self, binding_id):
+        scope = self
+        while scope is not None:
+            for name, summary in tuple(scope.binding_alias_sources.items()):
+                if self._alias_summary_references_binding(summary, binding_id):
+                    scope.binding_alias_sources.pop(name, None)
+            scope = scope.parent
+
+    def _clear_function_return_aliases_for_binding(self, binding_id):
+        scope = self
+        while scope is not None:
+            for name, summary in tuple(scope.function_return_aliases.items()):
+                if self._alias_summary_references_binding(summary, binding_id):
+                    scope.function_return_aliases.pop(name, None)
+            scope = scope.parent
+
     def bind_alias(self, name, target):
         binding = self._binding_scope(name)
         source = self._binding_scope(target)
+        if binding is not None:
+            binding_id = binding.binding_ids.get(name)
+            if binding_id is not None and name != target:
+                self._clear_alias_sources_for_binding(binding_id)
+            binding.binding_alias_sources.pop(name, None)
         if binding is None:
             return
-        if source is None or not self._is_mutable_collection(source.values[target]):
+        source_value = source.values[target] if source is not None else UNKNOWN
+        if source is None or (
+            not self._is_mutable_collection(source_value)
+            and source_value not in (ANY, UNKNOWN)
+        ):
             binding.collection_ids.pop(name, None)
             return
         token = source.collection_ids.get(target)
@@ -67,17 +114,90 @@ class TypeScope:
             source.collection_ids[target] = token
         binding.collection_ids[name] = token
 
+    def bind_alias_to_id(self, name, binding_id):
+        binding = self._binding_scope(name)
+        if binding is None:
+            return
+        binding.binding_alias_sources.pop(name, None)
+        source = None
+        source_name = None
+        scope = self
+        while scope is not None and source is None:
+            for candidate, candidate_id in scope.binding_ids.items():
+                if candidate_id is binding_id:
+                    source = scope
+                    source_name = candidate
+                    break
+            scope = scope.parent
+        if source is None or not self._is_mutable_collection(source.values[source_name]):
+            binding.collection_ids.pop(name, None)
+            return
+        token = source.collection_ids.get(source_name)
+        if token is None:
+            token = object()
+            source.collection_ids[source_name] = token
+        binding.collection_ids[name] = token
+
+    def invalidate_collection_by_id(self, binding_id):
+        target_scope = None
+        target_name = None
+        scope = self
+        while scope is not None and target_scope is None:
+            for name, candidate_id in scope.binding_ids.items():
+                if candidate_id is binding_id:
+                    target_scope = scope
+                    target_name = name
+                    break
+            scope = scope.parent
+        if target_scope is None:
+            return
+        token = target_scope.collection_ids.get(target_name)
+        if token is None:
+            target_scope.values[target_name] = ANY
+            target_scope.collection_ids.pop(target_name, None)
+            target_scope.binding_alias_sources.pop(target_name, None)
+            return
+        scope = self
+        while scope is not None:
+            for name, candidate_token in tuple(scope.collection_ids.items()):
+                if candidate_token is token:
+                    scope.values[name] = ANY
+                    scope.collection_ids.pop(name, None)
+                    scope.binding_alias_sources.pop(name, None)
+            scope = scope.parent
+
+    def invalidate_all_collections(self):
+        scope = self
+        while scope is not None:
+            for name, value in tuple(scope.values.items()):
+                if self._is_mutable_collection(value) or name in scope.collection_ids:
+                    scope.values[name] = ANY
+                    scope.collection_ids.pop(name, None)
+                    scope.binding_alias_sources.pop(name, None)
+            scope = scope.parent
+
     def detach_alias(self, name):
         binding = self._binding_scope(name)
         if binding is None:
             return
+        binding_id = binding.binding_ids.get(name)
+        if binding_id is not None:
+            self._clear_alias_sources_for_binding(binding_id)
+        binding.binding_alias_sources.pop(name, None)
         if self._is_mutable_collection(binding.values[name]):
             binding.collection_ids[name] = object()
         else:
             binding.collection_ids.pop(name, None)
 
     def define(self, name, value):
+        previous_id = self.binding_ids.get(name)
+        if previous_id is not None:
+            self._clear_alias_sources_for_binding(previous_id)
+            self._clear_function_return_aliases_for_binding(previous_id)
         self.values[name] = value
+        self.binding_ids[name] = object()
+        self.binding_alias_sources.pop(name, None)
+        self.function_return_aliases.pop(name, None)
         if self._is_mutable_collection(value):
             self.collection_ids[name] = object()
         else:
@@ -95,6 +215,8 @@ class TypeScope:
         scope = self._binding_scope(name)
         if scope is not None:
             previous = scope.values[name]
+            if previous != value:
+                scope.function_return_aliases.pop(name, None)
             scope.values[name] = previous if previous == value else ANY
             if not self._is_mutable_collection(scope.values[name]):
                 scope.collection_ids.pop(name, None)
@@ -137,6 +259,7 @@ class TypeScope:
         for scope, binding_name in self._collection_bindings(name):
             scope.values[binding_name] = ANY
             scope.collection_ids.pop(binding_name, None)
+            scope.binding_alias_sources.pop(binding_name, None)
 
 
 class _FunctionSignature:
@@ -153,6 +276,7 @@ class TypeChecker:
     def __init__(self):
         self.scope = TypeScope()
         self.location = None
+        self._last_location = None
         self.pending_functions = []
         self.struct_fields = {}
         self.struct_field_types = {}
@@ -166,6 +290,10 @@ class TypeChecker:
         self._parameter_constraint_conflicts = set()
         self._active_parameter_aliases = None
         self._active_parameter_mutation_effects = None
+        self._active_return_captured_binding_ids = None
+        self._active_return_parameter_ids = None
+        self._active_return_aliases = None
+        self._last_return_alias_summary = None
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -174,11 +302,19 @@ class TypeChecker:
                 "E5199",
                 "Pass the parsed program block to type analysis.",
             )
-        self._block(program, create_scope=False)
+        self._last_location = None
+        try:
+            self._block(program, create_scope=False)
+        except RecursionError:
+            self._fail(
+                "Maximum type analysis nesting depth exceeded",
+                "E5198",
+                "Reduce deeply nested expressions or blocks before type analysis.",
+            )
         return program
 
     def _fail(self, message, code, hint):
-        line, column = self.location or (None, None)
+        line, column = self.location or self._last_location or (None, None)
         raise TypeAnalysisError(message, line, column, code=code, hint=hint)
 
     def _block(self, block, *, create_scope=True):
@@ -214,6 +350,7 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Let):
                         value_type = self._scan_expression_type(node.initializer)
@@ -428,14 +565,257 @@ class TypeChecker:
         finally:
             self.scope = previous
 
+    @staticmethod
+    def _nested_alias_source(summary):
+        if summary is None:
+            return None
+        kind, value = summary
+        if kind == "parameter":
+            return ("nested_parameter", value)
+        if kind == "binding":
+            return ("nested_binding", value)
+        if kind == "ambiguous":
+            sources = []
+            for source in value:
+                nested = TypeChecker._nested_alias_source(source)
+                if nested is not None and nested not in sources:
+                    sources.append(nested)
+            return ("ambiguous", tuple(sources))
+        if kind in ("nested_parameter", "nested_binding", "nested_field", "unknown", "fresh"):
+            return summary
+        return ("unknown", None)
+
+    def _collection_alias_source(self, expression):
+        if isinstance(expression, ast.Variable):
+            binding = self.scope._binding_scope(expression.name)
+            if binding is None:
+                return None
+            alias_source = binding.binding_alias_sources.get(expression.name)
+            if alias_source is not None:
+                return alias_source
+            binding_id = binding.binding_ids.get(expression.name)
+            parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
+            if parameter_index is not None:
+                return ("parameter", parameter_index)
+            if (
+                self._active_return_parameter_ids is None
+                and TypeScope._is_mutable_collection(binding.values[expression.name])
+            ):
+                return ("binding", binding_id)
+            if (
+                binding_id in (self._active_return_captured_binding_ids or set())
+                and TypeScope._is_mutable_collection(binding.values[expression.name])
+            ):
+                return ("binding", binding_id)
+            token = binding.collection_ids.get(expression.name)
+            if token is not None:
+                scope = self.scope
+                while scope is not None:
+                    for candidate, candidate_token in scope.collection_ids.items():
+                        if candidate_token is token:
+                            candidate_id = scope.binding_ids.get(candidate)
+                            parameter_index = (self._active_return_parameter_ids or {}).get(candidate_id)
+                            if parameter_index is not None:
+                                return ("parameter", parameter_index)
+                            if candidate_id in (self._active_return_captured_binding_ids or set()):
+                                return ("binding", candidate_id)
+                    scope = scope.parent
+            if TypeScope._is_mutable_collection(binding.values[expression.name]):
+                return ("fresh", None)
+            if binding.values[expression.name] in (ANY, UNKNOWN):
+                return ("unknown", None)
+            return None
+        if isinstance(expression, (ast.ArrayLiteral, ast.DictionaryLiteral)):
+            return ("fresh", None)
+        if isinstance(expression, ast.Index):
+            root = expression.collection
+            while isinstance(root, ast.Index):
+                root = root.collection
+            if isinstance(root, ast.Variable):
+                binding = self.scope._binding_scope(root.name)
+                if binding is not None:
+                    alias_source = binding.binding_alias_sources.get(root.name)
+                    if alias_source is not None:
+                        return self._nested_alias_source(alias_source)
+                    binding_id = binding.binding_ids.get(root.name)
+                    parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
+                    if parameter_index is not None:
+                        return ("nested_parameter", parameter_index)
+                    value_type = binding.values[root.name]
+                    if TypeScope._is_mutable_collection(value_type):
+                        if (
+                            self._active_return_parameter_ids is None
+                            or binding_id in (self._active_return_captured_binding_ids or set())
+                        ):
+                            return ("nested_binding", binding_id)
+                        return ("fresh", None)
+                    if value_type in (ANY, UNKNOWN):
+                        return ("unknown", None)
+                    return None
+            if isinstance(root, ast.Get):
+                return ("nested_field", root.name)
+            return ("unknown", None)
+        if isinstance(expression, ast.Get):
+            return ("nested_field", expression.name)
+        if isinstance(expression, ast.Call):
+            binding = self.scope._binding_scope(expression.name)
+            summary = (
+                binding.function_return_aliases.get(expression.name)
+                if binding is not None else None
+            )
+            if summary is None:
+                return None
+            kind, value = summary
+            if kind in ("binding", "fresh", "unknown", "nested_binding", "nested_field"):
+                return summary
+            if kind == "nested_parameter" and value < len(expression.arguments):
+                return self._nested_alias_source(
+                    self._collection_alias_source(expression.arguments[value])
+                )
+            if kind == "parameter" and value < len(expression.arguments):
+                return self._collection_alias_source(expression.arguments[value])
+            if kind == "ambiguous":
+                resolved = []
+                for source in value:
+                    if source[0] == "parameter" and source[1] < len(expression.arguments):
+                        source = self._collection_alias_source(expression.arguments[source[1]])
+                    elif source[0] == "nested_parameter" and source[1] < len(expression.arguments):
+                        source = self._nested_alias_source(
+                            self._collection_alias_source(expression.arguments[source[1]])
+                        )
+                    if source is not None and source not in resolved:
+                        resolved.append(source)
+                return ("ambiguous", tuple(resolved)) if resolved else None
+        return None
+
     def _bind_collection_value(self, name, expression, value_type):
         if isinstance(expression, ast.Variable):
+            alias_source = self._collection_alias_source(expression)
+            target_scope = self.scope._binding_scope(name)
+            source_scope = self.scope._binding_scope(expression.name)
+            if target_scope is not None:
+                function_alias = (
+                    source_scope.function_return_aliases.get(expression.name)
+                    if source_scope is not None else None
+                )
+                if function_alias is None:
+                    target_scope.function_return_aliases.pop(name, None)
+                else:
+                    target_scope.function_return_aliases[name] = function_alias
             self.scope.bind_alias(name, expression.name)
+            if alias_source is not None:
+                self.scope.set_alias_source(name, alias_source)
             return
-        if not TypeScope._is_mutable_collection(value_type):
+        if isinstance(expression, ast.Call):
+            summary = self._collection_alias_source(expression)
+            target_scope = self.scope._binding_scope(name)
+            if target_scope is not None:
+                target_scope.function_return_aliases.pop(name, None)
+            if summary is None and TypeScope._is_mutable_collection(value_type):
+                summary = ("unknown", None)
+            if summary is not None:
+                kind, value = summary
+                if (
+                    self._active_return_parameter_ids is not None
+                    and kind in ("nested_parameter", "nested_binding", "nested_field", "unknown", "ambiguous")
+                ):
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
+                    return
+                if kind == "binding":
+                    self.scope.bind_alias_to_id(name, value)
+                    self.scope.set_alias_source(name, summary)
+                    return
+                if kind == "parameter" and value < len(expression.arguments):
+                    self._bind_collection_value(
+                        name, expression.arguments[value], value_type
+                    )
+                    self.scope.set_alias_source(name, summary)
+                    return
+                if kind == "fresh":
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
+                    return
+                if kind == "ambiguous":
+                    sources = value
+                    tracked = any(
+                        source[0] in (
+                            "binding", "parameter", "unknown",
+                            "nested_binding", "nested_field",
+                        )
+                        for source in sources
+                    )
+                    if tracked:
+                        for source_kind, source_value in sources:
+                            if source_kind in ("binding", "nested_binding"):
+                                self.scope.invalidate_collection_by_id(source_value)
+                            elif source_kind == "parameter":
+                                parameter_ids = self._active_return_parameter_ids or {}
+                                parameter_binding_id = next(
+                                    (
+                                        binding_id
+                                        for binding_id, index in parameter_ids.items()
+                                        if index == source_value
+                                    ),
+                                    None,
+                                )
+                                if parameter_binding_id is not None:
+                                    self.scope.invalidate_collection_by_id(parameter_binding_id)
+                            elif source_kind == "nested_field":
+                                self._invalidate_struct_field(source_value)
+                            elif source_kind == "unknown":
+                                self.scope.invalidate_all_collections()
+                                self._invalidate_all_struct_fields()
+                        self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
+                    return
+                if kind == "nested_binding":
+                    self.scope.invalidate_collection_by_id(value)
+                    self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
+                    return
+                if kind == "nested_field":
+                    self._invalidate_struct_field(value)
+                    self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
+                    return
+                if kind == "unknown":
+                    self.scope.invalidate_all_collections()
+                    self._invalidate_all_struct_fields()
+                    self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
+                    return
+            self.scope.detach_alias(name)
+            return
+        target_scope = self.scope._binding_scope(name)
+        if target_scope is not None:
+            target_scope.function_return_aliases.pop(name, None)
+        if isinstance(expression, ast.MethodCall):
+            if TypeScope._is_mutable_collection(value_type):
+                self.scope.invalidate_all_collections()
+                self._invalidate_all_struct_fields()
+                self.scope.assign_exact(name, ANY)
+                self.scope.detach_alias(name)
+                self.scope.set_alias_source(name, ("unknown", None))
+            else:
+                self.scope.detach_alias(name)
+            return
+        if (
+            not TypeScope._is_mutable_collection(value_type)
+            and value_type not in (ANY, UNKNOWN)
+        ):
             self.scope.detach_alias(name)
             return
         if isinstance(expression, ast.Index):
+            alias_source = self._collection_alias_source(expression)
+            if self._active_return_parameter_ids is not None and alias_source is not None:
+                self.scope.detach_alias(name)
+                self.scope.set_alias_source(name, alias_source)
+                return
             root = expression.collection
             while isinstance(root, ast.Index):
                 root = root.collection
@@ -444,10 +824,21 @@ class TypeChecker:
             elif isinstance(root, ast.Get):
                 self._invalidate_struct_field(root.name)
             self.scope.assign_exact(name, ANY)
+            self.scope.detach_alias(name)
+            if alias_source is not None:
+                self.scope.set_alias_source(name, alias_source)
             return
         if isinstance(expression, ast.Get):
+            alias_source = self._collection_alias_source(expression)
+            if self._active_return_parameter_ids is not None and alias_source is not None:
+                self.scope.detach_alias(name)
+                self.scope.set_alias_source(name, alias_source)
+                return
             self._invalidate_struct_field(expression.name)
             self.scope.assign_exact(name, ANY)
+            self.scope.detach_alias(name)
+            if alias_source is not None:
+                self.scope.set_alias_source(name, alias_source)
             return
         self.scope.detach_alias(name)
 
@@ -455,6 +846,7 @@ class TypeChecker:
         if isinstance(node, ast.Located):
             previous = self.location
             self.location = (node.line, node.column)
+            self._last_location = self.location
             try:
                 self._statement(node.statement)
             finally:
@@ -467,7 +859,13 @@ class TypeChecker:
             self.scope.define(node.name, module_type(node.name))
         elif isinstance(node, ast.Let):
             value_type = self._expression(node.initializer)
-            self.scope.define(node.name, value_type)
+            if node.name in self.scope.values:
+                binding = self.scope._binding_scope(node.name)
+                if binding is not None:
+                    binding.function_return_aliases.pop(node.name, None)
+                self.scope.assign_exact(node.name, value_type)
+            else:
+                self.scope.define(node.name, value_type)
             self._bind_collection_value(node.name, node.initializer, value_type)
         elif isinstance(node, ast.Assign):
             value_type = self._expression(node.value)
@@ -513,6 +911,7 @@ class TypeChecker:
             finally:
                 self.scope = previous
         elif isinstance(node, ast.Set):
+            self._mark_parameter_mutation(node.object)
             object_type = self._expression(node.object)
             if object_type.kind == "Struct":
                 if node.name not in self.struct_fields.get(object_type.name, set()):
@@ -531,6 +930,7 @@ class TypeChecker:
             else:
                 self._expression(node.value)
         elif isinstance(node, ast.IndexAssign):
+            self._mark_parameter_mutation(node.collection)
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
             value_type = self._expression(node.value)
@@ -540,7 +940,7 @@ class TypeChecker:
                 self.scope.assign_dict_key(node.collection.name, key, value_type)
             elif isinstance(node.collection, ast.Variable):
                 self.scope.widen_collection(node.collection.name, value_type)
-            elif isinstance(node.collection, ast.Index):
+            elif isinstance(node.collection, (ast.Index, ast.Get)):
                 self._widen_nested_collection(node.collection)
         elif isinstance(node, (ast.Break, ast.Continue)):
             return
@@ -552,10 +952,33 @@ class TypeChecker:
             )
 
     def _widen_nested_collection(self, node):
-        if isinstance(node.collection, ast.Variable):
-            self.scope.invalidate_collection(node.collection.name)
-        elif isinstance(node.collection, ast.Index):
+        if isinstance(node, ast.Variable):
+            self.scope.invalidate_collection(node.name)
+        elif isinstance(node, ast.Get):
+            self._invalidate_struct_field(node.name)
+        elif isinstance(node, ast.Index):
             self._widen_nested_collection(node.collection)
+
+    def _apply_mutation_effect(self, node, value_type=None):
+        if self._active_parameter_aliases is not None:
+            self._mark_parameter_mutation(node)
+            return
+        if value_type is None and isinstance(node, ast.Variable):
+            value_type = self.scope.get(node.name)
+        if value_type is not None and value_type.kind == "Struct":
+            self._invalidate_struct_fields_for_type(value_type.name)
+            return
+        if value_type in (ANY, UNKNOWN) or (
+            value_type is not None and value_type.kind == "Union"
+        ):
+            self._invalidate_all_struct_fields()
+        if isinstance(node, ast.Variable):
+            self.scope.invalidate_collection(node.name)
+        elif isinstance(node, (ast.Index, ast.Get)):
+            self._widen_nested_collection(node)
+        else:
+            self.scope.invalidate_all_collections()
+            self._invalidate_all_struct_fields()
 
     def _iterable_item_type(self, value_type):
         if value_type in (ANY, UNKNOWN):
@@ -620,7 +1043,7 @@ class TypeChecker:
                     target = node.arguments[0]
                     if isinstance(target, ast.Variable):
                         self.scope.widen_collection(target.name, argument_types[1])
-                    elif isinstance(target, ast.Index):
+                    else:
                         self._widen_nested_collection(target)
                 if node.name == "pop" and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
@@ -629,8 +1052,9 @@ class TypeChecker:
                 return result
             callee_type = self.scope.get(node.name)
             if callee_type in (ANY, UNKNOWN):
-                for argument in node.arguments:
+                for argument, argument_type in zip(node.arguments, argument_types):
                     self._mark_parameter_mutation(argument)
+                    self._apply_mutation_effect(argument, argument_type)
                 self._invalidate_all_struct_fields()
             if callee_type.kind == "Struct":
                 if node.arguments:
@@ -645,7 +1069,10 @@ class TypeChecker:
                 )
                 for index in mutated_indices:
                     if index < len(node.arguments):
-                        self._mark_parameter_mutation(node.arguments[index])
+                        self._apply_mutation_effect(
+                            node.arguments[index],
+                            argument_types[index],
+                        )
                 self._constrain_call_parameters(node.arguments, signature)
                 return self._check_signature(node.name, signature, argument_types)
             return UNKNOWN
@@ -688,7 +1115,7 @@ class TypeChecker:
                     target = node.arguments[0]
                     if isinstance(target, ast.Variable):
                         self.scope.widen_collection(target.name, argument_types[1])
-                    elif isinstance(target, ast.Index):
+                    else:
                         self._widen_nested_collection(target)
                 if node.name in ("pop", "choice") and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
@@ -696,17 +1123,22 @@ class TypeChecker:
                     return argument_types[0]
                 return result
             if object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
-                for argument in node.arguments:
-                    self._mark_parameter_mutation(argument)
-                self._invalidate_all_struct_fields()
+                self._apply_mutation_effect(node.object, object_type)
+                for argument, argument_type in zip(node.arguments, argument_types):
+                    self._apply_mutation_effect(argument, argument_type)
             if object_type.kind == "Struct":
                 signature = self.struct_methods.get(object_type.name, {}).get(node.name)
                 if signature is None:
                     self._member_error(object_type.name, node.name)
                 method_signature = _FunctionSignature(signature.parameters, signature.return_type)
                 for index in self._method_mutation_effects.get((object_type.name, node.name), ()):
-                    if index < len(node.arguments):
-                        self._mark_parameter_mutation(node.arguments[index])
+                    if index == -1:
+                        self._apply_mutation_effect(node.object, object_type)
+                    elif index < len(node.arguments):
+                        self._apply_mutation_effect(
+                            node.arguments[index],
+                            argument_types[index],
+                        )
                 self._constrain_call_parameters(node.arguments, method_signature)
                 return self._check_signature(f"{object_type.name}.{node.name}", method_signature, argument_types)
             return UNKNOWN
@@ -818,6 +1250,10 @@ class TypeChecker:
             if field_name in fields:
                 fields[field_name] = UNKNOWN
 
+    def _invalidate_struct_fields_for_type(self, struct_name):
+        for field_name in self.struct_field_types.get(struct_name, {}):
+            self.struct_field_types[struct_name][field_name] = UNKNOWN
+
     def _invalidate_all_struct_fields(self):
         for fields in self.struct_field_types.values():
             for field_name in fields:
@@ -909,6 +1345,7 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Let):
                         value_type = self._expression(node.initializer)
@@ -1006,6 +1443,9 @@ class TypeChecker:
             copied = TypeScope(snapshot)
             copied.values = dict(original.values)
             copied.function_mutations = dict(original.function_mutations)
+            copied.binding_ids = dict(original.binding_ids)
+            copied.binding_alias_sources = dict(original.binding_alias_sources)
+            copied.function_return_aliases = dict(original.function_return_aliases)
             copied.collection_ids = {
                 name: token_map.setdefault(token, object())
                 for name, token in original.collection_ids.items()
@@ -1162,6 +1602,12 @@ class TypeChecker:
                 if node.name in scope.values:
                     if (
                         scope is self._active_parameter_scope
+                        and node.name == "self"
+                        and scope.values[node.name].kind == "Struct"
+                    ):
+                        return {"__self__"}
+                    if (
+                        scope is self._active_parameter_scope
                         and node.name in self._active_parameter_constraints
                     ):
                         return {node.name}
@@ -1171,6 +1617,8 @@ class TypeChecker:
                 scope = scope.parent
         if isinstance(node, ast.Index):
             return self._parameter_aliases(node.collection)
+        if isinstance(node, ast.Get):
+            return self._parameter_aliases(node.object)
         return set()
 
     def _mark_parameter_mutation(self, node):
@@ -1262,6 +1710,7 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Let):
                         aliases = self._parameter_aliases(node.initializer)
@@ -1288,6 +1737,7 @@ class TypeChecker:
                             else:
                                 self._active_parameter_aliases.pop(key, None)
                     elif isinstance(node, ast.Set):
+                        self._mark_parameter_mutation(node.object)
                         self._expression(node.object)
                         self._expression(node.value)
                     elif isinstance(node, ast.IndexAssign):
@@ -1366,6 +1816,8 @@ class TypeChecker:
                 if name in self._active_parameter_mutation_effects
             )
             if method:
+                if "__self__" in self._active_parameter_mutation_effects:
+                    mutated_indices = (-1, *mutated_indices)
                 self._method_mutation_effects[(struct_name, declaration.name)] = mutated_indices
             else:
                 previous_scope.function_mutations[declaration.name] = mutated_indices
@@ -1389,11 +1841,24 @@ class TypeChecker:
         returns = self._infer_return_type(
             declaration, method=method, struct_name=struct_name
         )
+        if not method:
+            binding = self.scope._binding_scope(declaration.name)
+            if binding is not None:
+                if self._last_return_alias_summary is None:
+                    binding.function_return_aliases.pop(declaration.name, None)
+                else:
+                    binding.function_return_aliases[declaration.name] = self._last_return_alias_summary
         return function_type(parameters, returns)
 
     def _infer_return_type(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
-        self.scope = TypeScope(self._snapshot_scope(previous))
+        snapshot = self._snapshot_scope(previous)
+        captured_ids = set()
+        captured_scope = snapshot
+        while captured_scope is not None:
+            captured_ids.update(captured_scope.binding_ids.values())
+            captured_scope = captured_scope.parent
+        self.scope = TypeScope(snapshot)
         if method:
             self.scope.define("self", struct_type(struct_name))
         parameter_types = self._infer_parameter_types(
@@ -1401,12 +1866,36 @@ class TypeChecker:
         )
         for parameter, parameter_type in zip(declaration.parameters, parameter_types):
             self.scope.define(parameter, parameter_type)
+        previous_captured = self._active_return_captured_binding_ids
+        previous_parameters = self._active_return_parameter_ids
+        previous_aliases = self._active_return_aliases
+        self._active_return_captured_binding_ids = captured_ids
+        self._active_return_parameter_ids = {
+            self.scope.binding_ids[parameter]: index
+            for index, parameter in enumerate(declaration.parameters)
+        }
+        self._active_return_aliases = []
         try:
             results = self._collect_returns(declaration.body)
             if not self._block_always_terminates(declaration.body):
                 results.append(NULL)
+                self._active_return_aliases.append(None)
+            aliases = self._active_return_aliases
+            known_aliases = []
+            for item in aliases:
+                if item is not None and item not in known_aliases:
+                    known_aliases.append(item)
+            self._last_return_alias_summary = (
+                aliases[0]
+                if aliases and aliases[0] is not None and all(item == aliases[0] for item in aliases)
+                else ("ambiguous", tuple(known_aliases)) if known_aliases
+                else None
+            )
             return union_of(*results)
         finally:
+            self._active_return_captured_binding_ids = previous_captured
+            self._active_return_parameter_ids = previous_parameters
+            self._active_return_aliases = previous_aliases
             self.scope = previous
 
     def _collect_returns(self, block, *, create_scope=False):
@@ -1420,12 +1909,33 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Return):
                         if node.value is None:
                             results.append(NULL)
+                            self._active_return_aliases.append(None)
                         elif not self._is_unresolved_recursive_return(node.value):
-                            results.append(self._expression(node.value))
+                            value_type = self._expression(node.value)
+                            alias_source = self._collection_alias_source(node.value)
+                            if (
+                                not TypeScope._is_mutable_collection(value_type)
+                                and value_type not in (ANY, UNKNOWN)
+                            ):
+                                alias_source = None
+                            if (
+                                alias_source is None
+                                and (
+                                    TypeScope._is_mutable_collection(value_type)
+                                    or value_type in (ANY, UNKNOWN)
+                                )
+                                and isinstance(node.value, (ast.Index, ast.Get, ast.MethodCall, ast.Call))
+                            ):
+                                alias_source = ("unknown", None)
+                            results.append(value_type)
+                            self._active_return_aliases.append(alias_source)
+                        else:
+                            self._active_return_aliases.append(("unknown", None))
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):

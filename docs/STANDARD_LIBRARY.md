@@ -101,7 +101,7 @@ print(language.normalize("é", "NFC"))
 
 
 ### io
-- `io.print(value, ...)`: writes values separated by spaces.
+- `io.print(value, ...)`: writes values separated by spaces; accepts at most 10,000 arguments.
 - `io.read_line([prompt])`: reads one line of text.
 - `io.read_number([prompt])`: reads an integer or finite floating-point number; rejects NaN and infinity.
 

@@ -130,5 +130,40 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertEqual(stderr, "")
 
 
+    def test_check_command_runs_semantic_analysis_before_type_analysis(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ordering.thx"
+            path.write_text('let value = missing + "text"\n', encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5001]", stderr)
+        self.assertNotIn("error[E5101]", stderr)
+
+    def test_check_command_never_enters_runtime_execution_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "static_only.thx"
+            path.write_text(
+                'print("must not execute")\n'
+                'import io\nio.print("must not execute")\n'
+                'import file\nfile.write_text("marker", "not executed")\n'
+                'import language\nlanguage.translate("hello", "vi")',
+                encoding="utf-8",
+            )
+            with patch("thangix.cli.run_source", side_effect=AssertionError("runtime path invoked")):
+                with patch("thangix.cli.Interpreter.run", side_effect=AssertionError("interpreter invoked")):
+                    with patch(
+                        "thangix.runtime.Interpreter.evaluate",
+                        side_effect=AssertionError("runtime expression evaluation invoked"),
+                    ):
+                        with patch(
+                            "thangix.stdlib.StandardModule.call",
+                            side_effect=AssertionError("standard-library operation invoked"),
+                        ):
+                            result, stdout, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 0)
+        self.assertIn("OK:", stdout)
+        self.assertEqual(stderr, "")
+        self.assertFalse((Path(directory) / ".thangix_data" / "marker").exists())
+
 if __name__ == "__main__":
     unittest.main()

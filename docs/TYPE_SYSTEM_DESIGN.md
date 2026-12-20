@@ -1,9 +1,9 @@
 # Thangix Type System v1 — Design
 
-**Status:** Partially implemented; full Type System v1 acceptance pending  
-**Target:** Thangix language v0.11 development  
+**Status:** Implementation/test candidate `9caf0b5fbd496fb9da4f7cc9b4437e903d9b1bc2` passed exact-head CI Run #235 across three matrix jobs; later commits are documentation-only; Android/Termux and final acceptance remain pending  
+**Target:** Thangix v1.x development  
 **Prerequisite:** Semantic Core v1  
-**Compatibility rule:** Existing runtime behavior and source syntax remain unchanged in the first implementation slice.
+**Compatibility rule:** Source syntax and the normal execution pipeline remain unchanged. One explicit runtime-contract alignment sets a 10,000-argument ceiling for built-in `print` and `io.print`, matching their static signatures; calls above that ceiling now fail with `E2005` and `E3002`, respectively.
 
 ## 1. Purpose
 
@@ -57,7 +57,7 @@ Int and Float remain distinct. Both are numeric for arithmetic. Python bool must
 
 Any and Unknown are permissive: the checker must not report a mismatch solely because a value has either type. They are not interchangeable with Null.
 
-Union members must be deduplicated and deterministically ordered. Recursive type traversal and union growth must be bounded so malformed or deeply nested input cannot cause unbounded analysis work.
+Union members must be deduplicated and deterministically ordered. Union growth is capped at 64 members; larger unions conservatively become Any. Composite type shapes are validated at construction, and nested type depth is capped at 128 levels. Opaque extension type kinds remain supported when they carry no malformed composite metadata. Type analysis converts Python recursion exhaustion into diagnostic E5198 rather than exposing an internal RecursionError.
 
 ## 4. Inference and mutation
 
@@ -116,7 +116,7 @@ The first implementation should use one declarative signature table shared by ty
 
 | Built-in | Accepted arguments | Result |
 |---|---|---|
-| print(...Any) | Any number of values | Null |
+| print(...Any) | 0 to 10,000 values | Null |
 | len(Array<T> or Dict<String,T> or String) | One supported collection/string | Int |
 | push(Array<T>, Any) | Array and value | Int |
 | pop(Array<T>) | One array | T |
@@ -135,7 +135,7 @@ Standard modules are trusted values, not arbitrary imports. Type information for
 
 Do not guess module signatures from names. Until a member's signature is documented and verified, treat its result as Any and avoid argument-type diagnostics for that member. Add modules incrementally, beginning with APIs whose contracts are already explicit in docs/STANDARD_LIBRARY.md.
 
-The metadata must describe arity, accepted argument types, result type, and whether the operation mutates an argument. It must not execute a module operation during analysis.
+The metadata must describe arity, accepted argument types, result type, and whether the operation mutates an argument. It must not execute a module operation during analysis. Contract tests compare runtime and static module/member inventories, arity limits, constants, and representative return values; they must be extended whenever a Standard Library API changes.
 
 ## 9. Diagnostics
 
@@ -147,7 +147,8 @@ Use the existing DiagnosticError and source-location formatter. Proposed stable 
 | E5102 | Invalid index or key type |
 | E5103 | Invalid known built-in argument type or arity |
 | E5104 | Incompatible argument type for a known function or invalid known function/constructor arity |
-| E5105 | Incompatible known assignment where a stable declared type exists |
+| E5105 | Unknown module or struct member, or module function accessed without a direct call |
+| E5198 | Type-analysis nesting/recursion limit exceeded |
 | E5199 | Unsupported type-analysis node or internal type-analysis failure |
 
 Every diagnostic must include the smallest useful source location and an actionable hint. Do not expose Python exception traces to Thangix users. Unsupported AST nodes must fail closed with E5199; they must never silently be treated as a valid type.
@@ -162,7 +163,7 @@ The intended static-check pipeline is:
 4. Type checker (inference and compatible-operation checks)
 5. Success result
 
-The normal program execution path remains unchanged in the first type-system release. The explicit check command gains type analysis after Semantic Core. The checker must not execute code or mutate the runtime environment.
+The normal program execution path remains separate from the static-check pipeline. The explicit `check` command gains type analysis after Semantic Core and must not execute code or mutate the runtime environment. The only intentional runtime-contract change in this implementation slice is the 10,000-argument ceiling for built-in `print` and `io.print`; all other runtime behavior is subject to compatibility review.
 
 No new type annotation syntax, generic syntax, casts, nullable operators, user-defined module imports, package manager, IR, VM, or runtime enforcement is part of this first slice.
 

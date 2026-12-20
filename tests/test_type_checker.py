@@ -1,5 +1,6 @@
 import unittest
 
+from thangix import parser as ast
 from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.type_checker import TypeAnalysisError, TypeChecker, TypeScope, analyze_types, infer_expression
@@ -86,6 +87,24 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(checker.scope.get("data"), record_of({"score": INT}))
         self.assertIs(checker._expression(parse_expression('data["score"]')), INT)
+
+    def test_redefining_binding_clears_function_return_alias_summaries(self):
+        scope = TypeScope()
+        scope.define("captured", array_of(INT))
+        scope.define("alias", array_of(INT))
+        scope.define("reader", UNKNOWN)
+        previous_id = scope.binding_ids["captured"]
+        scope.binding_alias_sources["alias"] = ("binding", previous_id)
+        scope.function_return_aliases["reader"] = (
+            "ambiguous",
+            (("binding", previous_id), ("fresh", None)),
+        )
+
+        scope.define("captured", array_of(STRING))
+
+        self.assertNotIn("alias", scope.binding_alias_sources)
+        self.assertNotIn("reader", scope.function_return_aliases)
+        self.assertIs(scope.get("captured").arguments[0], STRING)
 
     def test_dictionary_key_assignment_preserves_generic_value_type(self):
         scope = TypeScope()
@@ -246,6 +265,53 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             checker.scope.get("mutate").return_type,
             array_of(union_of(INT, STRING)),
         )
+
+    def test_function_mutation_effect_invalidates_caller_aliases(self):
+        source = (
+            'fn append_text(items) { push(items, "text") }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'append_text(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
+    def test_unknown_dynamic_call_invalidates_mutable_argument_aliases(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let mutate = dynamic_value\n'
+            'let values = [1]\n'
+            'let alias = values\n'
+            'mutate(values)'
+        ).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+    def test_forwarded_function_mutation_effect_invalidates_caller_aliases(self):
+        source = (
+            'fn append_text(items) { push(items, "text") }\n'
+            'fn forward(items) { append_text(items) }\n'
+            'let values = [1]\n'
+            'forward(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+
+    def test_unsupported_ast_statement_has_type_diagnostic(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            analyze_types(ast.Block([object()]))
+        self.assertEqual(caught.exception.code, "E5199")
+        self.assertIn("Unsupported statement", str(caught.exception))
+
+    def test_unsupported_ast_expression_has_type_diagnostic(self):
+        program = ast.Block([ast.ExpressionStatement(object())])
+        with self.assertRaises(TypeAnalysisError) as caught:
+            analyze_types(program)
+        self.assertEqual(caught.exception.code, "E5199")
+        self.assertIn("Unsupported expression", str(caught.exception))
 
     def test_type_error_has_statement_location(self):
         program = Parser(Lexer('let value = 1\nprint(value + "x")').tokenize()).parse()
@@ -876,6 +942,639 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             checker.scope.get("values"),
             array_of(union_of(INT, STRING)),
         )
+
+
+    def test_returned_parameter_alias_widens_original_binding(self):
+        source = (
+            'fn identity(value) { return value }\n'
+            'let values = [1]\n'
+            'let alias = identity(values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_returned_parameter_alias_through_helper_widens_original_binding(self):
+        source = (
+            'fn identity(value) { return value }\n'
+            'fn forward(value) { return identity(value) }\n'
+            'let values = [1]\n'
+            'let alias = forward(values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_same_captured_alias_returned_from_branches_is_preserved(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values(flag) {\n'
+            '  if flag { return values } else { return values }\n'
+            '}\n'
+            'let alias = get_values(true)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_fresh_collection_return_does_not_alias_unrelated_binding(self):
+        source = (
+            'let values = [1]\n'
+            'fn fresh() { return [2] }\n'
+            'let alias = fresh()\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
+    def test_distinct_returned_aliases_invalidate_all_possible_sources(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose(flag) { if flag { return first } else { return second } }\n'
+            'let alias = choose(true)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+    def test_fresh_and_captured_return_paths_invalidate_captured_source(self):
+        source = (
+            'let values = [1]\n'
+            'fn choose(flag) { if flag { return values } else { return [2] } }\n'
+            'let alias = choose(true)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+    def test_nested_collection_return_invalidates_parent_binding(self):
+        source = (
+            'let matrix = [[1]]\n'
+            'fn get_row() { return matrix[0] }\n'
+            'let row = get_row()\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_nested_captured_collection_return_through_local_alias_invalidates_parent(self):
+        source = (
+            'let matrix = [[1]]\n'
+            'fn get_row() { let row = matrix[0]\n return row }\n'
+            'let row = get_row()\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+
+
+    def test_nested_collection_return_from_parameter_invalidates_parent_binding(self):
+        source = (
+            'fn get_row(matrix) { return matrix[0] }\n'
+            'let matrix = [[1]]\n'
+            'let row = get_row(matrix)\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_nested_collection_return_from_parameter_through_helper_invalidates_parent(self):
+        source = (
+            'fn get_row(matrix) { return matrix[0] }\n'
+            'fn forward(matrix) { return get_row(matrix) }\n'
+            'let matrix = [[1]]\n'
+            'let row = forward(matrix)\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_nested_parameter_alias_survives_local_forwarding(self):
+        source = (
+            'fn get_row(matrix) { let row = matrix[0]\n return row }\n'
+            'let matrix = [[1]]\n'
+            'let row = get_row(matrix)\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+
+    def test_ambiguous_nested_parameter_returns_invalidate_all_parent_arguments(self):
+        source = (
+            'fn choose_row(flag, first, second) {\n'
+            '  if flag { return first[0] } else { return second[0] }\n'
+            '}\n'
+            'let first = [[1]]\n'
+            'let second = [[2]]\n'
+            'let row = choose_row(true, first, second)\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
+    def test_deep_nested_parameter_return_survives_local_alias(self):
+        source = (
+            'fn get_cell(matrix) { let row = matrix[0]\n return row[0] }\n'
+            'let matrix = [[[1]]]\n'
+            'let cell = get_cell(matrix)\n'
+            'push(cell, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+
+
+    def test_nested_collection_return_from_local_binding_is_fresh(self):
+        source = (
+            'let values = [1]\n'
+            'fn fresh_row() { let local = [[2]]\n return local[0] }\n'
+            'let row = fresh_row()\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
+    def test_scalar_index_return_does_not_invalidate_unrelated_collections(self):
+        source = (
+            'let values = [1]\n'
+            'let text = "abc"\n'
+            'fn first_char() { return text[0] }\n'
+            'let character = first_char()\n'
+            'push(values, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+
+    def test_shadowed_local_collection_return_does_not_alias_outer_binding(self):
+        source = (
+            'let values = [1]\n'
+            'fn fresh() { let values = [2]\n return values }\n'
+            'let alias = fresh()\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
+    def test_ambiguous_alias_invalidation_respects_shadowed_binding_identity(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let local_result = [3]\n'
+            'fn choose(flag) { if flag { return first } else { return second } }\n'
+            'if true {\n'
+            '  let first = [3]\n'
+            '  let alias = choose(true)\n'
+            '  push(alias, "text")\n'
+            '  local_result = first\n'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+        self.assertEqual(checker.scope.get("local_result"), array_of(INT))
+
+    def test_ambiguous_parameter_return_alias_invalidates_each_argument_source(self):
+        source = (
+            'fn choose(flag, first, second) {\n'
+            '  if flag { return first } else { return second }\n'
+            '}\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let alias = choose(true, first, second)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
+    def test_parameter_alias_through_local_identity_binding_is_preserved(self):
+        source = (
+            'fn identity(value) { return value }\n'
+            'fn forward(value) { let alias = identity(value)\n return alias }\n'
+            'let values = [1]\n'
+            'let alias = forward(values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+
+    def test_captured_return_alias_through_local_binding_is_preserved(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn forward() { let alias = get_values()\n return alias }\n'
+            'let result = forward()\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_ambiguous_return_alias_provenance_survives_local_forwarding(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose(flag) { if flag { return first } else { return second } }\n'
+            'fn forward(flag) { let alias = choose(flag)\n return alias }\n'
+            'let result = forward(true)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
+    def test_struct_method_returning_collection_invalidates_field_alias(self):
+        source = (
+            'struct Box { let items fn get_items() { return self.items } }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'let alias = box.get_items()\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+    def test_recursive_return_alias_uses_conservative_invalidation(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values(flag) { if flag { return values } else { return get_values(true) } }\n'
+            'let alias = get_values(false)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+
+
+    def test_ambiguous_return_invalidation_clears_alias_provenance(self):
+        source = (
+            'let values = [1]\n'
+            'let copy = values\n'
+            'fn choose(flag) { if flag { return values } else { return [2] } }\n'
+            'let result = choose(true)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("copy"), ANY)
+        self.assertNotIn("copy", checker.scope.binding_alias_sources)
+
+
+    def test_returned_alias_mutation_widens_all_existing_aliases(self):
+        captured = (
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'fn get_values() { return values }\n'
+            'let returned = get_values()\n'
+            'push(returned, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(captured).tokenize()).parse())
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+
+        parameter = (
+            'fn identity(value) { return value }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'let returned = identity(values)\n'
+            'push(returned, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(parameter).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+
+
+
+    def test_index_assignment_mutation_effect_invalidates_caller_aliases(self):
+        source = (
+            'fn replace_first(items) { items[0] = "text" }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'replace_first(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
+    def test_forwarded_dictionary_index_assignment_invalidates_caller(self):
+        source = (
+            'fn replace_value(items) { items["key"] = "text" }\n'
+            'fn forward(items) { replace_value(items) }\n'
+            'let values = {"key": 1}\n'
+            'forward(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+
+
+    def test_nested_index_assignment_mutation_invalidates_caller_aliases(self):
+        source = (
+            'fn replace_nested(items) { items[0][0] = "text" }\n'
+            'let values = [[1]]\n'
+            'let sibling = values\n'
+            'replace_nested(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
+
+    def test_function_mutation_of_struct_field_collection_invalidates_field_type(self):
+        source = (
+            'struct Box { items }\n'
+            'fn mutate(box) { push(box.items, "text") }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'mutate(box)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+
+
+    def test_function_struct_field_reassignment_propagates_mutation(self):
+        source = (
+            'struct Box { items }\n'
+            'fn set_items(box) { box.items = [2] }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'set_items(box)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+
+    def test_struct_method_receiver_mutation_propagates_to_callsite(self):
+        source = (
+            'struct Box { items fn mutate() { self.items = [2] } }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'box.mutate()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+
+
+    def test_function_mutation_of_struct_array_element_invalidates_fields(self):
+        source = (
+            'struct Box { items }\n'
+            'fn set_items(box) { box.items = [2] }\n'
+            'let boxes = [Box()]\n'
+            'boxes[0].items = [1]\n'
+            'set_items(boxes[0])'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+
+    def test_struct_method_mutation_of_array_element_invalidates_fields(self):
+        source = (
+            'struct Box { items fn mutate() { self.items = [2] } }\n'
+            'let boxes = [Box()]\n'
+            'boxes[0].items = [1]\n'
+            'boxes[0].mutate()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+
+
+    def test_union_normalization_flattens_deduplicates_and_orders(self):
+        self.assertEqual(
+            union_of(INT, union_of(STRING, INT), STRING),
+            union_of(INT, STRING),
+        )
+
+    def test_union_dynamic_precedence_is_explicit(self):
+        self.assertIs(union_of(INT, UNKNOWN), UNKNOWN)
+        self.assertIs(union_of(UNKNOWN, ANY), ANY)
+        self.assertIs(union_of(ANY, UNKNOWN), ANY)
+
+    def test_union_overflow_falls_back_to_any(self):
+        from thangix.types import MAX_UNION_MEMBERS, Type
+        values = tuple(Type(f"Custom{i}") for i in range(MAX_UNION_MEMBERS + 1))
+        self.assertIs(union_of(*values), ANY)
+
+    def test_mutable_collection_assignability_is_covariant(self):
+        checker = TypeChecker()
+        self.assertTrue(
+            checker._assignable(
+                array_of(INT),
+                array_of(union_of(INT, STRING)),
+            )
+        )
+        self.assertFalse(
+            checker._assignable(
+                array_of(union_of(INT, STRING)),
+                array_of(INT),
+            )
+        )
+        self.assertTrue(
+            checker._assignable(
+                dict_of(INT),
+                dict_of(union_of(INT, STRING)),
+            )
+        )
+
+    def test_dynamic_types_are_assignable_but_not_equivalent(self):
+        checker = TypeChecker()
+        self.assertTrue(checker._assignable(ANY, array_of(INT)))
+        self.assertTrue(checker._assignable(UNKNOWN, array_of(INT)))
+        self.assertNotEqual(ANY, UNKNOWN)
+
+    def test_function_mutating_covariant_collection_invalidates_caller(self):
+        source = (
+            'fn replace_first(values) { values[0] = "text" }\n'
+            'let values = [1]\n'
+            'replace_first(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+
+
+    def test_rebinding_function_copies_new_return_alias_summary(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh() { return [2] }\n'
+            'if true { get_values = fresh }\n'
+            'let alias = get_values()\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+        self.assertEqual(
+            checker.scope.get("alias"),
+            array_of(union_of(INT, STRING)),
+        )
+
+
+    def test_rebinding_function_from_struct_field_clears_stale_return_alias_summary(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh_values() { return [2] }\n'
+            'struct Holder { reader }\n'
+            'let holder = Holder()\n'
+            'holder.reader = fresh_values\n'
+            'let reader = get_values\n'
+            'reader = holder.reader'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        # Struct fields include their runtime-initialized Null value, so rebinding
+        # an existing Function variable from this field is conservatively widened to Any.
+        self.assertIs(checker.scope.get("reader"), ANY)
+        self.assertNotIn("reader", checker.scope.function_return_aliases)
+
+    def test_rebinding_function_from_method_call_clears_stale_return_alias_summary(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh_values() { return [2] }\n'
+            'struct Holder { reader fn make_reader() { return self.reader } }\n'
+            'let holder = Holder()\n'
+            'holder.reader = fresh_values\n'
+            'let reader = get_values\n'
+            'reader = holder.make_reader()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        # Struct fields include their runtime-initialized Null value, so rebinding
+        # an existing Function variable from this field is conservatively widened to Any.
+        self.assertIs(checker.scope.get("reader"), ANY)
+        self.assertNotIn("reader", checker.scope.function_return_aliases)
+
+
+    def test_rebinding_function_from_factory_clears_stale_return_alias_summary(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh_values() { return [2] }\n'
+            'fn make_fresh_reader() { return fresh_values }\n'
+            'let reader = get_values\n'
+            'reader = make_fresh_reader()\n'
+            'let alias = reader()\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertNotIn("reader", checker.scope.function_return_aliases)
+        self.assertIs(checker.scope.get("values"), ANY)
+
+
+    def test_rebinding_captured_collection_clears_old_alias_provenance(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'let alias = get_values()\n'
+            'if true {\n'
+            '  fn forward() { return alias }\n'
+            '  values = [2]\n'
+            '  let result = forward()\n'
+            '  push(result, "text")\n'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+        self.assertEqual(
+            checker.scope.get("alias"),
+            array_of(union_of(INT, STRING)),
+        )
+
+
+class TypeCheckerRobustnessTests(unittest.TestCase):
+    def test_nested_type_error_reports_exact_statement_location(self):
+        source = (
+            "fn validate() {\n"
+            "  if true {\n"
+            '    let value = 1 + "invalid"\n'
+            "  }\n"
+            "}\n"
+        )
+        with self.assertRaises(TypeAnalysisError) as caught:
+            TypeChecker().analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(caught.exception.code, "E5101")
+        self.assertEqual((caught.exception.line, caught.exception.column), (3, 5))
+
+    def test_recursion_limit_becomes_a_type_diagnostic(self):
+        expression = ast.Literal(1)
+        for _ in range(2000):
+            expression = ast.Unary("-", expression)
+        program = ast.Block([ast.Located(ast.Let("value", expression), 7, 9)])
+        with self.assertRaises(TypeAnalysisError) as caught:
+            TypeChecker().analyze(program)
+        self.assertEqual(caught.exception.code, "E5198")
+        self.assertEqual((caught.exception.line, caught.exception.column), (7, 9))
+
+
 
 
 if __name__ == "__main__":

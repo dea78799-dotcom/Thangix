@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.10.0
+# Thangix Language Specification — v1.4.0
 
-This document describes the implemented language surface in Thangix v0.10.0.
+This document describes the currently implemented language surface in Thangix v1.4.0.
 
 ## Source format
 
@@ -209,7 +209,7 @@ print(user.birthday())
 
 - Each constructor call creates an independent instance.
 - Fields are initialized to `null`.
-- Constructor arguments are not supported in v0.10.0.
+- Struct constructor arguments are not supported in this version.
 - Reading or writing an undeclared field raises a runtime error.
 - Calling an undeclared method or using dot access on a non-instance raises a runtime error.
 - Fields and methods cannot share a name.
@@ -254,12 +254,12 @@ argument requirements, and behavior are documented in
 
 The runtime does not search the file system or network for imported modules. An unknown
 module name produces a runtime error. User-defined `.thx` modules and package installation
-are not supported in v0.10.0; this restriction will remain until a separately designed,
+are not supported in this version; this restriction will remain until a separately designed,
 reviewed module-management feature is introduced.
 
 ## Built-in function
 
-- `print(value, ...)`: writes values separated by spaces.
+- `print(value, ...)`: writes values separated by spaces; accepts at most 10,000 arguments.
 - `len(value)`: returns the number of elements in an array, characters in a string, or key-value pairs in a dictionary.
 - `push(array, value)`: appends a value and returns the new array length.
 - `pop(array)`: removes and returns the last element; empty arrays raise a runtime error.
@@ -274,7 +274,7 @@ The interpreter enforces a default execution-step limit of 100,000 steps per `ru
 
 ## Current exclusions
 
-User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.10.0. Built-in standard-module imports are supported.
+Static type inference is available through `thangix check`; declared type annotations, generic syntax, user-defined modules, class inheritance, a debugger, and native compilation are not implemented. Built-in standard-module imports are supported.
 
 
 ## Diagnostics
@@ -291,8 +291,10 @@ thangix check program.thx
 
 A successful check prints the source path and exits with status 0. A diagnostic exits with status 1. The check command never invokes the interpreter or standard-library operations.
 
-The `thangix check program.thx` command tokenizes, parses, and performs static lexical-name and control-flow checks without executing the program. Semantic analysis validates visible variable and callable names, imported standard modules, function parameters, struct method context, and the placement of `return`, `break`, and `continue`.
+The `thangix check program.thx` command tokenizes and parses the source, then runs Semantic Core followed by TypeChecker. Neither pass invokes the interpreter or executes built-ins, standard-library operations, file APIs, input providers, or network providers.
 
-This first semantic pass does not infer or enforce value types, validate dynamic object members, guarantee runtime initialization order, or replace runtime checks. The normal `thangix program.thx` command retains its existing execution behavior.
+Semantic Core validates visible variable and callable names, imported standard modules, function parameters, struct method context, and the placement of `return`, `break`, and `continue`. TypeChecker performs conservative value-type inference for literals, collections, operators, indexing, functions, and struct fields. It reports only incompatibilities that can be established from known types; `Any` and `Unknown` remain permissive, and uncertain mutation or alias relationships are widened or invalidated conservatively.
 
-Semantic diagnostics use `E5001` (undefined name), `E5002` (invalid control-flow context), `E5003` (unknown standard module), and `E5099` (unsupported analyzer node).
+Static checking does not prove that a program will execute successfully. Value-dependent failures, dynamic behavior, and runtime initialization remain subject to the normal runtime checks. The normal `thangix program.thx` command retains its existing execution behavior.
+
+Semantic diagnostics use `E5001` (undefined name), `E5002` (invalid control-flow context), `E5003` (unknown standard module), and `E5099` (unsupported Semantic Core node). Type diagnostics use `E5101`–`E5105` for known type, index, call, and member errors, `E5198` for analysis recursion exhaustion, and `E5199` for unsupported TypeChecker nodes.

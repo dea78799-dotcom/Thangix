@@ -535,6 +535,11 @@ class Interpreter:
         if isinstance(node, ast.Call):
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if node.name == "print":
+                if len(arguments) > 10000:
+                    raise RuntimeErrorThangix(
+                        f"print() expects at most 10000 argument(s), got {len(arguments)}",
+                        code="E2005",
+                    )
                 self.output(" ".join(self.stringify(value) for value in arguments))
                 return None
             if node.name == "len":

@@ -44,7 +44,15 @@ Constraint attribution is binding-aware. A variable reference contributes eviden
 
 This rule prevents a shadowed local expression from causing the checker to reject a valid call to the outer function.
 
-## 5. Calls and signatures
+## 5. Return-value alias identity
+
+Mutable collection identity is tracked separately from the inferred value type. A function return may preserve an alias to a captured lexical binding or to one of its parameters. The summary uses stable binding identity rather than a variable name, so lexical shadowing cannot redirect an alias to an unrelated binding. Parameter summaries are substituted through call arguments, which permits identity helpers, local aliases of captured collections or dynamic parameters, and direct helper forwarding to preserve the caller's collection identity.
+
+A function that returns a fresh collection does not inherit the identity of an unrelated collection. A single proven source is tracked precisely. If return paths may refer to different sources, every known possible source is invalidated to `Any` rather than incorrectly merging unrelated identities. Nested collection returns invalidate the known parent binding; struct-field returns invalidate the corresponding field conservatively. An unresolved computed return invalidates visible mutable collection bindings. Snapshot scopes preserve binding identities while keeping collection mutation tokens isolated.
+
+This initial slice tracks direct variable returns, parameter returns, local aliases, and direct function-call forwarding. Nested collection and struct-field return paths are not tracked precisely; their parent collection or field is invalidated. Struct-method returns, unresolved computed returns, and recursive alias-summary cycles use conservative invalidation rather than optimistic identity propagation.
+
+## 6. Calls and signatures
 
 Inferred parameter types are stored in the function signature and are used when checking known direct calls. A known incompatible argument produces the existing argument-type diagnostic (`E5104`). Parameters without reliable evidence remain permissive through `Unknown`.
 
@@ -52,20 +60,20 @@ Acyclic functions use the already-established dependency-first inference order. 
 
 No parameter type is inferred solely from a caller's actual argument. No runtime parameter checks are added.
 
-## 6. Conservative boundaries
+## 7. Conservative boundaries
 
 The first version does not infer:
 
 - A parameter's type from only its return position or identity use.
 - A relationship between two unknown parameters.
 - Collection element/value types from arbitrary indexing constraints or unknown collection receivers.
-- Types through aliases, dynamic callees, or computed expressions.
+- Return aliases through nested collection paths, struct fields, arbitrary computed expressions, or recursive alias-summary cycles.
 - A stable type for a parameter that is reassigned.
 - A type when multiple constraints conflict.
 
 When the checker cannot prove the binding or expected type, it keeps `Unknown`.
 
-## 7. Regression requirements
+## 8. Regression requirements
 
 The test suite covers numeric operators, unary negation, built-in constraints, propagation through known callees, incompatible call arguments, conflicting constraints, unconstrained identity functions, recursive functions, struct methods, ordered comparisons, array and dictionary index positions (including indexed assignment), unknown collection receivers, parameter reassignment, and lexical shadowing.
 
