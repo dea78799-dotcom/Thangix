@@ -43,6 +43,8 @@ def _values_equal(left, right, seen_pairs=None):
         _values_equal(left[key], right[key], seen_pairs)
         for key in left
     )
+
+
 BUILTIN_FUNCTION_NAMES = (
     "print", "len", "push", "pop", "upper", "lower", "trim",
     "to_string", "to_number", "contains", "starts_with", "ends_with",
