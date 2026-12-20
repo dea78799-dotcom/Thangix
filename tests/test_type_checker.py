@@ -1211,10 +1211,10 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
     def test_function_struct_field_reassignment_propagates_mutation(self):
         source = (
             'struct Box { items }\n'
-            'fn replace(box) { box.items = [2] }\n'
+            'fn set_items(box) { box.items = [2] }\n'
             'let box = Box()\n'
             'box.items = [1]\n'
-            'replace(box)'
+            'set_items(box)'
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
