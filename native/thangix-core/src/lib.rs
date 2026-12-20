@@ -5,6 +5,7 @@
 
 pub mod abi;
 pub mod bytecode;
+pub mod ir;
 pub mod vm;
 
 use std::slice;
