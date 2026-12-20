@@ -46,6 +46,17 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "E5104")
 
+    def test_inferred_parameter_diagnostic_reports_nested_call_location(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze(
+                "fn normalize(value) { return upper(value) }\\n"
+                "if true {\\n"
+                "  normalize(42)\\n"
+                "}"
+            )
+        self.assertEqual(caught.exception.code, "E5104")
+        self.assertEqual((caught.exception.line, caught.exception.column), (3, 3))
+
     def test_broad_collection_constraint_narrows_to_specific_array_type(self):
         checker = self.analyze(
             'import string\n'
