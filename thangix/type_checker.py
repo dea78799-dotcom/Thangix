@@ -259,7 +259,14 @@ class TypeChecker:
                 "E5199",
                 "Pass the parsed program block to type analysis.",
             )
-        self._block(program, create_scope=False)
+        try:
+            self._block(program, create_scope=False)
+        except RecursionError:
+            self._fail(
+                "Maximum type analysis nesting depth exceeded",
+                "E5198",
+                "Reduce deeply nested expressions or blocks before type analysis.",
+            )
         return program
 
     def _fail(self, message, code, hint):
