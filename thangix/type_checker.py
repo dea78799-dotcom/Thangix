@@ -1588,6 +1588,7 @@ class TypeChecker:
                             else:
                                 self._active_parameter_aliases.pop(key, None)
                     elif isinstance(node, ast.Set):
+                        self._mark_parameter_mutation(node.object)
                         self._expression(node.object)
                         self._expression(node.value)
                     elif isinstance(node, ast.IndexAssign):
