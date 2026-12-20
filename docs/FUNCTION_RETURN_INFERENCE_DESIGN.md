@@ -66,7 +66,7 @@ This boundary is intentional. It avoids pretending that a partial dependency gra
 7. For an acyclic singleton component, infer its return type exactly once using the current finalized signatures.
 8. A caller of a recursive component may still be analyzed, but its return remains conservative if the recursive call contributes `Unknown`.
 
-The graph and all traversal work must be O(V + E), apart from the existing expression-inference cost. The implementation must avoid unbounded retry loops and must not rely on Python recursion depth for graph traversal.
+The graph uses iterative SCC traversal and deterministic heap-based component ordering, with O((V + E) log V) worst-case graph-ordering cost, apart from AST traversal and existing expression-inference cost. The implementation must avoid unbounded retry loops and must not rely on Python recursion depth for graph traversal.
 
 ## 6. Captured-scope isolation
 

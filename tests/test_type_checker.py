@@ -590,5 +590,34 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("values"), array_of(INT))
 
 
+    def test_caller_of_recursive_component_remains_unknown(self):
+        source = (
+            'fn recursive() { return recursive() }\n'
+            'fn caller() { return recursive() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("recursive").return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("caller").return_type, UNKNOWN)
+
+    def test_builtin_call_does_not_create_user_function_dependency(self):
+        source = (
+            'fn caller() { return len([1]) }\n'
+            'fn len() { return "user function" }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, INT)
+
+    def test_struct_constructor_does_not_create_function_dependency(self):
+        source = (
+            'struct Thing {}\\n'
+            'fn caller() { return Thing() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("caller").return_type.kind, "Struct")
+
+
 if __name__ == "__main__":
     unittest.main()
