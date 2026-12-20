@@ -83,6 +83,14 @@ class TypeScope:
                     scope.binding_alias_sources.pop(name, None)
             scope = scope.parent
 
+    def _clear_function_return_aliases_for_binding(self, binding_id):
+        scope = self
+        while scope is not None:
+            for name, summary in tuple(scope.function_return_aliases.items()):
+                if self._alias_summary_references_binding(summary, binding_id):
+                    scope.function_return_aliases.pop(name, None)
+            scope = scope.parent
+
     def bind_alias(self, name, target):
         binding = self._binding_scope(name)
         source = self._binding_scope(target)
@@ -185,6 +193,7 @@ class TypeScope:
         previous_id = self.binding_ids.get(name)
         if previous_id is not None:
             self._clear_alias_sources_for_binding(previous_id)
+            self._clear_function_return_aliases_for_binding(previous_id)
         self.values[name] = value
         self.binding_ids[name] = object()
         self.binding_alias_sources.pop(name, None)
