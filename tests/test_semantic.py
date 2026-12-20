@@ -44,6 +44,10 @@ class SemanticAnalyzerTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E5001")
         self.assertEqual((caught.exception.line, caught.exception.column), (1, 1))
 
+    def test_builtin_function_cannot_be_assignment_target(self):
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'len'"):
+            self.check("len = 1")
+
     def test_undefined_assignment_target_is_rejected(self):
         with self.assertRaisesRegex(SemanticError, "Undefined name 'missing'"):
             self.check("missing = 1")

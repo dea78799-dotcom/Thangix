@@ -128,7 +128,7 @@ class SemanticAnalyzer:
             self._expression(node.initializer)
             self._define_name(node.name)
         elif isinstance(node, ast.Assign):
-            self._require_name(node.name)
+            self._require_name(node.name, allow_builtin=False)
             self._expression(node.value)
         elif isinstance(node, ast.Function):
             self._define_name(node.name)
