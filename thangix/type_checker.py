@@ -92,6 +92,23 @@ class TypeScope:
             source.collection_ids[source_name] = token
         binding.collection_ids[name] = token
 
+    def invalidate_collection_by_id(self, binding_id):
+        scope = self
+        while scope is not None:
+            for name, candidate_id in scope.binding_ids.items():
+                if candidate_id is binding_id:
+                    self.invalidate_collection(name)
+                    return
+
+    def invalidate_all_collections(self):
+        scope = self
+        while scope is not None:
+            for name, value in tuple(scope.values.items()):
+                if self._is_mutable_collection(value) or name in scope.collection_ids:
+                    scope.values[name] = ANY
+                    scope.collection_ids.pop(name, None)
+            scope = scope.parent
+
     def detach_alias(self, name):
         binding = self._binding_scope(name)
         if binding is None:
@@ -491,7 +508,11 @@ class TypeChecker:
                             if candidate_id in (self._active_return_captured_binding_ids or set()):
                                 return ("binding", candidate_id)
                     scope = scope.parent
+            if TypeScope._is_mutable_collection(binding.values[expression.name]):
+                return ("fresh", None)
             return None
+        if isinstance(expression, (ast.ArrayLiteral, ast.DictionaryLiteral)):
+            return ("fresh", None)
         if isinstance(expression, ast.Call):
             binding = self.scope._binding_scope(expression.name)
             summary = (
@@ -501,10 +522,18 @@ class TypeChecker:
             if summary is None:
                 return None
             kind, value = summary
-            if kind == "binding":
+            if kind in ("binding", "fresh", "unknown"):
                 return summary
             if kind == "parameter" and value < len(expression.arguments):
                 return self._collection_alias_source(expression.arguments[value])
+            if kind == "ambiguous":
+                resolved = []
+                for source in value:
+                    if source[0] == "parameter" and source[1] < len(expression.arguments):
+                        source = self._collection_alias_source(expression.arguments[source[1]])
+                    if source is not None and source not in resolved:
+                        resolved.append(source)
+                return ("ambiguous", tuple(resolved)) if resolved else None
         return None
 
     def _bind_collection_value(self, name, expression, value_type):
@@ -522,6 +551,28 @@ class TypeChecker:
                     self._bind_collection_value(
                         name, expression.arguments[value], value_type
                     )
+                    return
+                if kind == "fresh":
+                    self.scope.detach_alias(name)
+                    return
+                if kind == "ambiguous":
+                    sources = value
+                    tracked = any(source[0] in ("binding", "parameter", "unknown") for source in sources)
+                    if tracked:
+                        for source_kind, source_value in sources:
+                            if source_kind == "binding":
+                                self.scope.invalidate_collection_by_id(source_value)
+                            elif source_kind == "unknown":
+                                self.scope.invalidate_all_collections()
+                                self._invalidate_all_struct_fields()
+                        self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    return
+                if kind == "unknown":
+                    self.scope.invalidate_all_collections()
+                    self._invalidate_all_struct_fields()
+                    self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
                     return
             self.scope.detach_alias(name)
             return
@@ -1527,9 +1578,14 @@ class TypeChecker:
                 results.append(NULL)
                 self._active_return_aliases.append(None)
             aliases = self._active_return_aliases
+            known_aliases = []
+            for item in aliases:
+                if item is not None and item not in known_aliases:
+                    known_aliases.append(item)
             self._last_return_alias_summary = (
                 aliases[0]
                 if aliases and aliases[0] is not None and all(item == aliases[0] for item in aliases)
+                else ("ambiguous", tuple(known_aliases)) if known_aliases
                 else None
             )
             return union_of(*results)
@@ -1556,10 +1612,18 @@ class TypeChecker:
                             results.append(NULL)
                             self._active_return_aliases.append(None)
                         elif not self._is_unresolved_recursive_return(node.value):
-                            alias_source = self._collection_alias_source(node.value)
                             value_type = self._expression(node.value)
+                            alias_source = self._collection_alias_source(node.value)
+                            if (
+                                alias_source is None
+                                and TypeScope._is_mutable_collection(value_type)
+                                and isinstance(node.value, (ast.Index, ast.Get, ast.MethodCall, ast.Call))
+                            ):
+                                alias_source = ("unknown", None)
                             results.append(value_type)
                             self._active_return_aliases.append(alias_source)
+                        else:
+                            self._active_return_aliases.append(("unknown", None))
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
