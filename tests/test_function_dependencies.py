@@ -115,11 +115,11 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_same_block_let_shadows_outer_function_from_block_start(self):
         order, recursive = self.plan(
-            "fn caller() {\\n"
-            "    return helper()\\n"
-            "    let helper = 1\\n"
-            "}\\n"
-            "fn helper() { return \\"outer\\" }\\n"
+            "fn caller() {\n"
+            "    return helper()\n"
+            "    let helper = 1\n"
+            "}\n"
+            "fn helper() { return \"outer\" }\n"
         )
 
         self.assertEqual(order, [0, 1])
@@ -127,16 +127,15 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_let_initializer_can_depend_on_outer_function_before_shadowing(self):
         order, recursive = self.plan(
-            "fn caller() {\\n"
-            "    let helper = helper()\\n"
-            "    return helper\\n"
-            "}\\n"
-            "fn helper() { return 1 }\\n"
+            "fn caller() {\n"
+            "    let helper = helper()\n"
+            "    return helper\n"
+            "}\n"
+            "fn helper() { return 1 }\n"
         )
 
         self.assertEqual(order, [1, 0])
         self.assertEqual(recursive, set())
-
 
 if __name__ == "__main__":
     unittest.main()
