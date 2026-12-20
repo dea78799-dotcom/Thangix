@@ -229,5 +229,26 @@ class SemanticAnalyzerTests(unittest.TestCase):
 
 
 
+
+    def test_nested_mutually_recursive_functions_resolve_each_other(self):
+        source = (
+            "fn outer() {\n"
+            "  if true {\n"
+            "    fn is_even(n) {\n"
+            "      if n == 0 { return true }\n"
+            "      return is_odd(n - 1)\n"
+            "    }\n"
+            "    fn is_odd(n) {\n"
+            "      if n == 0 { return false }\n"
+            "      return is_even(n - 1)\n"
+            "    }\n"
+            "    return is_even(6)\n"
+            "  }\n"
+            "}\n"
+            "print(outer())"
+        )
+        self.check(source)
+
+
 if __name__ == "__main__":
     unittest.main()
