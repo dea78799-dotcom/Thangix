@@ -172,6 +172,14 @@ class TypeChecker:
                 declaration = active_functions[index][1]
                 signature = self._infer_function_signature(declaration)
                 self.scope.assign_exact(declaration.name, signature)
+            for index in recursive_functions:
+                name, declaration = active_functions[index]
+                current = self.scope.get(name)
+                parameters = self._infer_parameter_types(declaration)
+                self.scope.assign_exact(
+                    name,
+                    function_type(parameters, current.return_type),
+                )
             self._infer_recursive_functions(
                 active_functions,
                 inference_order,
@@ -206,6 +214,15 @@ class TypeChecker:
                         declaration, method=True, struct_name=struct_name
                     )
                     self.struct_methods[struct_name][declaration.name] = signature
+                for index in recursive_methods:
+                    name, declaration = active_methods[index]
+                    current = self.struct_methods[struct_name][name]
+                    parameters = self._infer_parameter_types(
+                        declaration, method=True, struct_name=struct_name
+                    )
+                    self.struct_methods[struct_name][name] = function_type(
+                        parameters, current.return_type
+                    )
                 self._infer_recursive_methods(
                     active_methods,
                     method_order,
