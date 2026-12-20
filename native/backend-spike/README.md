@@ -31,3 +31,8 @@ No JIT, runtime executable-memory loader, runtime machine-code execution, runtim
 ## ELF integrity and reproducibility checks
 
 CI independently inspects the ELF header and symbol table, requires `thangix_spike_answer` to be a globally visible function with default visibility, rejects undefined global symbols, and records the relocation table with `readelf -rW`. A separate comparison job downloads artifacts from both build hosts and requires the emitted object and committed lockfile to be byte-identical with `cmp` (SHA-256 values are printed for auditability). These checks validate this fixed spike artifact and build configuration; they are not a general ABI conformance suite or a reproducible-build guarantee for arbitrary toolchain versions and environments.
+
+
+## Strict ELF output contract
+
+CI requires the emitted object to be ELF64, little-endian, x86-64, and relocatable. Its .text section must be allocatable and executable; the exported thangix_spike_answer symbol must be exactly one defined, non-empty global function with default visibility. Undefined global symbols and relocation entries are rejected for this current self-contained output. If future lowering introduces legitimate relocations, replace the zero-relocation check with a reviewed allowlist and targeted tests.
