@@ -1218,5 +1218,29 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
 
+
+    def test_function_struct_field_reassignment_propagates_mutation(self):
+        source = (
+            'struct Box { items }\n'
+            'fn replace(box) { box.items = [2] }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'replace(box)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+
+    def test_struct_method_receiver_mutation_propagates_to_callsite(self):
+        source = (
+            'struct Box { items fn mutate() { self.items[0] = "text" } }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'box.mutate()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+
 if __name__ == "__main__":
     unittest.main()
