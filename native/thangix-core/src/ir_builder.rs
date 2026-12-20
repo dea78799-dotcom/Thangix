@@ -81,14 +81,26 @@ fn merge_stack(
     queue: &mut VecDeque<usize>,
     target: usize,
     stack: &[ValueType],
+    total_params: &mut usize,
 ) -> Result<(), BuildError> {
     let block = BlockId(u32::try_from(target).map_err(|_| BuildError::TooManyBlocks)?);
+    if target == 0 && !stack.is_empty() {
+        return Err(BuildError::StackShapeMismatch { block });
+    }
     match &incoming[target] {
         Some(existing) if existing != stack => {
             Err(BuildError::StackShapeMismatch { block })
         }
         Some(_) => Ok(()),
         None => {
+            if target != 0 {
+                *total_params = total_params
+                    .checked_add(stack.len())
+                    .ok_or(BuildError::TooManyBlockParams)?;
+                if *total_params > MAX_IR_BLOCK_PARAMS {
+                    return Err(BuildError::TooManyBlockParams);
+                }
+            }
             incoming[target] = Some(stack.to_vec());
             queue.push_back(target);
             Ok(())
@@ -103,6 +115,7 @@ fn transfer_types(
     instruction_to_block: &[usize],
     incoming: &mut [Option<Vec<ValueType>>],
     queue: &mut VecDeque<usize>,
+    total_params: &mut usize,
 ) -> Result<(), BuildError> {
     let mut stack = initial.to_vec();
     let last = range.end - 1;
@@ -144,7 +157,7 @@ fn transfer_types(
             Opcode::Jump => {
                 let target = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                merge_stack(incoming, queue, instruction_to_block[target], &stack)?;
+                merge_stack(incoming, queue, instruction_to_block[target], &stack, total_params)?;
                 return Ok(());
             }
             Opcode::JumpIfFalse => {
@@ -161,6 +174,7 @@ fn transfer_types(
                     queue,
                     instruction_to_block[fallthrough],
                     &stack,
+                    total_params,
                 )?;
                 return Ok(());
             }
@@ -182,6 +196,7 @@ fn transfer_types(
         queue,
         instruction_to_block[range.end],
         &stack,
+        total_params,
     )
 }
 
@@ -543,6 +558,7 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
     let mut incoming = vec![None; ranges.len()];
     incoming[0] = Some(Vec::new());
     let mut queue = VecDeque::from([0_usize]);
+    let mut total_params = 0_usize;
 
     while let Some(block_index) = queue.pop_front() {
         let initial = incoming[block_index]
@@ -556,6 +572,7 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
             &instruction_to_block,
             &mut incoming,
             &mut queue,
+            &mut total_params,
         )?;
     }
 
