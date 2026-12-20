@@ -817,6 +817,17 @@ class TypeChecker:
         elif isinstance(node.collection, ast.Index):
             self._widen_nested_collection(node.collection)
 
+    def _apply_mutation_effect(self, node):
+        if self._active_parameter_aliases is not None:
+            self._mark_parameter_mutation(node)
+            return
+        if isinstance(node, ast.Variable):
+            self.scope.invalidate_collection(node.name)
+        elif isinstance(node, ast.Index):
+            self._widen_nested_collection(node)
+        else:
+            self.scope.invalidate_all_collections()
+
     def _iterable_item_type(self, value_type):
         if value_type in (ANY, UNKNOWN):
             return UNKNOWN
@@ -905,7 +916,7 @@ class TypeChecker:
                 )
                 for index in mutated_indices:
                     if index < len(node.arguments):
-                        self._mark_parameter_mutation(node.arguments[index])
+                        self._apply_mutation_effect(node.arguments[index])
                 self._constrain_call_parameters(node.arguments, signature)
                 return self._check_signature(node.name, signature, argument_types)
             return UNKNOWN
@@ -966,7 +977,7 @@ class TypeChecker:
                 method_signature = _FunctionSignature(signature.parameters, signature.return_type)
                 for index in self._method_mutation_effects.get((object_type.name, node.name), ()):
                     if index < len(node.arguments):
-                        self._mark_parameter_mutation(node.arguments[index])
+                        self._apply_mutation_effect(node.arguments[index])
                 self._constrain_call_parameters(node.arguments, method_signature)
                 return self._check_signature(f"{object_type.name}.{node.name}", method_signature, argument_types)
             return UNKNOWN
