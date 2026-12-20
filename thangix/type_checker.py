@@ -60,7 +60,11 @@ class TypeScope:
         source = self._binding_scope(target)
         if binding is None:
             return
-        if source is None or not self._is_mutable_collection(source.values[target]):
+        source_value = source.values[target] if source is not None else UNKNOWN
+        if source is None or (
+            not self._is_mutable_collection(source_value)
+            and source_value not in (ANY, UNKNOWN)
+        ):
             binding.collection_ids.pop(name, None)
             return
         token = source.collection_ids.get(target)
