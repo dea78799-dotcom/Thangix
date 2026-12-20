@@ -1,6 +1,6 @@
 # Function Return Inference v2 — Design
 
-**Status:** Implemented; validation is tracked by the exact-head GitHub Actions run on PR #30  
+**Status:** Implemented; exact-head validation passed in GitHub Actions Run #147  
 **Target:** Thangix Type System v1 follow-up  
 **Base:** Type System v1 behavior on `feature/type-system-v1-completion`  
 **Compatibility:** Static-analysis precision only; no parser, syntax, interpreter, or runtime semantic changes
@@ -37,11 +37,11 @@ Repeatedly running the existing inference pass is not safe. Return collection ev
 
 For each lexical block, create one node for each function declaration directly contained in that block. A node is identified by its declaration identity, not only by its name. The existing symbol table remains authoritative for name lookup and duplicate-name diagnostics.
 
-Struct methods are excluded from this first slice. Their current inference behavior remains unchanged.
+Each struct has a separate method dependency group. Direct `self.method()` calls create edges only to methods declared on the same struct. Arbitrary receiver expressions and cross-struct method dependencies are excluded.
 
 ### 4.2 Edges
 
-An edge `A -> B` means the body of function A contains a direct call that resolves to function B in the same lexical declaration group.
+An edge `A -> B` means the body of function A contains a direct call that resolves to function B in the same lexical declaration group. Within a struct method group, a direct `self.method()` call creates an edge to that method on the same struct.
 
 The collector must traverse expressions and ordinary control-flow blocks, including conditions, return expressions, assignments, loops, and try/catch branches. It must not descend into a nested function declaration's body while collecting dependencies for its enclosing function; that nested function belongs to its own lexical analysis group.
 
@@ -60,11 +60,12 @@ This boundary is intentional. It avoids pretending that a partial dependency gra
 1. Build the direct-call graph for the current lexical block.
 2. Compute strongly connected components using an iterative algorithm, avoiding recursion proportional to user-controlled function count.
 3. A component is recursive when it contains more than one node or a single node with a self-edge.
-4. Mark every function in a recursive component as having return type `Unknown`. Do not attempt fixed-point inference in this version.
-5. Collapse components into a directed acyclic graph.
-6. Process components in dependency-first order. A function is inferred only after all same-block callee components have final signatures.
-7. For an acyclic singleton component, infer its return type exactly once using the current finalized signatures.
-8. A caller of a recursive component may still be analyzed, but its return remains conservative if the recursive call contributes `Unknown`.
+4. Collapse components into a directed acyclic graph and process components in dependency-first order.
+5. Infer acyclic singleton components once, using finalized dependency signatures.
+6. For each recursive component, run at most `component_size + 1` inference rounds. Direct return expressions that call a still-Unknown member of the same component are temporarily omitted from the concrete return set. When another reachable return path establishes a concrete type, later rounds propagate that type through the component.
+7. Merge newly established types monotonically, widening to a union when distinct concrete return paths are found. Never replace an established type with `Unknown`.
+8. Components without any concrete reachable return type remain `Unknown`. Recursive calls embedded in unsupported expressions remain conservative.
+9. Re-infer acyclic callers in dependency-first order after recursive components have settled, so callers can use newly inferred recursive signatures.
 
 The graph uses iterative SCC traversal and deterministic heap-based component ordering, with O((V + E) log V) worst-case graph-ordering cost, apart from AST traversal and existing expression-inference cost. The implementation must avoid unbounded retry loops and must not rely on Python recursion depth for graph traversal.
 
@@ -120,6 +121,7 @@ The implementation must not share mutable `TypeScope.values` dictionaries betwee
 - Built-in names do not create user-function edges.
 - Struct constructor calls do not create function edges.
 - Nested function bodies are analyzed in their own declaration group.
+- Each struct's direct `self.method()` calls are analyzed in that struct's method dependency group.
 - Direct `self.method()` calls inside a struct method are analyzed in that struct's method dependency group.
 - A function call to an enclosing-scope function uses the enclosing signature when available.
 - A method call through `self` to a later-declared method infers in dependency-first order.
