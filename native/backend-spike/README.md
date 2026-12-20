@@ -45,7 +45,7 @@ The x86-64 parity harness compiles a C11 caller with -Wall, -Wextra, and -Werror
 
 ## C ABI invalid-argument safety v1
 
-The private one-pointer entry point validates its output pointer before entering the lowered IR. A null pointer returns status 14 and does not execute the function body or write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness tests null-pointer rejection at both -O0 and -O2; this remains a private test ABI contract, not a public or production runtime interface.
+The private entry point validates its first output-pointer argument before entering the lowered IR. A null pointer returns status 14 and does not execute the function body or write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness tests null-pointer rejection at both -O0 and -O2; this remains a private test ABI contract, not a public or production runtime interface.
 
 
 ## Typed native function arguments v1
