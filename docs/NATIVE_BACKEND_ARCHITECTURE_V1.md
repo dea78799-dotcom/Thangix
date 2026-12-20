@@ -69,7 +69,7 @@ Initial IR operations:
 
 - Constants: `const_i64`, `const_bool`.
 - Integer arithmetic: `add_checked`, `sub_checked`, `mul_checked`, `neg_checked`.
-- Comparisons: `eq_i64`, `lt_i64`, `le_i64`, `gt_i64`, `ge_i64`.
+- Comparisons: `eq_i64`, `eq_bool`, `lt_i64`, `le_i64`, `gt_i64`, `ge_i64`.
 - Boolean operation: `not_bool`.
 - Control flow: `jump`, `branch_bool`, `return`.
 
