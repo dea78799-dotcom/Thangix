@@ -190,6 +190,49 @@ mod tests {
         validate_x86_64_elf(&bytes).expect("object header matches requested target");
     }
 
+
+    #[test]
+    fn emits_object_for_boolean_block_parameter() {
+        let source = ir::Function {
+            entry: ir::BlockId(0),
+            result_type: ir::ValueType::Bool,
+            blocks: vec![
+                ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::ConstBool(true),
+                    }],
+                    terminator: Some(ir::Terminator::Jump {
+                        target: ir::BlockId(1),
+                        args: vec![ir::ValueId(0)],
+                    }),
+                },
+                ir::BasicBlock {
+                    id: ir::BlockId(1),
+                    params: vec![ir::BlockParam {
+                        value: ir::ValueId(1),
+                        ty: ir::ValueType::Bool,
+                    }],
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(2),
+                        kind: ir::InstructionKind::NotBool {
+                            value: ir::ValueId(1),
+                        },
+                    }],
+                    terminator: Some(ir::Terminator::Return {
+                        value: Some(ir::ValueId(2)),
+                    }),
+                },
+            ],
+        };
+
+        let bytes = emit_object_for(&source)
+            .expect("boolean block parameter lowers to an object");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
+    }
+
     #[test]
     fn emits_object_for_boolean_comparison_ir() {
         let source = ir::Function {
