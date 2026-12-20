@@ -1059,9 +1059,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_nested_parameter_alias_survives_local_forwarding(self):
         source = (
-            'fn get_row(matrix) { let row = matrix[0]\\n return row }\\n'
-            'let matrix = [[1]]\\n'
-            'let row = get_row(matrix)\\n'
+            'fn get_row(matrix) { let row = matrix[0]\n return row }\n'
+            'let matrix = [[1]]\n'
+            'let row = get_row(matrix)\n'
             'push(row, "text")'
         )
         checker = TypeChecker()
@@ -1070,12 +1070,12 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_ambiguous_nested_parameter_returns_invalidate_all_parent_arguments(self):
         source = (
-            'fn choose_row(flag, first, second) {\\n'
-            '  if flag { return first[0] } else { return second[0] }\\n'
-            '}\\n'
-            'let first = [[1]]\\n'
-            'let second = [[2]]\\n'
-            'let row = choose_row(true, first, second)\\n'
+            'fn choose_row(flag, first, second) {\n'
+            '  if flag { return first[0] } else { return second[0] }\n'
+            '}\n'
+            'let first = [[1]]\n'
+            'let second = [[2]]\n'
+            'let row = choose_row(true, first, second)\n'
             'push(row, "text")'
         )
         checker = TypeChecker()
