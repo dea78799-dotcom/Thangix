@@ -173,6 +173,15 @@ class TypeChecker:
                 inference_order,
                 recursive_functions,
             )
+            for index in inference_order:
+                if index in recursive_functions:
+                    continue
+                declaration = active_functions[index][1]
+                signature = function_type(
+                    (UNKNOWN,) * len(declaration.parameters),
+                    self._infer_return_type(declaration),
+                )
+                self.scope.assign_exact(declaration.name, signature)
             methods_by_struct = {}
             for entry in declarations:
                 declaration, method = entry[:2]
@@ -204,6 +213,19 @@ class TypeChecker:
                     recursive_methods,
                     struct_name,
                 )
+                for index in method_order:
+                    if index in recursive_methods:
+                        continue
+                    declaration = active_methods[index][1]
+                    signature = function_type(
+                        (UNKNOWN,) * len(declaration.parameters),
+                        self._infer_return_type(
+                            declaration,
+                            method=True,
+                            struct_name=struct_name,
+                        ),
+                    )
+                    self.struct_methods[struct_name][declaration.name] = signature
             for statement in block.statements:
                 self._statement(statement)
             for declaration, method, location, struct_name in pending:

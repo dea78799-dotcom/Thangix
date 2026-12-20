@@ -466,7 +466,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(signature.parameters, (UNKNOWN,))
         self.assertIs(signature.return_type, UNKNOWN)
 
-    def test_direct_recursive_return_inference_remains_unknown(self):
+    def test_direct_recursive_return_inference_uses_base_case_type(self):
         source = (
             'fn countdown(n) { '
             'if n == 0 { return 0 } else { return countdown(n - 1) }'
@@ -474,9 +474,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.scope.get("countdown").return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("countdown").return_type, INT)
 
-    def test_mutually_recursive_return_inference_remains_unknown(self):
+    def test_mutually_recursive_return_inference_unions_base_case_types(self):
         source = (
             'fn first(flag) { '
             'if flag { return 1 } else { return second(false) }'
@@ -487,8 +487,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.scope.get("first").return_type, UNKNOWN)
-        self.assertIs(checker.scope.get("second").return_type, UNKNOWN)
+        expected = union_of(INT, STRING)
+        self.assertEqual(checker.scope.get("first").return_type, expected)
+        self.assertEqual(checker.scope.get("second").return_type, expected)
 
 
     def test_forward_call_to_later_function_infers_return_type(self):
