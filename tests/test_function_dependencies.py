@@ -125,13 +125,14 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         self.assertEqual(recursive, set())
 
 
+
     def test_while_body_assignment_does_not_hide_dependency_after_loop(self):
         order, recursive = self.plan(
-            "fn caller(flag) {\\n"
-            "    while flag { helper = 1 }\\n"
-            "    return helper()\\n"
-            "}\\n"
-            "fn helper() { return \\"ready\\" }\\n"
+            "fn caller(flag) {\n"
+            "    while flag { helper = 1 }\n"
+            "    return helper()\n"
+            "}\n"
+            "fn helper() { return \"ready\" }\n"
         )
 
         self.assertEqual(order, [1, 0])
@@ -139,10 +140,10 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_for_loop_variable_shadows_function_only_inside_loop_body(self):
         order, recursive = self.plan(
-            "fn caller(items) {\\n"
-            "    for helper in items { return helper() }\\n"
-            "}\\n"
-            "fn helper() { return \\"ready\\" }\\n"
+            "fn caller(items) {\n"
+            "    for helper in items { return helper() }\n"
+            "}\n"
+            "fn helper() { return \"ready\" }\n"
         )
 
         self.assertEqual(order, [0, 1])
@@ -150,10 +151,10 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_for_iterable_is_analyzed_before_loop_variable_scope(self):
         order, recursive = self.plan(
-            "fn caller() {\\n"
-            "    for item in helper() { return item }\\n"
-            "}\\n"
-            "fn helper() { return [1] }\\n"
+            "fn caller() {\n"
+            "    for item in helper() { return item }\n"
+            "}\n"
+            "fn helper() { return [1] }\n"
         )
 
         self.assertEqual(order, [1, 0])
@@ -161,10 +162,10 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_catch_variable_shadows_function_only_inside_catch_body(self):
         order, recursive = self.plan(
-            "fn caller() {\\n"
-            "    try { } catch(helper) { return helper() }\\n"
-            "}\\n"
-            "fn helper() { return \\"ready\\" }\\n"
+            "fn caller() {\n"
+            "    try { } catch(helper) { return helper() }\n"
+            "}\n"
+            "fn helper() { return \"ready\" }\n"
         )
 
         self.assertEqual(order, [0, 1])
@@ -172,10 +173,10 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_try_branch_assignment_does_not_hide_catch_branch_dependency(self):
         order, recursive = self.plan(
-            "fn caller() {\\n"
-            "    try { helper = 1 } catch(error) { return helper() }\\n"
-            "}\\n"
-            "fn helper() { return \\"ready\\" }\\n"
+            "fn caller() {\n"
+            "    try { helper = 1 } catch(error) { return helper() }\n"
+            "}\n"
+            "fn helper() { return \"ready\" }\n"
         )
 
         self.assertEqual(order, [1, 0])
@@ -183,11 +184,11 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_catch_local_binding_does_not_hide_dependency_after_catch(self):
         order, recursive = self.plan(
-            "fn caller() {\\n"
-            "    try { } catch(error) { let helper = 1 }\\n"
-            "    return helper()\\n"
-            "}\\n"
-            "fn helper() { return \\"ready\\" }\\n"
+            "fn caller() {\n"
+            "    try { } catch(error) { let helper = 1 }\n"
+            "    return helper()\n"
+            "}\n"
+            "fn helper() { return \"ready\" }\n"
         )
 
         self.assertEqual(order, [1, 0])
