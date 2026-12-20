@@ -22,6 +22,23 @@ class RuntimeContractTests(unittest.TestCase):
         )
         self.assertEqual(self.execute(source), ["7"])
 
+    def test_nested_function_captures_later_enclosing_bindings(self):
+        source = (
+            "fn outer_value() {\n"
+            "  if true { fn read() { return later } }\n"
+            "  let later = 7\n"
+            "  return read()\n"
+            "}\n"
+            "fn outer_function() {\n"
+            "  if true { fn call() { return later() } }\n"
+            "  fn later() { return 9 }\n"
+            "  return call()\n"
+            "}\n"
+            "print(outer_value())\n"
+            "print(outer_function())"
+        )
+        self.assertEqual(self.execute(source), ["7", "9"])
+
     def test_empty_while_loop_respects_execution_step_limit(self):
         program = Parser(Lexer("while true {}").tokenize()).parse()
         interpreter = Interpreter(output=lambda value: None, max_steps=20)
