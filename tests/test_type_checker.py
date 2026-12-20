@@ -338,6 +338,34 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(result + 1)'
         )
 
+    def test_struct_method_can_read_declared_self_field(self):
+        source = (
+            'struct Counter { let value fn read() { return self.value } }\n'
+            'let counter = Counter()\n'
+            'let result = counter.read()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("result"), UNKNOWN)
+
+    def test_struct_method_rejects_unknown_self_field_read(self):
+        source = 'struct Counter { let value fn read() { return self.missing } }'
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source(source)
+        self.assertEqual(caught.exception.code, "E5105")
+
+    def test_struct_method_rejects_unknown_self_field_write(self):
+        source = 'struct Counter { let value fn update() { self.missing = 1 } }'
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source(source)
+        self.assertEqual(caught.exception.code, "E5105")
+
+    def test_struct_method_rejects_unknown_self_method(self):
+        source = 'struct Counter { let value fn read() { return self.missing() } }'
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source(source)
+        self.assertEqual(caught.exception.code, "E5105")
+
     def test_unknown_struct_method_is_rejected(self):
         with self.assertRaises(TypeAnalysisError) as caught:
             self.analyze_source(
