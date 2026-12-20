@@ -227,6 +227,17 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(result + 1)'
         )
 
+    def test_function_return_type_infers_later_captured_binding(self):
+        source = (
+            'fn read_value() { return value + 1 }\n'
+            'let value = 7\n'
+            'let result = read_value()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("read_value").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
     def test_function_return_type_uses_local_variable_inference(self):
         source = (
             'fn answer() { let value = 0\n value = 42\n return value }\n'
@@ -271,6 +282,39 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, STRING))
 
+    def test_function_return_type_excludes_unreachable_returns(self):
+        source = (
+            'fn choose() { return 1\n return "unreachable" }\n'
+            'let result = choose()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_function_return_type_excludes_null_when_other_branch_throws(self):
+        source = (
+            'fn choose(flag) {\n'
+            'if flag { return 1 } else { throw "failure" }\n'
+            '}\n'
+            'let result = choose(true)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_function_return_type_stops_after_exhaustive_try_catch(self):
+        source = (
+            'fn choose() {\n'
+            'try { return 1 } catch (error) { throw error }\n'
+            'return "unreachable"\n'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+
     def test_user_function_unknown_parameter_accepts_typed_arguments(self):
         self.analyze_source(
             'fn identity(value) { return value }\n'
@@ -305,6 +349,34 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(result + 1)'
         )
 
+    def test_struct_method_can_read_declared_self_field(self):
+        source = (
+            'struct Counter { let value fn read() { return self.value } }\n'
+            'let counter = Counter()\n'
+            'let result = counter.read()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("result"), UNKNOWN)
+
+    def test_struct_method_rejects_unknown_self_field_read(self):
+        source = 'struct Counter { let value fn read() { return self.missing } }'
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source(source)
+        self.assertEqual(caught.exception.code, "E5105")
+
+    def test_struct_method_rejects_unknown_self_field_write(self):
+        source = 'struct Counter { let value fn update() { self.missing = 1 } }'
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source(source)
+        self.assertEqual(caught.exception.code, "E5105")
+
+    def test_struct_method_rejects_unknown_self_method(self):
+        source = 'struct Counter { let value fn read() { return self.missing() } }'
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze_source(source)
+        self.assertEqual(caught.exception.code, "E5105")
+
     def test_unknown_struct_method_is_rejected(self):
         with self.assertRaises(TypeAnalysisError) as caught:
             self.analyze_source(
@@ -323,6 +395,375 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(program)
         self.assertEqual(checker.scope.get("value"), ANY)
 
+
+    def test_function_return_type_includes_null_when_if_has_no_else(self):
+        source = (
+            'fn choose(flag) { if flag { return 1 } }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
+
+    def test_function_return_type_includes_null_when_loop_may_not_run(self):
+        source = (
+            'fn choose(flag) { while flag { return 1 } }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
+
+    def test_function_return_type_excludes_returns_after_nested_terminating_if(self):
+        source = (
+            'fn choose() { '
+            'if true { if true { return 1 } else { return 2 } } '
+            'else { return 3 } '
+            'return "unreachable"'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+
+    def test_function_return_type_is_unknown_when_all_paths_throw(self):
+        source = (
+            'fn fail(flag) { '
+            'if flag { throw "left" } else { throw "right" }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("fail").return_type, UNKNOWN)
+
+    def test_function_return_type_includes_null_when_try_catch_can_fall_through(self):
+        source = (
+            'fn choose() { '
+            'try { return 1 } catch (error) { print(error) }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
+
+    def test_function_return_type_unions_returns_from_loop_and_following_path(self):
+        source = (
+            'fn choose(flag) { '
+            'while flag { return 1 } '
+            'return "after"'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, STRING))
+
+
+
+    def test_function_parameters_remain_unknown_in_v1(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'fn identity(value) { return value }'
+        ).tokenize()).parse())
+        signature = checker.scope.get("identity")
+        self.assertEqual(signature.parameters, (UNKNOWN,))
+        self.assertIs(signature.return_type, UNKNOWN)
+
+    def test_direct_recursive_return_inference_uses_base_case_type(self):
+        source = (
+            'fn countdown(n) { '
+            'if n == 0 { return 0 } else { return countdown(n - 1) }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("countdown").return_type, INT)
+
+    def test_mutually_recursive_return_inference_unions_base_case_types(self):
+        source = (
+            'fn first(flag) { '
+            'if flag { return 1 } else { return second(false) }'
+            '}\n'
+            'fn second(flag) { '
+            'if flag { return "x" } else { return first(false) }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        expected = union_of(INT, STRING)
+        self.assertEqual(checker.scope.get("first").return_type, expected)
+        self.assertEqual(checker.scope.get("second").return_type, expected)
+
+
+    def test_forward_call_to_later_function_infers_return_type(self):
+        source = (
+            'fn caller() { return callee() }\n'
+            'fn callee() { return 7 }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, INT)
+        self.assertIs(checker.scope.get("callee").return_type, INT)
+
+    def test_call_to_previously_declared_function_infers_return_type(self):
+        source = (
+            'fn callee() { return 7 }\n'
+            'fn caller() { return callee() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, INT)
+
+
+    def test_reverse_declared_acyclic_chain_infers_all_return_types(self):
+        source = (
+            'fn first() { return second() }\n'
+            'fn second() { return third() }\n'
+            'fn third() { return "ready" }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("first", "second", "third"):
+            self.assertIs(checker.scope.get(name).return_type, STRING)
+
+    def test_diamond_dependencies_infer_consistently(self):
+        source = (
+            'fn left() { return shared() }\n'
+            'fn right() { return shared() }\n'
+            'fn combine() { return left() + right() }\n'
+            'fn shared() { return 3 }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("left", "right", "combine", "shared"):
+            self.assertIs(checker.scope.get(name).return_type, INT)
+
+    def test_recursive_dependency_component_remains_unknown(self):
+        source = (
+            'fn first() { return second() }\n'
+            'fn second() { return third() }\n'
+            'fn third() { return first() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("first", "second", "third"):
+            self.assertIs(checker.scope.get(name).return_type, UNKNOWN)
+
+    def test_parameter_shadowing_does_not_create_dependency(self):
+        source = (
+            'fn target() { return 7 }\n'
+            'fn caller(target) { return target() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, UNKNOWN)
+
+    def test_local_shadowing_does_not_create_dependency(self):
+        source = (
+            'fn target() { return 7 }\n'
+            'fn caller() { let target = 1\n return target() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, UNKNOWN)
+
+    def test_function_inference_snapshots_captured_scope(self):
+        source = (
+            'let shared = 1\n'
+            'fn mutate() { shared = "changed"\n return shared }\n'
+            'fn read() { return shared }\n'
+            'let result = read()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("mutate").return_type, ANY)
+        self.assertIs(checker.scope.get("read").return_type, INT)
+        self.assertIs(checker.scope.get("shared"), INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_collection_widening_is_isolated_between_function_snapshots(self):
+        source = (
+            'let values = [1]\n'
+            'fn mutate() { push(values, "x")\n return values }\n'
+            'fn read() { return values }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("mutate").return_type, array_of(union_of(INT, STRING)))
+        self.assertEqual(checker.scope.get("read").return_type, array_of(INT))
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
+    def test_caller_of_recursive_component_remains_unknown(self):
+        source = (
+            'fn recursive() { return recursive() }\n'
+            'fn caller() { return recursive() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("recursive").return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("caller").return_type, UNKNOWN)
+
+    def test_builtin_call_does_not_create_user_function_dependency(self):
+        source = (
+            'fn caller() { return len([1]) }\n'
+            'fn len() { return "user function" }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, INT)
+
+    def test_struct_constructor_does_not_create_function_dependency(self):
+        source = (
+            'struct Thing {}\n'
+            'fn caller() { return Thing() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("caller").return_type.kind, "Struct")
+
+
+    def test_struct_method_forward_call_infers_return_type(self):
+        source = (
+            'struct Counter {\n'
+            'fn first() { return self.second() }\n'
+            'fn second() { return 7 }\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.first()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["first"].return_type, INT)
+        self.assertIs(checker.struct_methods["Counter"]["second"].return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_recursive_struct_method_component_remains_unknown(self):
+        source = (
+            'struct Counter {\n'
+            'fn first() { return self.second() }\n'
+            'fn second() { return self.first() }\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.first()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["first"].return_type, UNKNOWN)
+        self.assertIs(checker.struct_methods["Counter"]["second"].return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("result"), UNKNOWN)
+
+
+    def test_struct_method_chain_infers_independent_of_declaration_order(self):
+        source = (
+            'struct Pipeline {\n'
+            'fn first() { return self.second() }\n'
+            'fn second() { return self.third() }\n'
+            'fn third() { return "done" }\n'
+            '}\n'
+            'let pipeline = Pipeline()\n'
+            'let result = pipeline.first()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("first", "second", "third"):
+            self.assertIs(checker.struct_methods["Pipeline"][name].return_type, STRING)
+        self.assertIs(checker.scope.get("result"), STRING)
+
+    def test_struct_method_caller_of_recursive_method_remains_unknown(self):
+        source = (
+            'struct Counter {\n'
+            'fn caller() { return self.recursive() }\n'
+            'fn recursive() { return self.recursive() }\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.caller()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["recursive"].return_type, UNKNOWN)
+        self.assertIs(checker.struct_methods["Counter"]["caller"].return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("result"), UNKNOWN)
+
+
+    def test_direct_recursive_function_infers_base_case_return_type(self):
+        source = (
+            'fn countdown(n) {\n'
+            'if n == 0 { return 1 } else { return countdown(n - 1) }\n'
+            '}\n'
+            'let result = countdown(3)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("countdown").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_mutually_recursive_functions_infer_base_case_return_types(self):
+        source = (
+            'fn first(n) {\n'
+            'if n == 0 { return 1 } else { return second(n - 1) }\n'
+            '}\n'
+            'fn second(n) {\n'
+            'if n == 0 { return 2 } else { return first(n - 1) }\n'
+            '}\n'
+            'let result = first(4)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first").return_type, INT)
+        self.assertIs(checker.scope.get("second").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_recursive_function_without_concrete_base_return_remains_unknown(self):
+        source = 'fn recursive() { return recursive() }'
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("recursive").return_type, UNKNOWN)
+
+    def test_caller_of_recursive_function_with_base_case_infers_return_type(self):
+        source = (
+            'fn recursive(n) {\n'
+            'if n == 0 { return "done" } else { return recursive(n - 1) }\n'
+            '}\n'
+            'fn caller() { return recursive(2) }\n'
+            'let result = caller()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("recursive").return_type, STRING)
+        self.assertIs(checker.scope.get("caller").return_type, STRING)
+        self.assertIs(checker.scope.get("result"), STRING)
+
+    def test_recursive_struct_method_infers_base_case_return_type(self):
+        source = (
+            'struct Counter {\n'
+            'fn count(n) {\n'
+            'if n == 0 { return 7 } else { return self.count(n - 1) }\n'
+            '}\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.count(3)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["count"].return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_mutually_recursive_struct_methods_infer_base_case_return_types(self):
+        source = (
+            'struct Counter {\n'
+            'fn first(n) {\n'
+            'if n == 0 { return "done" } else { return self.second(n - 1) }\n'
+            '}\n'
+            'fn second(n) {\n'
+            'if n == 0 { return "done" } else { return self.first(n - 1) }\n'
+            '}\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.first(3)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["first"].return_type, STRING)
+        self.assertIs(checker.struct_methods["Counter"]["second"].return_type, STRING)
+        self.assertIs(checker.scope.get("result"), STRING)
 
 
 if __name__ == "__main__":

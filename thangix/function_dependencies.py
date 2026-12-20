@@ -1,0 +1,169 @@
+"""Conservative dependency ordering for same-block function return inference."""
+
+from dataclasses import fields, is_dataclass
+import heapq
+
+from . import parser as ast
+
+
+def _iter_nodes(root):
+    """Iterate AST nodes without entering nested function or struct bodies."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Located):
+            stack.append(node.statement)
+            continue
+        if not is_dataclass(node):
+            continue
+        yield node
+        if isinstance(node, (ast.Function, ast.Struct)):
+            continue
+        children = []
+        for descriptor in fields(node):
+            value = getattr(node, descriptor.name)
+            if is_dataclass(value):
+                children.append(value)
+            elif isinstance(value, (list, tuple)):
+                pending = list(value)
+                while pending:
+                    item = pending.pop()
+                    if is_dataclass(item):
+                        children.append(item)
+                    elif isinstance(item, (list, tuple)):
+                        pending.extend(item)
+        stack.extend(reversed(children))
+
+
+def _shadowed_names(function):
+    shadowed = set(function.parameters)
+    for node in _iter_nodes(function.body):
+        if isinstance(node, (ast.Let, ast.Assign, ast.Import)):
+            shadowed.add(node.name)
+        elif isinstance(node, ast.For):
+            shadowed.add(node.name)
+        elif isinstance(node, ast.TryCatch):
+            shadowed.add(node.catch_name)
+        elif isinstance(node, ast.Function):
+            shadowed.add(node.name)
+        elif isinstance(node, ast.Struct):
+            shadowed.add(node.name)
+    return shadowed
+
+
+def function_dependency_plan(functions, builtins, *, method_receiver=None):
+    """Return dependency-first function indexes and indexes in recursive SCCs.
+
+    The functions argument is a source-ordered sequence of (name, Function)
+    pairs. Edges are added only for direct calls whose names are not shadowed
+    by a parameter or local binding. Unknown or ambiguous calls are omitted,
+    preserving conservative inference. When method_receiver is supplied,
+    direct calls through that receiver (for example, self.other()) are also
+    treated as dependencies.
+    """
+    count = len(functions)
+    if not count:
+        return [], set()
+
+    name_to_index = {name: index for index, (name, _) in enumerate(functions)}
+    graph = [set() for _ in functions]
+    reverse = [set() for _ in functions]
+
+    for index, (_, declaration) in enumerate(functions):
+        shadowed = _shadowed_names(declaration)
+        for node in _iter_nodes(declaration.body):
+            if isinstance(node, ast.Call):
+                target_name = node.name
+                if target_name in builtins or target_name in shadowed:
+                    continue
+            elif (
+                method_receiver is not None
+                and isinstance(node, ast.MethodCall)
+                and isinstance(node.object, ast.Variable)
+                and node.object.name == method_receiver
+                and method_receiver not in shadowed
+            ):
+                target_name = node.name
+            else:
+                continue
+            target = name_to_index.get(target_name)
+            if target is None:
+                continue
+            graph[index].add(target)
+            reverse[target].add(index)
+
+    # Iterative Kosaraju pass 1: finishing order.
+    visited = set()
+    finished = []
+    for start in range(count):
+        if start in visited:
+            continue
+        visited.add(start)
+        stack = [(start, iter(sorted(graph[start])))]
+        while stack:
+            node, children = stack[-1]
+            try:
+                child = next(children)
+            except StopIteration:
+                finished.append(node)
+                stack.pop()
+                continue
+            if child not in visited:
+                visited.add(child)
+                stack.append((child, iter(sorted(graph[child]))))
+
+    # Iterative Kosaraju pass 2: strongly connected components.
+    component_of = [-1] * count
+    components = []
+    for start in reversed(finished):
+        if component_of[start] != -1:
+            continue
+        component_index = len(components)
+        members = []
+        stack = [start]
+        component_of[start] = component_index
+        while stack:
+            node = stack.pop()
+            members.append(node)
+            for child in sorted(reverse[node], reverse=True):
+                if component_of[child] == -1:
+                    component_of[child] = component_index
+                    stack.append(child)
+        components.append(sorted(members))
+
+    recursive = set()
+    for members in components:
+        if len(members) > 1:
+            recursive.update(members)
+        elif members[0] in graph[members[0]]:
+            recursive.add(members[0])
+
+    # A component depends on each distinct callee component it points to.
+    dependencies = [set() for _ in components]
+    callers = [set() for _ in components]
+    for caller, targets in enumerate(graph):
+        caller_component = component_of[caller]
+        for target in targets:
+            target_component = component_of[target]
+            if caller_component != target_component:
+                dependencies[caller_component].add(target_component)
+                callers[target_component].add(caller_component)
+
+    ready = [
+        (components[index][0], index)
+        for index, required in enumerate(dependencies)
+        if not required
+    ]
+    heapq.heapify(ready)
+    order = []
+    while ready:
+        _, component_index = heapq.heappop(ready)
+        order.extend(components[component_index])
+        for caller in sorted(callers[component_index]):
+            dependencies[caller].discard(component_index)
+            if not dependencies[caller]:
+                heapq.heappush(ready, (components[caller][0], caller))
+
+    if len(order) != count:
+        raise RuntimeError("Function dependency component graph is not acyclic")
+    return order, recursive

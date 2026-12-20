@@ -69,7 +69,7 @@ Union members must be deduplicated and deterministically ordered. Recursive type
 6. An array or dictionary mutation widens its element/value type when the inserted value is known. If the collection or mutation target is dynamic, use Any.
 7. Struct fields are mutable and initialized to Null. Until all relevant writes can be modeled soundly, a field without a reliable inferred type is Any; do not assume its initial Null is its permanent type.
 8. A for loop over Array<T> binds its loop variable as T; over String it binds String; over Dict<String, T> it binds String because dictionary iteration yields keys.
-9. A function's return type is the union of its explicit return-value types and Null when a path can fall through. Recursive inference must converge deterministically; if it cannot establish a stable result, use Any.
+9. A function's return type is the union of its explicit return-value types and Null when a path can fall through. Recursive return inference uses bounded, deterministic component iteration. Recursive calls with no concrete reachable return type remain Unknown; components with concrete base return paths infer their reachable return-type union.
 10. Function parameters remain Unknown in v1 unless a sound, deterministic inference rule is available. Do not infer a parameter type from one call site and silently treat it as a global contract.
 
 The checker must prefer a missed diagnostic over a diagnostic that rejects a program whose runtime behavior may be valid. Runtime validation remains authoritative.
@@ -100,7 +100,13 @@ The checker must not report division-by-zero as a type error; that is a value/ru
 - Indexed assignment follows the same key/index rules. Collection bounds and missing dictionary keys remain runtime checks.
 - A known user function call checks argument count. Argument type checking is deferred until parameter types are declared or inferred soundly.
 - A known struct constructor accepts zero arguments in the current language.
-- A known function call returns its inferred return type; unresolved or recursive cases may return Any.
+- Inside a struct method, `self` has the enclosing `Struct<Name>` type. Declared field and method names are validated; field values remain Unknown until a sound field-type inference rule is implemented.
+- A known function call returns its inferred return type. Same-block acyclic direct calls are inferred in dependency-first order, independent of declaration order. Direct and mutual recursive dependency components remain Unknown; calls through aliases or unresolved dynamic references remain conservative.
+- Return inference can use typed bindings captured from the enclosing lexical block, including later declarations in that same block. Conflicting assignments widen the captured binding conservatively.
+- A closure may reference a later declaration in the same lexical block, but the binding becomes available only when its declaration executes. Calling the closure before initialization can still raise a runtime undefined-name error.
+- Function return inference follows reachable statements in source order. Statements after an unconditional return or throw, or after an exhaustive if/else or try/catch whose branches both terminate, do not contribute return types.
+- A function path that terminates by throwing does not contribute Null to the inferred return type. Null is added only when a path can fall through to the end of the function.
+- Loops are not assumed to execute, and therefore do not by themselves prove that a function terminates.
 - Conditions retain existing truthiness semantics. The checker must not require Bool for if or while.
 - break, continue, return, and lexical scope validation remain the responsibility of Semantic Core.
 
