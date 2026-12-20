@@ -112,7 +112,6 @@ pub fn define_function(
         let mut builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
         let entry = builder.create_block();
         let overflow_block = builder.create_block();
-        builder.append_block_params_for_function_params(entry);
 
         builder.switch_to_block(entry);
         builder.append_block_params_for_function_params(entry);
