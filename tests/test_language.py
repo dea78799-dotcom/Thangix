@@ -139,19 +139,19 @@ class ThangixTests(unittest.TestCase):
 
     def test_push_self_reference_at_maximum_depth_is_accepted(self):
         source = (
-            "let value = null\\n"
-            "for i in range(99) { value = [value] }\\n"
-            "push(value, value)\\n"
+            "let value = null\n"
+            "for i in range(99) { value = [value] }\n"
+            "push(value, value)\n"
             "print(len(value))"
         )
         self.assertEqual(self.execute(source), ["2"])
 
     def test_list_module_push_self_reference_at_maximum_depth_is_accepted(self):
         source = (
-            "import list\\n"
-            "let value = null\\n"
-            "for i in range(99) { value = [value] }\\n"
-            "list.push(value, value)\\n"
+            "import list\n"
+            "let value = null\n"
+            "for i in range(99) { value = [value] }\n"
+            "list.push(value, value)\n"
             "print(len(value))"
         )
         self.assertEqual(self.execute(source), ["2"])
