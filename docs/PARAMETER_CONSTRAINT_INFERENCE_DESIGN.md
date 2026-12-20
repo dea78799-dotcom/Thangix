@@ -34,7 +34,7 @@ Examples:
 - Two unconstrained parameters used only together in an expression remain `Unknown`; the checker does not invent a relationship or type.
 - An unknown peer operand does not establish a constraint.
 
-The implementation uses the existing assignability relation and normalized type unions. It does not add a new type kind or change union normalization.
+Constraint intersection uses a specificity relation distinct from permissive call assignability. A broad `Array<Any>` constraint must narrow to `Array<String>` when another use requires strings; it must not erase the more specific contract. The implementation does not add a new type kind or change union normalization.
 
 ## 4. Mutation and lexical scope
 
