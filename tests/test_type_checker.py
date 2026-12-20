@@ -88,6 +88,24 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("data"), record_of({"score": INT}))
         self.assertIs(checker._expression(parse_expression('data["score"]')), INT)
 
+    def test_redefining_binding_clears_function_return_alias_summaries(self):
+        scope = TypeScope()
+        scope.define("captured", array_of(INT))
+        scope.define("alias", array_of(INT))
+        scope.define("reader", UNKNOWN)
+        previous_id = scope.binding_ids["captured"]
+        scope.binding_alias_sources["alias"] = ("binding", previous_id)
+        scope.function_return_aliases["reader"] = (
+            "ambiguous",
+            (("binding", previous_id), ("fresh", None)),
+        )
+
+        scope.define("captured", array_of(STRING))
+
+        self.assertNotIn("alias", scope.binding_alias_sources)
+        self.assertNotIn("reader", scope.function_return_aliases)
+        self.assertIs(scope.get("captured").arguments[0], STRING)
+
     def test_dictionary_key_assignment_preserves_generic_value_type(self):
         scope = TypeScope()
         scope.define("values", dict_of(INT))
