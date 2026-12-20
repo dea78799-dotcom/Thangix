@@ -18,6 +18,15 @@ pub struct ValueId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlockId(pub u32);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FunctionId(pub u32);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionSignature {
+    pub params: Vec<ValueType>,
+    pub result_type: ValueType,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ValueType {
     I64,
@@ -58,6 +67,11 @@ impl fmt::Display for IntCompare {
 pub enum InstructionKind {
     FunctionParam {
         index: u32,
+    },
+    Call {
+        function: FunctionId,
+        args: Vec<ValueId>,
+        signature: FunctionSignature,
     },
     ConstI64(i64),
     ConstBool(bool),
@@ -141,6 +155,20 @@ pub struct Function {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Module {
+    pub functions: Vec<Function>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModuleVerifyError {
+    EmptyModule,
+    TooManyFunctions,
+    InvalidFunction { function: FunctionId, error: VerifyError },
+    InvalidCallTarget { caller: FunctionId, target: FunctionId },
+    CallSignatureMismatch { caller: FunctionId, target: FunctionId },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerifyError {
     EmptyFunction,
     TooManyBlocks,
@@ -152,6 +180,7 @@ pub enum VerifyError {
         index: usize,
     },
     InvalidFunctionParameterIndex(u32),
+    InvalidCallArgumentCount { expected: usize, actual: usize },
     DuplicateBlock(BlockId),
     MissingEntryBlock(BlockId),
     EntryBlockHasParameters,
@@ -184,6 +213,52 @@ impl fmt::Display for VerifyError {
 }
 
 impl std::error::Error for VerifyError {}
+
+impl Module {
+    /// Verify every function and every direct-call edge before code generation.
+    pub fn verify(&self) -> Result<(), ModuleVerifyError> {
+        if self.functions.is_empty() {
+            return Err(ModuleVerifyError::EmptyModule);
+        }
+        if self.functions.len() > u32::MAX as usize {
+            return Err(ModuleVerifyError::TooManyFunctions);
+        }
+        for (index, function) in self.functions.iter().enumerate() {
+            let id = FunctionId(index as u32);
+            function.verify().map_err(|error| ModuleVerifyError::InvalidFunction {
+                function: id,
+                error,
+            })?;
+        }
+        for (caller_index, caller) in self.functions.iter().enumerate() {
+            let caller_id = FunctionId(caller_index as u32);
+            for instruction in caller.blocks.iter().flat_map(|block| &block.instructions) {
+                if let InstructionKind::Call { function, signature, .. } = &instruction.kind {
+                    let callee = self.functions.get(function.0 as usize).ok_or(
+                        ModuleVerifyError::InvalidCallTarget {
+                            caller: caller_id,
+                            target: *function,
+                        },
+                    )?;
+                    if callee.params != signature.params || callee.result_type != signature.result_type {
+                        return Err(ModuleVerifyError::CallSignatureMismatch {
+                            caller: caller_id,
+                            target: *function,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn signature(&self, id: FunctionId) -> Option<FunctionSignature> {
+        self.functions.get(id.0 as usize).map(|function| FunctionSignature {
+            params: function.params.clone(),
+            result_type: function.result_type,
+        })
+    }
+}
 
 impl Function {
     /// Verify the complete function before it is passed to a machine-code backend.
@@ -407,6 +482,18 @@ fn instruction_result_type(
             .get(*index as usize)
             .copied()
             .ok_or(VerifyError::InvalidFunctionParameterIndex(*index)),
+        InstructionKind::Call { args, signature, .. } => {
+            if args.len() != signature.params.len() {
+                return Err(VerifyError::InvalidCallArgumentCount {
+                    expected: signature.params.len(),
+                    actual: args.len(),
+                });
+            }
+            for (argument, expected) in args.iter().zip(&signature.params) {
+                require_type(*argument, *expected, values)?;
+            }
+            Ok(signature.result_type)
+        }
         InstructionKind::ConstI64(_) => Ok(ValueType::I64),
         InstructionKind::ConstBool(_) => Ok(ValueType::Bool),
         InstructionKind::AddChecked { lhs, rhs }
@@ -464,6 +551,10 @@ impl fmt::Display for InstructionKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::FunctionParam { index } => write!(f, "function_param {index}"),
+            Self::Call { function, args, .. } => {
+                write!(f, "call function{}", function.0)?;
+                write_args(f, args)
+            }
             Self::ConstI64(value) => write!(f, "const_i64 {value}"),
             Self::ConstBool(value) => write!(f, "const_bool {value}"),
             Self::AddChecked { lhs, rhs } => write!(f, "add_checked %{}, %{}", lhs.0, rhs.0),
@@ -900,6 +991,113 @@ mod tests {
         assert_eq!(
             unit_parameter.verify(),
             Err(VerifyError::InvalidFunctionParameterType { index: 0 })
+        );
+    }
+
+    #[test]
+    fn verifies_direct_call_signatures_and_rejects_mismatches() {
+        let callee = Function {
+            params: vec![ValueType::I64, ValueType::Bool],
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction { result: ValueId(0), kind: InstructionKind::FunctionParam { index: 0 } },
+                    Instruction { result: ValueId(1), kind: InstructionKind::ConstI64(1) },
+                    Instruction { result: ValueId(2), kind: InstructionKind::AddChecked { lhs: ValueId(0), rhs: ValueId(1) } },
+                ],
+                Terminator::Return { value: Some(ValueId(2)) },
+            )],
+        };
+        let signature = FunctionSignature {
+            params: vec![ValueType::I64, ValueType::Bool],
+            result_type: ValueType::I64,
+        };
+        let caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction { result: ValueId(0), kind: InstructionKind::ConstI64(41) },
+                    Instruction { result: ValueId(1), kind: InstructionKind::ConstBool(true) },
+                    Instruction { result: ValueId(2), kind: InstructionKind::Call {
+                        function: FunctionId(1),
+                        args: vec![ValueId(0), ValueId(1)],
+                        signature: signature.clone(),
+                    }},
+                ],
+                Terminator::Return { value: Some(ValueId(2)) },
+            )],
+        };
+        let module = Module { functions: vec![caller.clone(), callee] };
+        assert_eq!(module.verify(), Ok(()));
+        assert_eq!(module.signature(FunctionId(1)), Some(signature));
+
+        let mut wrong_signature = caller;
+        if let InstructionKind::Call { signature, .. } =
+            &mut wrong_signature.blocks[0].instructions[2].kind
+        {
+            signature.params[1] = ValueType::I64;
+        }
+        assert_eq!(
+            Module { functions: vec![wrong_signature, module.functions[1].clone()] }.verify(),
+            Err(ModuleVerifyError::CallSignatureMismatch {
+                caller: FunctionId(0),
+                target: FunctionId(1),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_direct_calls_with_wrong_argument_types_and_targets() {
+        let caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction { result: ValueId(0), kind: InstructionKind::ConstBool(false) },
+                    Instruction { result: ValueId(1), kind: InstructionKind::Call {
+                        function: FunctionId(7),
+                        args: vec![ValueId(0)],
+                        signature: FunctionSignature {
+                            params: vec![ValueType::I64],
+                            result_type: ValueType::I64,
+                        },
+                    }},
+                ],
+                Terminator::Return { value: Some(ValueId(1)) },
+            )],
+        };
+        assert!(matches!(caller.verify(), Err(VerifyError::TypeMismatch { .. })));
+        let target_caller = Function {
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction { result: ValueId(0), kind: InstructionKind::ConstI64(1) },
+                    Instruction { result: ValueId(1), kind: InstructionKind::Call {
+                        function: FunctionId(7),
+                        args: vec![ValueId(0)],
+                        signature: FunctionSignature {
+                            params: vec![ValueType::I64],
+                            result_type: ValueType::I64,
+                        },
+                    }},
+                ],
+                Terminator::Return { value: Some(ValueId(1)) },
+            )],
+            ..caller
+        };
+        assert_eq!(
+            Module { functions: vec![target_caller] }.verify(),
+            Err(ModuleVerifyError::InvalidCallTarget {
+                caller: FunctionId(0),
+                target: FunctionId(7),
+            })
         );
     }
 
