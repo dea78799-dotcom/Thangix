@@ -164,7 +164,7 @@ The backend adapter owns all Cranelift/LLVM-specific objects. The rest of Thangi
 - Object format: ELF relocatable object.
 - Add only after the same IR and semantic test suite passes on x86-64 and AArch64.
 
-The host architecture and requested output target are separate. Cross-compilation must not assume that the build host can execute the generated object. A later linker/runner milestone will own execution and platform-loader concerns.
+The host architecture and requested output target are separate. The current development environment includes Android/Termux on AArch64, so the compiler and backend build must remain usable on an AArch64 Linux/Android host without requiring a desktop LLVM installation. The first backend must be able to emit x86-64 Linux ELF from that host, or the project must provide a documented CI-based build path until local cross-target emission works. Cross-compilation must not assume that the build host can execute the generated object. A later linker/runner milestone will own execution and platform-loader concerns.
 
 Windows, macOS, Android NDK ABI, PE/COFF, Mach-O, JIT execution and freestanding/no-OS targets are explicitly out of scope for Native Backend v1.
 
