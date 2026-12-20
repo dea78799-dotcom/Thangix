@@ -319,10 +319,13 @@ class TypeChecker:
             if object_type.kind == "Struct":
                 if node.name not in self.struct_fields.get(object_type.name, set()):
                     self._member_error(object_type.name, node.name)
+                value_type = self._expression(node.value)
+                if self._contains_member_access(node.value):
+                    value_type = UNKNOWN
                 self._record_struct_field_write(
                     object_type.name,
                     node.name,
-                    self._field_write_value_type(node.value),
+                    value_type,
                 )
             elif object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
                 self._invalidate_struct_field(node.name)
@@ -606,6 +609,8 @@ class TypeChecker:
         return False
 
     def _field_write_value_type(self, node):
+        if self._contains_member_access(node):
+            return UNKNOWN
         return self._scan_expression_type(node)
 
     def _scan_expression_type(self, node):
