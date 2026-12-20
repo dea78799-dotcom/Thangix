@@ -129,33 +129,40 @@ class TypeChecker:
                 elif isinstance(declaration, ast.Struct):
                     self.scope.define(declaration.name, struct_type(declaration.name))
                     self.struct_fields[declaration.name] = set(declaration.fields)
-                    self.struct_methods[declaration.name] = {}
+                    self.struct_methods[declaration.name] = {
+                        method.name: function_type((UNKNOWN,) * len(method.parameters), UNKNOWN)
+                        for method in declaration.methods
+                    }
                     declarations.extend((method, True, declaration.name) for method in declaration.methods)
             for entry in declarations:
                 declaration, method = entry[:2]
-                signature = function_type((UNKNOWN,) * len(declaration.parameters), self._infer_return_type(declaration, method=method))
+                struct_name = entry[2] if method else None
+                signature = function_type(
+                    (UNKNOWN,) * len(declaration.parameters),
+                    self._infer_return_type(declaration, method=method, struct_name=struct_name),
+                )
                 if method:
                     self.struct_methods[entry[2]][declaration.name] = signature
                 else:
                     self.scope.assign_exact(declaration.name, signature)
             for statement in block.statements:
                 self._statement(statement)
-            for declaration, method, location in pending:
+            for declaration, method, location, struct_name in pending:
                 previous_location = self.location
                 self.location = location
                 try:
-                    self._function(declaration, method=method)
+                    self._function(declaration, method=method, struct_name=struct_name)
                 finally:
                     self.location = previous_location
         finally:
             self.pending_functions.pop()
             self.scope = previous
 
-    def _function(self, declaration, *, method=False):
+    def _function(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
         self.scope = TypeScope(previous)
         if method:
-            self.scope.define("self", ANY)
+            self.scope.define("self", struct_type(struct_name))
         for parameter in declaration.parameters:
             self.scope.define(parameter, UNKNOWN)
         try:
@@ -183,10 +190,10 @@ class TypeChecker:
             value_type = self._expression(node.value)
             self.scope.assign(node.name, value_type)
         elif isinstance(node, ast.Function):
-            self.pending_functions[-1].append((node, False, self.location))
+            self.pending_functions[-1].append((node, False, self.location, None))
         elif isinstance(node, ast.Struct):
             for method in node.methods:
-                self.pending_functions[-1].append((method, True, self.location))
+                self.pending_functions[-1].append((method, True, self.location, node.name))
         elif isinstance(node, ast.Return):
             if node.value is not None:
                 self._expression(node.value)
@@ -222,7 +229,9 @@ class TypeChecker:
             finally:
                 self.scope = previous
         elif isinstance(node, ast.Set):
-            self._expression(node.object)
+            object_type = self._expression(node.object)
+            if object_type.kind == "Struct" and node.name not in self.struct_fields.get(object_type.name, set()):
+                self._member_error(object_type.name, node.name)
             self._expression(node.value)
         elif isinstance(node, ast.IndexAssign):
             collection_type = self._expression(node.collection)
@@ -459,11 +468,11 @@ class TypeChecker:
             return actual.arguments[0] == expected.arguments[0] and self._assignable(actual.arguments[1], expected.arguments[1])
         return actual == expected
 
-    def _infer_return_type(self, declaration, *, method=False):
+    def _infer_return_type(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
         self.scope = TypeScope(previous)
         if method:
-            self.scope.define("self", ANY)
+            self.scope.define("self", struct_type(struct_name))
         for parameter in declaration.parameters:
             self.scope.define(parameter, UNKNOWN)
         try:
