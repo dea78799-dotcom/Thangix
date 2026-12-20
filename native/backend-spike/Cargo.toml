@@ -1,0 +1,12 @@
+[package]
+name = "thangix-backend-spike"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[dependencies]
+cranelift-codegen = { version = "=0.138.1", default-features = false, features = ["std", "all-native-arch"] }
+cranelift-frontend = "=0.138.1"
+cranelift-module = "=0.138.1"
+cranelift-object = { version = "=0.138.1", default-features = false }
