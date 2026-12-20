@@ -51,13 +51,15 @@ def _shadowed_names(function):
     return shadowed
 
 
-def function_dependency_plan(functions, builtins):
+def function_dependency_plan(functions, builtins, *, method_receiver=None):
     """Return dependency-first function indexes and indexes in recursive SCCs.
 
     The functions argument is a source-ordered sequence of (name, Function)
     pairs. Edges are added only for direct calls whose names are not shadowed
     by a parameter or local binding. Unknown or ambiguous calls are omitted,
-    preserving conservative inference.
+    preserving conservative inference. When method_receiver is supplied,
+    direct calls through that receiver (for example, self.other()) are also
+    treated as dependencies.
     """
     count = len(functions)
     if not count:
@@ -70,10 +72,22 @@ def function_dependency_plan(functions, builtins):
     for index, (_, declaration) in enumerate(functions):
         shadowed = _shadowed_names(declaration)
         for node in _iter_nodes(declaration.body):
-            if not isinstance(node, ast.Call):
+            if isinstance(node, ast.Call):
+                target_name = node.name
+                if target_name in builtins or target_name in shadowed:
+                    continue
+            elif (
+                method_receiver is not None
+                and isinstance(node, ast.MethodCall)
+                and isinstance(node.object, ast.Variable)
+                and node.object.name == method_receiver
+                and method_receiver not in shadowed
+            ):
+                target_name = node.name
+            else:
                 continue
-            target = name_to_index.get(node.name)
-            if target is None or node.name in builtins or node.name in shadowed:
+            target = name_to_index.get(target_name)
+            if target is None:
                 continue
             graph[index].add(target)
             reverse[target].add(index)

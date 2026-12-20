@@ -165,15 +165,30 @@ class TypeChecker:
                     self._infer_return_type(declaration),
                 )
                 self.scope.assign_exact(declaration.name, signature)
-            for entry in declarations:
-                declaration, method = entry[:2]
-                if not method:
-                    continue
-                signature = function_type(
-                    (UNKNOWN,) * len(declaration.parameters),
-                    self._infer_return_type(declaration, method=True, struct_name=entry[2]),
+            methods_by_struct = {}
+            for declaration, method, struct_name in declarations:
+                if method:
+                    methods_by_struct.setdefault(struct_name, []).append(declaration)
+            for struct_name, methods in methods_by_struct.items():
+                active_methods = [(method.name, method) for method in methods]
+                method_order, recursive_methods = function_dependency_plan(
+                    active_methods,
+                    BUILTINS,
+                    method_receiver="self",
                 )
-                self.struct_methods[entry[2]][declaration.name] = signature
+                for index in method_order:
+                    if index in recursive_methods:
+                        continue
+                    declaration = active_methods[index][1]
+                    signature = function_type(
+                        (UNKNOWN,) * len(declaration.parameters),
+                        self._infer_return_type(
+                            declaration,
+                            method=True,
+                            struct_name=struct_name,
+                        ),
+                    )
+                    self.struct_methods[struct_name][declaration.name] = signature
             for statement in block.statements:
                 self._statement(statement)
             for declaration, method, location, struct_name in pending:

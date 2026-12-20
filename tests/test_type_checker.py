@@ -619,5 +619,36 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("caller").return_type.kind, "Struct")
 
 
+    def test_struct_method_forward_call_infers_return_type(self):
+        source = (
+            'struct Counter {\n'
+            'fn first() { return self.second() }\n'
+            'fn second() { return 7 }\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.first()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["first"].return_type, INT)
+        self.assertIs(checker.struct_methods["Counter"]["second"].return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_recursive_struct_method_component_remains_unknown(self):
+        source = (
+            'struct Counter {\n'
+            'fn first() { return self.second() }\n'
+            'fn second() { return self.first() }\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.first()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["first"].return_type, UNKNOWN)
+        self.assertIs(checker.struct_methods["Counter"]["second"].return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("result"), UNKNOWN)
+
+
 if __name__ == "__main__":
     unittest.main()

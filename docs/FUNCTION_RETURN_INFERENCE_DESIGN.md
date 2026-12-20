@@ -25,7 +25,7 @@ Repeatedly running the existing inference pass is not safe. Return collection ev
 
 - Inferring parameter types from call sites.
 - Inferring struct field value types.
-- Inferring method-call dependencies or cross-struct method contracts in the first implementation slice.
+- Inferring dependencies through arbitrary receiver expressions or across different structs.
 - Solving recursive return types with fixed-point iteration.
 - Inferring calls through aliases, computed callees, or dynamic member access.
 - Changing closure initialization timing or runtime name resolution.
@@ -119,7 +119,9 @@ The implementation must not share mutable `TypeScope.values` dictionaries betwee
 - Built-in names do not create user-function edges.
 - Struct constructor calls do not create function edges.
 - Nested function bodies are analyzed in their own declaration group.
+- Direct `self.method()` calls inside a struct method are analyzed in that struct's method dependency group.
 - A function call to an enclosing-scope function uses the enclosing signature when available.
+- A method call through `self` to a later-declared method infers in dependency-first order.
 
 ### D. Captured-scope isolation
 
