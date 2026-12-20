@@ -1,5 +1,6 @@
 import unittest
 
+from thangix import parser as ast
 from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.semantic import SemanticError, analyze
@@ -81,6 +82,12 @@ class SemanticAnalyzerTests(unittest.TestCase):
 
     def test_builtin_functions_are_known(self):
         self.check('print(len(range(3)))')
+
+    def test_unsupported_ast_statement_has_semantic_diagnostic(self):
+        with self.assertRaises(SemanticError) as caught:
+            analyze(ast.Block([object()]))
+        self.assertEqual(caught.exception.code, "E5099")
+        self.assertIn("Unsupported statement", str(caught.exception))
 
     def test_semantic_analysis_does_not_execute_program(self):
         self.check('import file\nfile.write_text("marker", "not executed")')
