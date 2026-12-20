@@ -1160,9 +1160,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_index_assignment_mutation_effect_invalidates_caller_aliases(self):
         source = (
-            'fn replace_first(items) { items[0] = "text" }\\n'
-            'let values = [1]\\n'
-            'let sibling = values\\n'
+            'fn replace_first(items) { items[0] = "text" }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
             'replace_first(values)'
         )
         checker = TypeChecker()
@@ -1172,9 +1172,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_forwarded_dictionary_index_assignment_invalidates_caller(self):
         source = (
-            'fn replace_value(items) { items["key"] = "text" }\\n'
-            'fn forward(items) { replace_value(items) }\\n'
-            'let values = {"key": 1}\\n'
+            'fn replace_value(items) { items["key"] = "text" }\n'
+            'fn forward(items) { replace_value(items) }\n'
+            'let values = {"key": 1}\n'
             'forward(values)'
         )
         checker = TypeChecker()
