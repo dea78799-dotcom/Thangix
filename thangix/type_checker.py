@@ -93,12 +93,30 @@ class TypeScope:
         binding.collection_ids[name] = token
 
     def invalidate_collection_by_id(self, binding_id):
+        target_scope = None
+        target_name = None
         scope = self
-        while scope is not None:
+        while scope is not None and target_scope is None:
             for name, candidate_id in scope.binding_ids.items():
                 if candidate_id is binding_id:
-                    self.invalidate_collection(name)
-                    return
+                    target_scope = scope
+                    target_name = name
+                    break
+            scope = scope.parent
+        if target_scope is None:
+            return
+        token = target_scope.collection_ids.get(target_name)
+        if token is None:
+            target_scope.values[target_name] = ANY
+            target_scope.collection_ids.pop(target_name, None)
+            return
+        scope = self
+        while scope is not None:
+            for name, candidate_token in tuple(scope.collection_ids.items()):
+                if candidate_token is token:
+                    scope.values[name] = ANY
+                    scope.collection_ids.pop(name, None)
+            scope = scope.parent
 
     def invalidate_all_collections(self):
         scope = self
