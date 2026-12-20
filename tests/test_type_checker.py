@@ -1342,14 +1342,14 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_rebinding_captured_collection_clears_old_alias_provenance(self):
         source = (
-            'let values = [1]\\n'
-            'fn get_values() { return values }\\n'
-            'let alias = get_values()\\n'
-            'if true {\\n'
-            '  fn forward() { return alias }\\n'
-            '  values = [2]\\n'
-            '  let result = forward()\\n'
-            '  push(result, "text")\\n'
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'let alias = get_values()\n'
+            'if true {\n'
+            '  fn forward() { return alias }\n'
+            '  values = [2]\n'
+            '  let result = forward()\n'
+            '  push(result, "text")\n'
             '}'
         )
         checker = TypeChecker()
