@@ -57,18 +57,37 @@ impl fmt::Display for IntCompare {
 pub enum InstructionKind {
     ConstI64(i64),
     ConstBool(bool),
-    AddChecked { lhs: ValueId, rhs: ValueId },
-    SubChecked { lhs: ValueId, rhs: ValueId },
-    MulChecked { lhs: ValueId, rhs: ValueId },
-    NegChecked { value: ValueId },
-    EqI64 { lhs: ValueId, rhs: ValueId },
-    EqBool { lhs: ValueId, rhs: ValueId },
+    AddChecked {
+        lhs: ValueId,
+        rhs: ValueId,
+    },
+    SubChecked {
+        lhs: ValueId,
+        rhs: ValueId,
+    },
+    MulChecked {
+        lhs: ValueId,
+        rhs: ValueId,
+    },
+    NegChecked {
+        value: ValueId,
+    },
+    EqI64 {
+        lhs: ValueId,
+        rhs: ValueId,
+    },
+    EqBool {
+        lhs: ValueId,
+        rhs: ValueId,
+    },
     CompareI64 {
         op: IntCompare,
         lhs: ValueId,
         rhs: ValueId,
     },
-    NotBool { value: ValueId },
+    NotBool {
+        value: ValueId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,9 +226,8 @@ impl Function {
                 return Err(VerifyError::TooManyInstructions);
             }
 
-            let mut local_values = HashMap::with_capacity(
-                block.params.len().saturating_add(block.instructions.len()),
-            );
+            let mut local_values =
+                HashMap::with_capacity(block.params.len().saturating_add(block.instructions.len()));
 
             for param in &block.params {
                 if param.ty == ValueType::Unit {
@@ -451,11 +469,7 @@ impl fmt::Display for Function {
             writeln!(f, "):")?;
 
             for instruction in &block.instructions {
-                writeln!(
-                    f,
-                    "    %{} = {}",
-                    instruction.result.0, instruction.kind
-                )?;
+                writeln!(f, "    %{} = {}", instruction.result.0, instruction.kind)?;
             }
 
             match block.terminator.as_ref() {
@@ -471,7 +485,11 @@ impl fmt::Display for Function {
                     else_target,
                     else_args,
                 }) => {
-                    write!(f, "    branch_bool %{}, block{}", condition.0, then_target.0)?;
+                    write!(
+                        f,
+                        "    branch_bool %{}, block{}",
+                        condition.0, then_target.0
+                    )?;
                     write_args(f, then_args)?;
                     write!(f, ", block{}", else_target.0)?;
                     write_args(f, else_args)?;
