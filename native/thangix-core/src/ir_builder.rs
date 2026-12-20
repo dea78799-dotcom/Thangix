@@ -667,7 +667,13 @@ pub fn build_ir_with_params(
         }
     }
 
-    build_blocks(program, &ranges, &instruction_to_block, &incoming, function_params)
+    build_blocks(
+        program,
+        &ranges,
+        &instruction_to_block,
+        &incoming,
+        function_params,
+    )
 }
 
 /// Decode THXB bytes and build verified IR in one operation.
@@ -844,11 +850,8 @@ mod tests {
             (Opcode::Halt, 0),
         ]);
         integer_program.local_count = 2;
-        let integer = build_ir_with_params(
-            &integer_program,
-            &[ValueType::I64, ValueType::I64],
-        )
-        .unwrap();
+        let integer =
+            build_ir_with_params(&integer_program, &[ValueType::I64, ValueType::I64]).unwrap();
         assert_eq!(integer.params, vec![ValueType::I64, ValueType::I64]);
         assert!(matches!(
             integer.blocks[0].instructions[0].kind,
@@ -860,24 +863,17 @@ mod tests {
         ));
         assert_eq!(integer.verify(), Ok(()));
 
-        let mut boolean_program = program(&[
-            (Opcode::LoadLocal, 0),
-            (Opcode::Not, 0),
-            (Opcode::Halt, 0),
-        ]);
+        let mut boolean_program =
+            program(&[(Opcode::LoadLocal, 0), (Opcode::Not, 0), (Opcode::Halt, 0)]);
         boolean_program.local_count = 1;
-        let boolean =
-            build_ir_with_params(&boolean_program, &[ValueType::Bool]).unwrap();
+        let boolean = build_ir_with_params(&boolean_program, &[ValueType::Bool]).unwrap();
         assert_eq!(boolean.result_type, ValueType::Bool);
         assert_eq!(boolean.verify(), Ok(()));
     }
 
     #[test]
     fn rejects_function_parameter_signature_mismatches() {
-        let mut input = program(&[
-            (Opcode::LoadLocal, 0),
-            (Opcode::Halt, 0),
-        ]);
+        let mut input = program(&[(Opcode::LoadLocal, 0), (Opcode::Halt, 0)]);
         input.local_count = 1;
         assert_eq!(
             build_ir_with_params(&input, &[]),
@@ -891,11 +887,8 @@ mod tests {
             Err(BuildError::UnsupportedFunctionParameterType { index: 0 })
         );
 
-        let mut bool_operation = program(&[
-            (Opcode::LoadLocal, 0),
-            (Opcode::Not, 0),
-            (Opcode::Halt, 0),
-        ]);
+        let mut bool_operation =
+            program(&[(Opcode::LoadLocal, 0), (Opcode::Not, 0), (Opcode::Halt, 0)]);
         bool_operation.local_count = 1;
         assert!(matches!(
             build_ir_with_params(&bool_operation, &[ValueType::I64]),
