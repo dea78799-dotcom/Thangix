@@ -44,11 +44,11 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
 
     def test_mutually_recursive_functions_preserve_parameter_alias(self):
         source = (
-            "let values = [1]\\n"
-            "let sibling = values\\n"
-            "fn first(items, flag) { if flag { return items } else { return second(items, false) } }\\n"
-            "fn second(items, flag) { if flag { return items } else { return first(items, true) } }\\n"
-            "let alias = first(values, false)\\n"
+            "let values = [1]\n"
+            "let sibling = values\n"
+            "fn first(items, flag) { if flag { return items } else { return second(items, false) } }\n"
+            "fn second(items, flag) { if flag { return items } else { return first(items, true) } }\n"
+            "let alias = first(values, false)\n"
             'push(alias, "text")'
         )
         checker = analyze(source)
@@ -58,12 +58,12 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
 
     def test_three_function_recursive_cycle_preserves_parameter_alias(self):
         source = (
-            "let values = [1]\\n"
-            "let sibling = values\\n"
-            "fn first(items, flag) { if flag { return items } else { return second(items, false) } }\\n"
-            "fn second(items, flag) { if flag { return items } else { return third(items, false) } }\\n"
-            "fn third(items, flag) { if flag { return items } else { return first(items, true) } }\\n"
-            "let alias = first(values, false)\\n"
+            "let values = [1]\n"
+            "let sibling = values\n"
+            "fn first(items, flag) { if flag { return items } else { return second(items, false) } }\n"
+            "fn second(items, flag) { if flag { return items } else { return third(items, false) } }\n"
+            "fn third(items, flag) { if flag { return items } else { return first(items, true) } }\n"
+            "let alias = first(values, false)\n"
             'push(alias, "text")'
         )
         checker = analyze(source)
@@ -82,5 +82,3 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-# Regression coverage for parameter aliases across recursive call cycles.
