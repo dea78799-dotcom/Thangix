@@ -8,7 +8,7 @@ on:
       - ".github/workflows/cranelift-backend-spike.yml"
       - "docs/CRANELIFT_BACKEND_SPIKE_V1.md"
   push:
-    branches: [main]
+    branches: [main, "spike/**"]
     paths:
       - "native/backend-spike/**"
       - ".github/workflows/cranelift-backend-spike.yml"
