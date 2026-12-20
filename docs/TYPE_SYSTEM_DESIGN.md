@@ -1,6 +1,6 @@
 # Thangix Type System v1 — Design
 
-**Status:** Implementation/test head CI green (Run #229); later commits are documentation-only; Android/Termux and final acceptance pending  
+**Status:** Latest candidate tests CI green (Run #231, 517 tests and 11 examples across three matrix jobs); subsequent commit is documentation-only; Android/Termux and final acceptance pending  
 **Target:** Thangix language v0.11 development  
 **Prerequisite:** Semantic Core v1  
 **Compatibility rule:** Source syntax and the normal execution pipeline remain unchanged. One explicit runtime-contract alignment sets a 10,000-argument ceiling for built-in `print` and `io.print`, matching their static signatures; calls above that ceiling now fail with `E2005` and `E3002`, respectively.
