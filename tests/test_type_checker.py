@@ -357,7 +357,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.scope.get("result"), UNKNOWN)
+        self.assertIs(checker.scope.get("result"), NULL)
 
     def test_struct_method_rejects_unknown_self_field_read(self):
         source = 'struct Counter { let value fn read() { return self.missing } }'
