@@ -115,6 +115,18 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(data["profile"]["scores"][0] + 1)'
         )
 
+    def test_dynamic_key_assignment_to_empty_dictionary_infers_value_type(self):
+        source = (
+            'let data = {}\n'
+            'let key = "score"\n'
+            'data[key] = 100\n'
+            'print(data["score"] + 1)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("data"), dict_of(INT))
+        self.assertIs(checker._expression(parse_expression('data["score"]')), INT)
+
     def test_dictionary_rejects_non_string_key(self):
         with self.assertRaises(TypeAnalysisError) as caught:
             self.infer('{"a": 1}[0]')
