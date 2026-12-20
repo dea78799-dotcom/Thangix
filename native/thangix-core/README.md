@@ -7,11 +7,12 @@ It currently provides:
 - A stable ABI version query.
 - Bounded THXR v1 header validation with deterministic status codes.
 - A dependency-free typed SSA-style native IR model with block-local values, explicit control-flow arguments, deterministic formatting, and a verifier.
+- A bounded THXB v1 to IR builder for integer/boolean arithmetic, comparisons, equality, boolean negation, and conditional control flow with verified stack merges.
 - Unit tests for the golden THXR framing vector and malformed headers.
 
 ## Current boundary
 
-The IR module is an internal compiler representation, not a user-facing type system or serialized bytecode format. Its verifier checks value definitions and types, checked integer operations, block parameters, control-flow targets, terminators, return types, resource bounds, and reachability. Backend libraries must only receive verified IR.
+The IR module is an internal compiler representation, not a user-facing type system or serialized bytecode format. Its verifier checks value definitions and types, checked integer operations, block parameters, control-flow targets, terminators, return types, resource bounds, and reachability. The THXB v1 builder converts the currently representable integer/boolean subset, including short-circuit branch structure, and verifies the resulting IR before returning it. Local-variable operations and integer division/remainder are rejected explicitly until the IR model supports them. Backend libraries must only receive verified IR.
 
 The validator checks the 20-byte THXR v1 header, format version, nonzero schema
 identity, field-count bounds, payload length, and the 1 MiB record limit. It does
