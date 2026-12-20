@@ -632,6 +632,9 @@ class TypeChecker:
             if isinstance(root, ast.Variable):
                 binding = self.scope._binding_scope(root.name)
                 if binding is not None:
+                    alias_source = binding.binding_alias_sources.get(root.name)
+                    if alias_source is not None:
+                        return self._nested_alias_source(alias_source)
                     binding_id = binding.binding_ids.get(root.name)
                     parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
                     if parameter_index is not None:
