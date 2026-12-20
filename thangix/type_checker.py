@@ -607,7 +607,45 @@ class TypeChecker:
     def _field_write_value_type(self, node):
         if self._contains_member_access(node):
             return UNKNOWN
-        return self._expression(node)
+        return self._scan_expression_type(node)
+
+    def _scan_expression_type(self, node):
+        try:
+            return self._expression(node)
+        except TypeAnalysisError:
+            return UNKNOWN
+
+    def _scan_dynamic_calls(self, node):
+        stack = [node]
+        while stack:
+            current = stack.pop()
+            if isinstance(current, ast.Call):
+                if current.name not in BUILTINS:
+                    callee_type = self.scope.get(current.name)
+                    if callee_type in (ANY, UNKNOWN):
+                        self._invalidate_all_struct_fields()
+                stack.extend(current.arguments)
+            elif isinstance(current, ast.MethodCall):
+                receiver = current.object
+                if isinstance(receiver, ast.Variable):
+                    receiver_type = self.scope.get(receiver.name)
+                elif isinstance(receiver, ast.Call) and receiver.name in self.scope.values:
+                    receiver_type = self.scope.get(receiver.name)
+                else:
+                    receiver_type = UNKNOWN
+                if receiver_type in (ANY, UNKNOWN) or receiver_type.kind == "Union":
+                    self._invalidate_all_struct_fields()
+                stack.append(current.object)
+                stack.extend(current.arguments)
+            elif isinstance(current, ast.Located):
+                stack.append(current.statement)
+            elif isinstance(current, (list, tuple)):
+                stack.extend(current)
+            elif (
+                hasattr(current, "__dict__")
+                and type(current).__module__ == ast.__name__
+            ):
+                stack.extend(vars(current).values())
 
     def _collect_struct_field_writes(self, block):
         previous = self.scope
@@ -633,7 +671,7 @@ class TypeChecker:
                     elif isinstance(node, ast.Assign):
                         self.scope.assign(node.name, self._expression(node.value))
                     elif isinstance(node, ast.Set):
-                        object_type = self._expression(node.object)
+                        object_type = self._scan_expression_type(node.object)
                         if object_type.kind == "Struct":
                             if node.name not in self.struct_fields.get(object_type.name, set()):
                                 self._member_error(object_type.name, node.name)
@@ -649,15 +687,15 @@ class TypeChecker:
                     elif isinstance(node, ast.Block):
                         self._scan_struct_field_writes(node, create_scope=True)
                     elif isinstance(node, ast.If):
-                        self._expression(node.condition)
+                        self._scan_dynamic_calls(node.condition)
                         self._scan_struct_field_writes(node.then_branch, create_scope=True)
                         if node.else_branch is not None:
                             self._scan_struct_field_writes(node.else_branch, create_scope=True)
                     elif isinstance(node, ast.While):
-                        self._expression(node.condition)
+                        self._scan_dynamic_calls(node.condition)
                         self._scan_struct_field_writes(node.body, create_scope=True)
                     elif isinstance(node, ast.For):
-                        iterable_type = self._expression(node.iterable)
+                        iterable_type = self._scan_expression_type(node.iterable)
                         outer_scope = self.scope
                         self.scope = TypeScope(outer_scope)
                         self.scope.define(node.name, self._iterable_item_type(iterable_type))
@@ -695,13 +733,13 @@ class TypeChecker:
                             finally:
                                 self.scope = outer_scope
                     elif isinstance(node, ast.ExpressionStatement):
-                        self._expression(node.expression)
+                        self._scan_dynamic_calls(node.expression)
                     elif isinstance(node, (ast.Return, ast.Throw)) and node.value is not None:
-                        self._expression(node.value)
+                        self._scan_dynamic_calls(node.value)
                     elif isinstance(node, ast.IndexAssign):
-                        self._expression(node.collection)
-                        self._expression(node.index)
-                        self._expression(node.value)
+                        self._scan_dynamic_calls(node.collection)
+                        self._scan_dynamic_calls(node.index)
+                        self._scan_dynamic_calls(node.value)
                 finally:
                     self.location = previous_location
         finally:
