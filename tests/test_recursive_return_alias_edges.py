@@ -80,5 +80,22 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
         self.assertNotIn("loop_forever", checker.scope.function_return_aliases)
 
 
+    def test_recursive_parameter_alias_survives_argument_permutation(self):
+        source = (
+            "let values = [1]\\n"
+            "let sibling = values\\n"
+            "let unrelated = [2]\\n"
+            "fn first(items, other, flag) { if flag { return items } else { return second(other, items, false) } }\\n"
+            "fn second(items, other, flag) { if flag { return other } else { return first(other, items, true) } }\\n"
+            "let alias = first(values, unrelated, false)\\n"
+            'push(alias, "text")'
+        )
+        checker = analyze(source)
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+        self.assertEqual(checker.scope.get("unrelated"), array_of(INT))
+
+
 if __name__ == "__main__":
     unittest.main()
