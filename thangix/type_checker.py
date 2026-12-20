@@ -17,9 +17,71 @@ class TypeScope:
         self.parent = parent
         self.values = {}
         self.function_mutations = {}
+        self.collection_ids = {}
+
+    @staticmethod
+    def _is_mutable_collection(value):
+        if value.kind in ("Array", "Dict"):
+            return True
+        if value.kind == "Union":
+            return any(TypeScope._is_mutable_collection(member) for member in value.arguments)
+        return False
+
+    def _binding_scope(self, name):
+        scope = self
+        while scope is not None:
+            if name in scope.values:
+                return scope
+            scope = scope.parent
+        return None
+
+    def _collection_bindings(self, name):
+        binding = self._binding_scope(name)
+        if binding is None:
+            return ()
+        token = binding.collection_ids.get(name)
+        if token is None:
+            return ((binding, name),)
+        result = []
+        scope = self
+        while scope is not None:
+            result.extend(
+                (scope, candidate)
+                for candidate, candidate_token in scope.collection_ids.items()
+                if candidate_token is token
+            )
+            scope = scope.parent
+        return tuple(result)
+
+    def bind_alias(self, name, target):
+        binding = self._binding_scope(name)
+        source = self._binding_scope(target)
+        if binding is None:
+            return
+        if source is None or not self._is_mutable_collection(source.values[target]):
+            binding.collection_ids.pop(name, None)
+            return
+        token = source.collection_ids.get(target)
+        if token is None:
+            token = object()
+            source.collection_ids[target] = token
+        binding.collection_ids[name] = token
+
+    def detach_alias(self, name):
+        binding = self._binding_scope(name)
+        if binding is None:
+            return
+        if self._is_mutable_collection(binding.values[name]):
+            binding.collection_ids[name] = object()
+        else:
+            binding.collection_ids.pop(name, None)
 
     def define(self, name, value):
         self.values[name] = value
+        if self._is_mutable_collection(value):
+            self.collection_ids[name] = object()
+        else:
+            self.collection_ids.pop(name, None)
 
     def get(self, name):
         scope = self
@@ -30,55 +92,46 @@ class TypeScope:
         return UNKNOWN
 
     def assign(self, name, value):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                previous = scope.values[name]
-                scope.values[name] = previous if previous == value else ANY
-                return
-            scope = scope.parent
+        scope = self._binding_scope(name)
+        if scope is not None:
+            previous = scope.values[name]
+            scope.values[name] = previous if previous == value else ANY
+            if not self._is_mutable_collection(scope.values[name]):
+                scope.collection_ids.pop(name, None)
 
     def assign_exact(self, name, value):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                scope.values[name] = value
-                return
-            scope = scope.parent
+        scope = self._binding_scope(name)
+        if scope is not None:
+            scope.values[name] = value
+            if self._is_mutable_collection(value):
+                scope.collection_ids.setdefault(name, object())
+            else:
+                scope.collection_ids.pop(name, None)
 
     def assign_dict_key(self, name, key, value_type):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                previous = scope.values[name]
-                if previous.kind != "Dict":
-                    scope.values[name] = ANY
-                    return
-                if previous.fields is None:
-                    scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
-                    return
+        for scope, binding_name in self._collection_bindings(name):
+            previous = scope.values[binding_name]
+            if previous.kind != "Dict":
+                scope.values[binding_name] = ANY
+            elif previous.fields is None:
+                scope.values[binding_name] = dict_of(union_of(previous.arguments[1], value_type))
+            else:
                 fields = dict(previous.fields)
                 fields[key] = union_of(fields[key], value_type) if key in fields else value_type
-                scope.values[name] = record_of(fields)
-                return
-            scope = scope.parent
+                scope.values[binding_name] = record_of(fields)
 
     def widen_collection(self, name, value_type):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                previous = scope.values[name]
-                if previous.kind == "Array":
-                    scope.values[name] = array_of(union_of(previous.arguments[0], value_type))
-                elif previous.kind == "Dict":
-                    if previous.fields == ():
-                        scope.values[name] = dict_of(value_type)
-                    else:
-                        scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
+        for scope, binding_name in self._collection_bindings(name):
+            previous = scope.values[binding_name]
+            if previous.kind == "Array":
+                scope.values[binding_name] = array_of(union_of(previous.arguments[0], value_type))
+            elif previous.kind == "Dict":
+                if previous.fields == ():
+                    scope.values[binding_name] = dict_of(value_type)
                 else:
-                    scope.values[name] = ANY
-                return
-            scope = scope.parent
+                    scope.values[binding_name] = dict_of(union_of(previous.arguments[1], value_type))
+            else:
+                scope.values[binding_name] = ANY
 
 
 class _FunctionSignature:
