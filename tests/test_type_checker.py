@@ -611,7 +611,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_struct_constructor_does_not_create_function_dependency(self):
         source = (
-            'struct Thing {}\\n'
+            'struct Thing {}\n'
             'fn caller() { return Thing() }'
         )
         checker = TypeChecker()
