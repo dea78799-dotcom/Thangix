@@ -448,6 +448,21 @@ class ThangixTests(unittest.TestCase):
         source = 'fn fail() { throw "function failed" }\ntry { fail() } catch (error) { print(error) }'
         self.assertEqual(self.execute(source), ["function failed"])
 
+    def test_uncaught_throw_preserves_multiple_function_stack_frames(self):
+        source = (
+            'fn inner() { throw "failure" }\n'
+            'fn middle() { inner() }\n'
+            'fn outer() { middle() }\n'
+            'outer()'
+        )
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2010")
+        self.assertEqual(
+            [frame[0] for frame in caught.exception.stack_trace],
+            ["inner", "middle", "outer"],
+        )
+
     def test_try_catch_does_not_swallow_return(self):
         source = 'fn value() { try { return 7 } catch (error) { return 0 } }\nprint(value())'
         self.assertEqual(self.execute(source), ["7"])
