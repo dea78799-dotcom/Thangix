@@ -118,8 +118,13 @@ fn transfer_types(
     let mut stack = initial.to_vec();
     let last = range.end - 1;
 
-    for pc in range.start..=last {
-        let instruction = code[pc];
+    for (pc, instruction) in code
+        .iter()
+        .copied()
+        .enumerate()
+        .take(range.end)
+        .skip(range.start)
+    {
         match instruction.opcode {
             Opcode::ConstInt => stack.push(ValueType::I64),
             Opcode::ConstBool => stack.push(ValueType::Bool),
@@ -280,8 +285,14 @@ fn build_blocks(
         let mut output = Vec::new();
         let mut terminator = None;
 
-        for pc in range.start..range.end {
-            let instruction = program.instructions[pc];
+        for (pc, instruction) in program
+            .instructions
+            .iter()
+            .copied()
+            .enumerate()
+            .take(range.end)
+            .skip(range.start)
+        {
             match instruction.opcode {
                 Opcode::ConstInt => {
                     let value = emit(
