@@ -61,10 +61,35 @@ class TypeScope:
         if binding is not None:
             binding.binding_alias_sources[name] = summary
 
+    @staticmethod
+    def _alias_summary_references_binding(summary, binding_id):
+        if not isinstance(summary, tuple) or len(summary) != 2:
+            return False
+        kind, value = summary
+        if kind in ("binding", "nested_binding"):
+            return value is binding_id
+        if kind == "ambiguous":
+            return any(
+                TypeScope._alias_summary_references_binding(item, binding_id)
+                for item in value
+            )
+        return False
+
+    def _clear_alias_sources_for_binding(self, binding_id):
+        scope = self
+        while scope is not None:
+            for name, summary in tuple(scope.binding_alias_sources.items()):
+                if self._alias_summary_references_binding(summary, binding_id):
+                    scope.binding_alias_sources.pop(name, None)
+            scope = scope.parent
+
     def bind_alias(self, name, target):
         binding = self._binding_scope(name)
         source = self._binding_scope(target)
         if binding is not None:
+            binding_id = binding.binding_ids.get(name)
+            if binding_id is not None and name != target:
+                self._clear_alias_sources_for_binding(binding_id)
             binding.binding_alias_sources.pop(name, None)
         if binding is None:
             return
@@ -147,6 +172,9 @@ class TypeScope:
         binding = self._binding_scope(name)
         if binding is None:
             return
+        binding_id = binding.binding_ids.get(name)
+        if binding_id is not None:
+            self._clear_alias_sources_for_binding(binding_id)
         binding.binding_alias_sources.pop(name, None)
         if self._is_mutable_collection(binding.values[name]):
             binding.collection_ids[name] = object()
@@ -154,6 +182,9 @@ class TypeScope:
             binding.collection_ids.pop(name, None)
 
     def define(self, name, value):
+        previous_id = self.binding_ids.get(name)
+        if previous_id is not None:
+            self._clear_alias_sources_for_binding(previous_id)
         self.values[name] = value
         self.binding_ids[name] = object()
         self.binding_alias_sources.pop(name, None)
