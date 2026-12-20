@@ -16,9 +16,72 @@ class TypeScope:
     def __init__(self, parent=None):
         self.parent = parent
         self.values = {}
+        self.function_mutations = {}
+        self.collection_ids = {}
+
+    @staticmethod
+    def _is_mutable_collection(value):
+        if value.kind in ("Array", "Dict"):
+            return True
+        if value.kind == "Union":
+            return any(TypeScope._is_mutable_collection(member) for member in value.arguments)
+        return False
+
+    def _binding_scope(self, name):
+        scope = self
+        while scope is not None:
+            if name in scope.values:
+                return scope
+            scope = scope.parent
+        return None
+
+    def _collection_bindings(self, name):
+        binding = self._binding_scope(name)
+        if binding is None:
+            return ()
+        token = binding.collection_ids.get(name)
+        if token is None:
+            return ((binding, name),)
+        result = []
+        scope = self
+        while scope is not None:
+            result.extend(
+                (scope, candidate)
+                for candidate, candidate_token in scope.collection_ids.items()
+                if candidate_token is token
+            )
+            scope = scope.parent
+        return tuple(result)
+
+    def bind_alias(self, name, target):
+        binding = self._binding_scope(name)
+        source = self._binding_scope(target)
+        if binding is None:
+            return
+        if source is None or not self._is_mutable_collection(source.values[target]):
+            binding.collection_ids.pop(name, None)
+            return
+        token = source.collection_ids.get(target)
+        if token is None:
+            token = object()
+            source.collection_ids[target] = token
+        binding.collection_ids[name] = token
+
+    def detach_alias(self, name):
+        binding = self._binding_scope(name)
+        if binding is None:
+            return
+        if self._is_mutable_collection(binding.values[name]):
+            binding.collection_ids[name] = object()
+        else:
+            binding.collection_ids.pop(name, None)
 
     def define(self, name, value):
         self.values[name] = value
+        if self._is_mutable_collection(value):
+            self.collection_ids[name] = object()
+        else:
+            self.collection_ids.pop(name, None)
 
     def get(self, name):
         scope = self
@@ -29,55 +92,51 @@ class TypeScope:
         return UNKNOWN
 
     def assign(self, name, value):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                previous = scope.values[name]
-                scope.values[name] = previous if previous == value else ANY
-                return
-            scope = scope.parent
+        scope = self._binding_scope(name)
+        if scope is not None:
+            previous = scope.values[name]
+            scope.values[name] = previous if previous == value else ANY
+            if not self._is_mutable_collection(scope.values[name]):
+                scope.collection_ids.pop(name, None)
 
     def assign_exact(self, name, value):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                scope.values[name] = value
-                return
-            scope = scope.parent
+        scope = self._binding_scope(name)
+        if scope is not None:
+            scope.values[name] = value
+            if self._is_mutable_collection(value):
+                scope.collection_ids.setdefault(name, object())
+            else:
+                scope.collection_ids.pop(name, None)
 
     def assign_dict_key(self, name, key, value_type):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                previous = scope.values[name]
-                if previous.kind != "Dict":
-                    scope.values[name] = ANY
-                    return
-                if previous.fields is None:
-                    scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
-                    return
+        for scope, binding_name in self._collection_bindings(name):
+            previous = scope.values[binding_name]
+            if previous.kind != "Dict":
+                scope.values[binding_name] = ANY
+            elif previous.fields is None:
+                scope.values[binding_name] = dict_of(union_of(previous.arguments[1], value_type))
+            else:
                 fields = dict(previous.fields)
                 fields[key] = union_of(fields[key], value_type) if key in fields else value_type
-                scope.values[name] = record_of(fields)
-                return
-            scope = scope.parent
+                scope.values[binding_name] = record_of(fields)
 
     def widen_collection(self, name, value_type):
-        scope = self
-        while scope is not None:
-            if name in scope.values:
-                previous = scope.values[name]
-                if previous.kind == "Array":
-                    scope.values[name] = array_of(union_of(previous.arguments[0], value_type))
-                elif previous.kind == "Dict":
-                    if previous.fields == ():
-                        scope.values[name] = dict_of(value_type)
-                    else:
-                        scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
+        for scope, binding_name in self._collection_bindings(name):
+            previous = scope.values[binding_name]
+            if previous.kind == "Array":
+                scope.values[binding_name] = array_of(union_of(previous.arguments[0], value_type))
+            elif previous.kind == "Dict":
+                if previous.fields == ():
+                    scope.values[binding_name] = dict_of(value_type)
                 else:
-                    scope.values[name] = ANY
-                return
-            scope = scope.parent
+                    scope.values[binding_name] = dict_of(union_of(previous.arguments[1], value_type))
+            else:
+                scope.values[binding_name] = ANY
+
+    def invalidate_collection(self, name):
+        for scope, binding_name in self._collection_bindings(name):
+            scope.values[binding_name] = ANY
+            scope.collection_ids.pop(binding_name, None)
 
 
 class _FunctionSignature:
@@ -98,9 +157,15 @@ class TypeChecker:
         self.struct_fields = {}
         self.struct_field_types = {}
         self.struct_methods = {}
+        self._method_mutation_effects = {}
         self._recursive_function_names = set()
         self._recursive_method_names = set()
         self._recursive_method_struct = None
+        self._active_parameter_constraints = None
+        self._active_parameter_scope = None
+        self._parameter_constraint_conflicts = set()
+        self._active_parameter_aliases = None
+        self._active_parameter_mutation_effects = None
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -151,9 +216,13 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
-                        self.scope.define(node.name, self._scan_expression_type(node.initializer))
+                        value_type = self._scan_expression_type(node.initializer)
+                        self.scope.define(node.name, value_type)
+                        self._bind_collection_value(node.name, node.initializer, value_type)
                     elif isinstance(node, ast.Assign):
-                        self.scope.assign(node.name, self._scan_expression_type(node.value))
+                        value_type = self._scan_expression_type(node.value)
+                        self.scope.assign(node.name, value_type)
+                        self._bind_collection_value(node.name, node.value, value_type)
                 finally:
                     self.location = previous_location
             self._collect_struct_field_writes(block)
@@ -168,11 +237,43 @@ class TypeChecker:
                 if index in recursive_functions:
                     continue
                 declaration = active_functions[index][1]
-                signature = function_type(
-                    (UNKNOWN,) * len(declaration.parameters),
-                    self._infer_return_type(declaration),
-                )
+                signature = self._infer_function_signature(declaration)
                 self.scope.assign_exact(declaration.name, signature)
+            for index in recursive_functions:
+                name, declaration = active_functions[index]
+                current = self.scope.get(name)
+                parameters = self._infer_parameter_types(declaration)
+                self.scope.assign_exact(
+                    name,
+                    function_type(parameters, current.return_type),
+                )
+            for _ in range(len(recursive_functions) + 1):
+                previous_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in recursive_functions
+                )
+                for index in inference_order:
+                    if index not in recursive_functions:
+                        continue
+                    name, declaration = active_functions[index]
+                    current = self.scope.get(name)
+                    parameters = self._infer_parameter_types(declaration)
+                    self.scope.assign_exact(
+                        name,
+                        function_type(parameters, current.return_type),
+                    )
+                current_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in recursive_functions
+                )
+                if current_effects == previous_effects:
+                    break
             self._infer_recursive_functions(
                 active_functions,
                 inference_order,
@@ -182,10 +283,7 @@ class TypeChecker:
                 if index in recursive_functions:
                     continue
                 declaration = active_functions[index][1]
-                signature = function_type(
-                    (UNKNOWN,) * len(declaration.parameters),
-                    self._infer_return_type(declaration),
-                )
+                signature = self._infer_function_signature(declaration)
                 self.scope.assign_exact(declaration.name, signature)
             methods_by_struct = {}
             for entry in declarations:
@@ -203,15 +301,47 @@ class TypeChecker:
                     if index in recursive_methods:
                         continue
                     declaration = active_methods[index][1]
-                    signature = function_type(
-                        (UNKNOWN,) * len(declaration.parameters),
-                        self._infer_return_type(
-                            declaration,
-                            method=True,
-                            struct_name=struct_name,
-                        ),
+                    signature = self._infer_function_signature(
+                        declaration, method=True, struct_name=struct_name
                     )
                     self.struct_methods[struct_name][declaration.name] = signature
+                for index in recursive_methods:
+                    name, declaration = active_methods[index]
+                    current = self.struct_methods[struct_name][name]
+                    parameters = self._infer_parameter_types(
+                        declaration, method=True, struct_name=struct_name
+                    )
+                    self.struct_methods[struct_name][name] = function_type(
+                        parameters, current.return_type
+                    )
+                for _ in range(len(recursive_methods) + 1):
+                    previous_effects = tuple(
+                        (
+                            active_methods[index][0],
+                            self._method_mutation_effects.get((struct_name, active_methods[index][0]), ()),
+                        )
+                        for index in sorted(recursive_methods)
+                    )
+                    for index in method_order:
+                        if index not in recursive_methods:
+                            continue
+                        name, declaration = active_methods[index]
+                        current = self.struct_methods[struct_name][name]
+                        parameters = self._infer_parameter_types(
+                            declaration, method=True, struct_name=struct_name
+                        )
+                        self.struct_methods[struct_name][name] = function_type(
+                            parameters, current.return_type
+                        )
+                    current_effects = tuple(
+                        (
+                            active_methods[index][0],
+                            self._method_mutation_effects.get((struct_name, active_methods[index][0]), ()),
+                        )
+                        for index in sorted(recursive_methods)
+                    )
+                    if current_effects == previous_effects:
+                        break
                 self._infer_recursive_methods(
                     active_methods,
                     method_order,
@@ -222,15 +352,54 @@ class TypeChecker:
                     if index in recursive_methods:
                         continue
                     declaration = active_methods[index][1]
-                    signature = function_type(
-                        (UNKNOWN,) * len(declaration.parameters),
-                        self._infer_return_type(
-                            declaration,
-                            method=True,
-                            struct_name=struct_name,
-                        ),
+                    signature = self._infer_function_signature(
+                        declaration, method=True, struct_name=struct_name
                     )
                     self.struct_methods[struct_name][declaration.name] = signature
+            for index in inference_order:
+                if index in recursive_functions:
+                    continue
+                declaration = active_functions[index][1]
+                signature = self._infer_function_signature(declaration)
+                self.scope.assign_exact(declaration.name, signature)
+            for _ in range(len(recursive_functions) + 1):
+                previous_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in sorted(recursive_functions)
+                )
+                for index in inference_order:
+                    if index not in recursive_functions:
+                        continue
+                    name, declaration = active_functions[index]
+                    current = self.scope.get(name)
+                    parameters = self._infer_parameter_types(declaration)
+                    self.scope.assign_exact(
+                        name,
+                        function_type(parameters, current.return_type),
+                    )
+                current_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in sorted(recursive_functions)
+                )
+                if current_effects == previous_effects:
+                    break
+            self._infer_recursive_functions(
+                active_functions,
+                inference_order,
+                recursive_functions,
+            )
+            for index in inference_order:
+                if index in recursive_functions:
+                    continue
+                declaration = active_functions[index][1]
+                signature = self._infer_function_signature(declaration)
+                self.scope.assign_exact(declaration.name, signature)
             for statement in block.statements:
                 self._statement(statement)
             for declaration, method, location, struct_name in pending:
@@ -249,12 +418,38 @@ class TypeChecker:
         self.scope = TypeScope(self._snapshot_scope(previous))
         if method:
             self.scope.define("self", struct_type(struct_name))
-        for parameter in declaration.parameters:
-            self.scope.define(parameter, UNKNOWN)
+        parameter_types = self._infer_parameter_types(
+            declaration, method=method, struct_name=struct_name
+        )
+        for parameter, parameter_type in zip(declaration.parameters, parameter_types):
+            self.scope.define(parameter, parameter_type)
         try:
             self._block(declaration.body, create_scope=False)
         finally:
             self.scope = previous
+
+    def _bind_collection_value(self, name, expression, value_type):
+        if isinstance(expression, ast.Variable):
+            self.scope.bind_alias(name, expression.name)
+            return
+        if not TypeScope._is_mutable_collection(value_type):
+            self.scope.detach_alias(name)
+            return
+        if isinstance(expression, ast.Index):
+            root = expression.collection
+            while isinstance(root, ast.Index):
+                root = root.collection
+            if isinstance(root, ast.Variable):
+                self.scope.invalidate_collection(root.name)
+            elif isinstance(root, ast.Get):
+                self._invalidate_struct_field(root.name)
+            self.scope.assign_exact(name, ANY)
+            return
+        if isinstance(expression, ast.Get):
+            self._invalidate_struct_field(expression.name)
+            self.scope.assign_exact(name, ANY)
+            return
+        self.scope.detach_alias(name)
 
     def _statement(self, node):
         if isinstance(node, ast.Located):
@@ -271,10 +466,13 @@ class TypeChecker:
         elif isinstance(node, ast.Import):
             self.scope.define(node.name, module_type(node.name))
         elif isinstance(node, ast.Let):
-            self.scope.define(node.name, self._expression(node.initializer))
+            value_type = self._expression(node.initializer)
+            self.scope.define(node.name, value_type)
+            self._bind_collection_value(node.name, node.initializer, value_type)
         elif isinstance(node, ast.Assign):
             value_type = self._expression(node.value)
             self.scope.assign(node.name, value_type)
+            self._bind_collection_value(node.name, node.value, value_type)
         elif isinstance(node, ast.Function):
             self.pending_functions[-1].append((node, False, self.location, None))
         elif isinstance(node, ast.Struct):
@@ -355,7 +553,7 @@ class TypeChecker:
 
     def _widen_nested_collection(self, node):
         if isinstance(node.collection, ast.Variable):
-            self.scope.assign(node.collection.name, ANY)
+            self.scope.invalidate_collection(node.collection.name)
         elif isinstance(node.collection, ast.Index):
             self._widen_nested_collection(node.collection)
 
@@ -386,6 +584,8 @@ class TypeChecker:
             return record_of({key: self._expression(value) for key, value in node.entries})
         if isinstance(node, ast.Unary):
             operand = self._expression(node.right)
+            if node.operator == "-":
+                self._record_parameter_constraint(node.right, union_of(INT, FLOAT))
             if node.operator == "!":
                 return BOOL
             if not self._is_dynamic(operand) and not self._all_members(operand, self._is_numeric):
@@ -398,16 +598,23 @@ class TypeChecker:
         if isinstance(node, ast.Binary):
             left = self._expression(node.left)
             right = self._expression(node.right)
+            self._constrain_binary_parameters(node, left, right)
             return self._binary_type(left, node.operator, right)
         if isinstance(node, ast.Index):
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
+            expected_index = self._index_parameter_type(collection_type)
+            if expected_index is not None:
+                self._record_parameter_constraint(node.index, expected_index)
             key = node.index.value if isinstance(node.index, ast.Literal) and isinstance(node.index.value, str) else None
             return self._check_index(collection_type, index_type, key=key)
         if isinstance(node, ast.Call):
+            if node.name in ("push", "pop") and node.arguments:
+                self._mark_parameter_mutation(node.arguments[0])
             argument_types = [self._expression(argument) for argument in node.arguments]
             signature = BUILTINS.get(node.name)
             if signature is not None:
+                self._constrain_call_parameters(node.arguments, signature)
                 result = self._check_signature(node.name, signature, argument_types)
                 if node.name == "push" and node.arguments:
                     target = node.arguments[0]
@@ -422,6 +629,8 @@ class TypeChecker:
                 return result
             callee_type = self.scope.get(node.name)
             if callee_type in (ANY, UNKNOWN):
+                for argument in node.arguments:
+                    self._mark_parameter_mutation(argument)
                 self._invalidate_all_struct_fields()
             if callee_type.kind == "Struct":
                 if node.arguments:
@@ -429,6 +638,15 @@ class TypeChecker:
                 return callee_type
             if callee_type.kind == "Function":
                 signature = _FunctionSignature(callee_type.parameters, callee_type.return_type)
+                callee_scope = self._binding_scope(node.name)
+                mutated_indices = (
+                    callee_scope.function_mutations.get(node.name, ())
+                    if callee_scope is not None else ()
+                )
+                for index in mutated_indices:
+                    if index < len(node.arguments):
+                        self._mark_parameter_mutation(node.arguments[index])
+                self._constrain_call_parameters(node.arguments, signature)
                 return self._check_signature(node.name, signature, argument_types)
             return UNKNOWN
         if isinstance(node, ast.Get):
@@ -452,11 +670,19 @@ class TypeChecker:
             return UNKNOWN
         if isinstance(node, ast.MethodCall):
             object_type = self._expression(node.object)
+            if (
+                object_type.kind == "Module"
+                and object_type.name == "list"
+                and node.name in ("push", "pop", "sort", "reverse")
+                and node.arguments
+            ):
+                self._mark_parameter_mutation(node.arguments[0])
             argument_types = [self._expression(argument) for argument in node.arguments]
             if object_type.kind == "Module":
                 signature = MODULE_SIGNATURES.get(object_type.name, {}).get(node.name)
                 if not isinstance(signature, Signature):
                     self._member_error(object_type.name, node.name)
+                self._constrain_call_parameters(node.arguments, signature)
                 result = self._check_signature(f"{object_type.name}.{node.name}", signature, argument_types)
                 if object_type.name == "list" and node.name == "push" and node.arguments:
                     target = node.arguments[0]
@@ -470,12 +696,19 @@ class TypeChecker:
                     return argument_types[0]
                 return result
             if object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
+                for argument in node.arguments:
+                    self._mark_parameter_mutation(argument)
                 self._invalidate_all_struct_fields()
             if object_type.kind == "Struct":
                 signature = self.struct_methods.get(object_type.name, {}).get(node.name)
                 if signature is None:
                     self._member_error(object_type.name, node.name)
-                return self._check_signature(f"{object_type.name}.{node.name}", _FunctionSignature(signature.parameters, signature.return_type), argument_types)
+                method_signature = _FunctionSignature(signature.parameters, signature.return_type)
+                for index in self._method_mutation_effects.get((object_type.name, node.name), ()):
+                    if index < len(node.arguments):
+                        self._mark_parameter_mutation(node.arguments[index])
+                self._constrain_call_parameters(node.arguments, method_signature)
+                return self._check_signature(f"{object_type.name}.{node.name}", method_signature, argument_types)
             return UNKNOWN
         self._fail(
             f"Unsupported expression in type analysis: {type(node).__name__}",
@@ -678,9 +911,13 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
-                        self.scope.define(node.name, self._expression(node.initializer))
+                        value_type = self._expression(node.initializer)
+                        self.scope.define(node.name, value_type)
+                        self._bind_collection_value(node.name, node.initializer, value_type)
                     elif isinstance(node, ast.Assign):
-                        self.scope.assign(node.name, self._expression(node.value))
+                        value_type = self._expression(node.value)
+                        self.scope.assign(node.name, value_type)
+                        self._bind_collection_value(node.name, node.value, value_type)
                     elif isinstance(node, ast.Set):
                         object_type = self._scan_expression_type(node.object)
                         if object_type.kind == "Struct":
@@ -764,9 +1001,15 @@ class TypeChecker:
             chain.append(scope)
             scope = scope.parent
         snapshot = None
+        token_map = {}
         for original in reversed(chain):
             copied = TypeScope(snapshot)
             copied.values = dict(original.values)
+            copied.function_mutations = dict(original.function_mutations)
+            copied.collection_ids = {
+                name: token_map.setdefault(token, object())
+                for name, token in original.collection_ids.items()
+            }
             snapshot = copied
         return snapshot
 
@@ -858,13 +1101,306 @@ class TypeChecker:
             return signature is not None and signature.return_type == UNKNOWN
         return False
 
+
+    @staticmethod
+    def _constraint_members(value_type):
+        return value_type.arguments if value_type.kind == "Union" else (value_type,)
+
+    def _is_constraint_subtype(self, actual, expected):
+        if actual == expected or expected == ANY:
+            return True
+        if actual in (ANY, UNKNOWN) or expected == UNKNOWN:
+            return False
+        if expected.kind == "Union":
+            return all(
+                any(
+                    self._is_constraint_subtype(member, option)
+                    for option in expected.arguments
+                )
+                for member in self._constraint_members(actual)
+            )
+        if actual.kind == "Union":
+            return all(
+                self._is_constraint_subtype(member, expected)
+                for member in actual.arguments
+            )
+        if actual.kind == "Array" and expected.kind == "Array":
+            return self._is_constraint_subtype(actual.arguments[0], expected.arguments[0])
+        if actual.kind == "Dict" and expected.kind == "Dict":
+            return (
+                actual.arguments[0] == expected.arguments[0]
+                and self._is_constraint_subtype(actual.arguments[1], expected.arguments[1])
+            )
+        return False
+
+    def _intersect_parameter_constraints(self, current, expected):
+        if current == UNKNOWN:
+            return expected
+        candidates = []
+        for existing in self._constraint_members(current):
+            for required in self._constraint_members(expected):
+                if self._is_constraint_subtype(existing, required):
+                    candidates.append(existing)
+                elif self._is_constraint_subtype(required, existing):
+                    candidates.append(required)
+        return union_of(*candidates) if candidates else UNKNOWN
+
+    def _is_active_parameter_binding(self, name):
+        if self._active_parameter_scope is None:
+            return False
+        scope = self.scope
+        while scope is not None:
+            if name in scope.values:
+                return scope is self._active_parameter_scope
+            scope = scope.parent
+        return False
+
+    def _parameter_aliases(self, node):
+        if isinstance(node, ast.Variable):
+            scope = self.scope
+            while scope is not None:
+                if node.name in scope.values:
+                    if (
+                        scope is self._active_parameter_scope
+                        and node.name in self._active_parameter_constraints
+                    ):
+                        return {node.name}
+                    if self._active_parameter_aliases is not None:
+                        return self._active_parameter_aliases.get((scope, node.name), set())
+                    return set()
+                scope = scope.parent
+        if isinstance(node, ast.Index):
+            return self._parameter_aliases(node.collection)
+        return set()
+
+    def _mark_parameter_mutation(self, node):
+        if self._active_parameter_aliases is None:
+            return
+        aliases = self._parameter_aliases(node)
+        self._parameter_constraint_conflicts.update(aliases)
+        if self._active_parameter_mutation_effects is not None:
+            self._active_parameter_mutation_effects.update(aliases)
+
+    def _binding_scope(self, name):
+        scope = self.scope
+        while scope is not None:
+            if name in scope.values:
+                return scope
+            scope = scope.parent
+        return None
+
+    def _record_parameter_constraint(self, node, expected):
+        if (
+            self._active_parameter_constraints is None
+            or not isinstance(node, ast.Variable)
+            or node.name not in self._active_parameter_constraints
+            or not self._is_active_parameter_binding(node.name)
+            or expected in (ANY, UNKNOWN)
+        ):
+            return
+        name = node.name
+        if name in self._parameter_constraint_conflicts:
+            return
+        narrowed = self._intersect_parameter_constraints(
+            self._active_parameter_constraints[name], expected
+        )
+        if narrowed == UNKNOWN:
+            self._parameter_constraint_conflicts.add(name)
+        else:
+            self._active_parameter_constraints[name] = narrowed
+
+    def _constrain_binary_parameters(self, node, left, right):
+        numeric = union_of(INT, FLOAT)
+        if node.operator in ("-", "*", "/", "%"):
+            self._record_parameter_constraint(node.left, numeric)
+            self._record_parameter_constraint(node.right, numeric)
+        elif node.operator == "+":
+            if left == UNKNOWN and self._all_members(right, self._is_numeric):
+                self._record_parameter_constraint(node.left, numeric)
+            elif right == UNKNOWN and self._all_members(left, self._is_numeric):
+                self._record_parameter_constraint(node.right, numeric)
+            elif left == UNKNOWN and right == STRING:
+                self._record_parameter_constraint(node.left, STRING)
+            elif right == UNKNOWN and left == STRING:
+                self._record_parameter_constraint(node.right, STRING)
+        elif node.operator in ("<", "<=", ">", ">="):
+            if left == UNKNOWN and right in (INT, FLOAT, STRING):
+                self._record_parameter_constraint(node.left, right)
+            elif right == UNKNOWN and left in (INT, FLOAT, STRING):
+                self._record_parameter_constraint(node.right, left)
+
+    def _constrain_call_parameters(self, nodes, signature):
+        for index, node in enumerate(nodes):
+            expected = (
+                signature.parameters[index]
+                if index < len(signature.parameters)
+                else signature.variadic
+            )
+            if expected is not None:
+                self._record_parameter_constraint(node, expected)
+
+    def _index_parameter_type(self, collection_type):
+        if self._is_dynamic(collection_type):
+            return None
+        expected = set()
+        for member in self._members(collection_type):
+            if member.kind == "Dict":
+                expected.add(STRING)
+            elif member.kind == "Array" or member == STRING:
+                expected.add(INT)
+            else:
+                return None
+        return next(iter(expected)) if len(expected) == 1 else None
+
+    def _collect_parameter_constraint_expressions(self, block, *, create_scope=False):
+        previous_scope = self.scope
+        if create_scope:
+            self.scope = TypeScope(previous_scope)
+        try:
+            for wrapped in block.statements:
+                node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+                previous_location = self.location
+                if isinstance(wrapped, ast.Located):
+                    self.location = (wrapped.line, wrapped.column)
+                try:
+                    if isinstance(node, ast.Let):
+                        aliases = self._parameter_aliases(node.initializer)
+                        value_type = self._expression(node.initializer)
+                        if (
+                            node.name in self._active_parameter_constraints
+                            and self.scope is self._active_parameter_scope
+                        ):
+                            self._parameter_constraint_conflicts.add(node.name)
+                        self.scope.define(node.name, value_type)
+                        if aliases:
+                            self._active_parameter_aliases[(self.scope, node.name)] = aliases
+                    elif isinstance(node, ast.Assign):
+                        aliases = self._parameter_aliases(node.value)
+                        if self._is_active_parameter_binding(node.name):
+                            self._parameter_constraint_conflicts.add(node.name)
+                        target_scope = self._binding_scope(node.name)
+                        self._expression(node.value)
+                        self.scope.assign(node.name, ANY)
+                        if target_scope is not None:
+                            key = (target_scope, node.name)
+                            if aliases:
+                                self._active_parameter_aliases[key] = aliases
+                            else:
+                                self._active_parameter_aliases.pop(key, None)
+                    elif isinstance(node, ast.Set):
+                        self._expression(node.object)
+                        self._expression(node.value)
+                    elif isinstance(node, ast.IndexAssign):
+                        self._mark_parameter_mutation(node.collection)
+                        collection_type = self._expression(node.collection)
+                        self._expression(node.index)
+                        expected_index = self._index_parameter_type(collection_type)
+                        if expected_index is not None:
+                            self._record_parameter_constraint(node.index, expected_index)
+                        self._expression(node.value)
+                    elif isinstance(node, ast.ExpressionStatement):
+                        self._expression(node.expression)
+                    elif isinstance(node, (ast.Return, ast.Throw)) and node.value is not None:
+                        self._expression(node.value)
+                    elif isinstance(node, ast.If):
+                        self._expression(node.condition)
+                        self._collect_parameter_constraint_expressions(node.then_branch, create_scope=True)
+                        if node.else_branch is not None:
+                            self._collect_parameter_constraint_expressions(node.else_branch, create_scope=True)
+                    elif isinstance(node, ast.While):
+                        self._expression(node.condition)
+                        self._collect_parameter_constraint_expressions(node.body, create_scope=True)
+                    elif isinstance(node, ast.For):
+                        iterable_type = self._expression(node.iterable)
+                        outer_scope = self.scope
+                        self.scope = TypeScope(outer_scope)
+                        self.scope.define(node.name, self._iterable_item_type(iterable_type))
+                        try:
+                            self._collect_parameter_constraint_expressions(node.body)
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.TryCatch):
+                        self._collect_parameter_constraint_expressions(node.try_branch, create_scope=True)
+                        outer_scope = self.scope
+                        self.scope = TypeScope(outer_scope)
+                        self.scope.define(node.catch_name, ANY)
+                        try:
+                            self._collect_parameter_constraint_expressions(node.catch_branch)
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.Block):
+                        self._collect_parameter_constraint_expressions(node, create_scope=True)
+                except TypeAnalysisError:
+                    continue
+                finally:
+                    self.location = previous_location
+        finally:
+            self.scope = previous_scope
+
+    def _infer_parameter_types(self, declaration, *, method=False, struct_name=None):
+        previous_scope = self.scope
+        previous_constraints = self._active_parameter_constraints
+        previous_parameter_scope = self._active_parameter_scope
+        previous_conflicts = self._parameter_constraint_conflicts
+        previous_aliases = self._active_parameter_aliases
+        previous_mutation_effects = self._active_parameter_mutation_effects
+        previous_fields = {
+            name: dict(fields) for name, fields in self.struct_field_types.items()
+        }
+        constraints = {name: UNKNOWN for name in declaration.parameters}
+        self.scope = TypeScope(self._snapshot_scope(previous_scope))
+        self._active_parameter_constraints = constraints
+        self._parameter_constraint_conflicts = set()
+        self._active_parameter_aliases = {}
+        self._active_parameter_mutation_effects = set()
+        if method:
+            self.scope.define("self", struct_type(struct_name))
+        for name in declaration.parameters:
+            self.scope.define(name, UNKNOWN)
+        self._active_parameter_scope = self.scope
+        try:
+            self._collect_parameter_constraint_expressions(declaration.body)
+            mutated_indices = tuple(
+                index
+                for index, name in enumerate(declaration.parameters)
+                if name in self._active_parameter_mutation_effects
+            )
+            if method:
+                self._method_mutation_effects[(struct_name, declaration.name)] = mutated_indices
+            else:
+                previous_scope.function_mutations[declaration.name] = mutated_indices
+            return tuple(
+                UNKNOWN if name in self._parameter_constraint_conflicts else constraints[name]
+                for name in declaration.parameters
+            )
+        finally:
+            self.scope = previous_scope
+            self._active_parameter_constraints = previous_constraints
+            self._active_parameter_scope = previous_parameter_scope
+            self._parameter_constraint_conflicts = previous_conflicts
+            self._active_parameter_aliases = previous_aliases
+            self._active_parameter_mutation_effects = previous_mutation_effects
+            self.struct_field_types = previous_fields
+
+    def _infer_function_signature(self, declaration, *, method=False, struct_name=None):
+        parameters = self._infer_parameter_types(
+            declaration, method=method, struct_name=struct_name
+        )
+        returns = self._infer_return_type(
+            declaration, method=method, struct_name=struct_name
+        )
+        return function_type(parameters, returns)
+
     def _infer_return_type(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
         self.scope = TypeScope(self._snapshot_scope(previous))
         if method:
             self.scope.define("self", struct_type(struct_name))
-        for parameter in declaration.parameters:
-            self.scope.define(parameter, UNKNOWN)
+        parameter_types = self._infer_parameter_types(
+            declaration, method=method, struct_name=struct_name
+        )
+        for parameter, parameter_type in zip(declaration.parameters, parameter_types):
+            self.scope.define(parameter, parameter_type)
         try:
             results = self._collect_returns(declaration.body)
             if not self._block_always_terminates(declaration.body):
