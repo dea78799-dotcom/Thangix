@@ -89,6 +89,13 @@ class SemanticAnalyzerTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E5099")
         self.assertIn("Unsupported statement", str(caught.exception))
 
+    def test_unsupported_ast_expression_has_semantic_diagnostic(self):
+        program = ast.Block([ast.ExpressionStatement(object())])
+        with self.assertRaises(SemanticError) as caught:
+            analyze(program)
+        self.assertEqual(caught.exception.code, "E5099")
+        self.assertIn("Unsupported expression", str(caught.exception))
+
     def test_semantic_analysis_does_not_execute_program(self):
         self.check('import file\nfile.write_text("marker", "not executed")')
 
