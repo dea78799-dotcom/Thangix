@@ -16,6 +16,7 @@ extern "C" {
 #define THANGIX_EXEC_INVALID_BYTECODE 10
 #define THANGIX_EXEC_STEP_LIMIT 11
 #define THANGIX_EXEC_VM_ERROR 12
+#define THANGIX_EXEC_ARITHMETIC_OVERFLOW 13
 
 typedef struct ThangixExecutionResult {
     uint32_t value_kind;       /* 0 = no value, 1 = i64, 2 = bool */
