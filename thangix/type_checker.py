@@ -99,6 +99,7 @@ class TypeChecker:
         self.struct_fields = {}
         self.struct_field_types = {}
         self.struct_methods = {}
+        self._method_mutation_effects = {}
         self._recursive_function_names = set()
         self._recursive_method_names = set()
         self._recursive_method_struct = None
@@ -251,6 +252,34 @@ class TypeChecker:
                     self.struct_methods[struct_name][name] = function_type(
                         parameters, current.return_type
                     )
+                for _ in range(len(recursive_methods) + 1):
+                    previous_effects = tuple(
+                        (
+                            active_methods[index][0],
+                            self._method_mutation_effects.get((struct_name, active_methods[index][0]), ()),
+                        )
+                        for index in sorted(recursive_methods)
+                    )
+                    for index in method_order:
+                        if index not in recursive_methods:
+                            continue
+                        name, declaration = active_methods[index]
+                        current = self.struct_methods[struct_name][name]
+                        parameters = self._infer_parameter_types(
+                            declaration, method=True, struct_name=struct_name
+                        )
+                        self.struct_methods[struct_name][name] = function_type(
+                            parameters, current.return_type
+                        )
+                    current_effects = tuple(
+                        (
+                            active_methods[index][0],
+                            self._method_mutation_effects.get((struct_name, active_methods[index][0]), ()),
+                        )
+                        for index in sorted(recursive_methods)
+                    )
+                    if current_effects == previous_effects:
+                        break
                 self._infer_recursive_methods(
                     active_methods,
                     method_order,
@@ -265,6 +294,50 @@ class TypeChecker:
                         declaration, method=True, struct_name=struct_name
                     )
                     self.struct_methods[struct_name][declaration.name] = signature
+            for index in inference_order:
+                if index in recursive_functions:
+                    continue
+                declaration = active_functions[index][1]
+                signature = self._infer_function_signature(declaration)
+                self.scope.assign_exact(declaration.name, signature)
+            for _ in range(len(recursive_functions) + 1):
+                previous_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in sorted(recursive_functions)
+                )
+                for index in inference_order:
+                    if index not in recursive_functions:
+                        continue
+                    name, declaration = active_functions[index]
+                    current = self.scope.get(name)
+                    parameters = self._infer_parameter_types(declaration)
+                    self.scope.assign_exact(
+                        name,
+                        function_type(parameters, current.return_type),
+                    )
+                current_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in sorted(recursive_functions)
+                )
+                if current_effects == previous_effects:
+                    break
+            self._infer_recursive_functions(
+                active_functions,
+                inference_order,
+                recursive_functions,
+            )
+            for index in inference_order:
+                if index in recursive_functions:
+                    continue
+                declaration = active_functions[index][1]
+                signature = self._infer_function_signature(declaration)
+                self.scope.assign_exact(declaration.name, signature)
             for statement in block.statements:
                 self._statement(statement)
             for declaration, method, location, struct_name in pending:
@@ -534,6 +607,9 @@ class TypeChecker:
                 if signature is None:
                     self._member_error(object_type.name, node.name)
                 method_signature = _FunctionSignature(signature.parameters, signature.return_type)
+                for index in self._method_mutation_effects.get((object_type.name, node.name), ()):
+                    if index < len(node.arguments):
+                        self._mark_parameter_mutation(node.arguments[index])
                 self._constrain_call_parameters(node.arguments, method_signature)
                 return self._check_signature(f"{object_type.name}.{node.name}", method_signature, argument_types)
             return UNKNOWN
@@ -1151,12 +1227,14 @@ class TypeChecker:
         self._active_parameter_scope = self.scope
         try:
             self._collect_parameter_constraint_expressions(declaration.body)
-            if not method:
-                mutated_indices = tuple(
-                    index
-                    for index, name in enumerate(declaration.parameters)
-                    if name in self._active_parameter_mutation_effects
-                )
+            mutated_indices = tuple(
+                index
+                for index, name in enumerate(declaration.parameters)
+                if name in self._active_parameter_mutation_effects
+            )
+            if method:
+                self._method_mutation_effects[(struct_name, declaration.name)] = mutated_indices
+            else:
                 previous_scope.function_mutations[declaration.name] = mutated_indices
             return tuple(
                 UNKNOWN if name in self._parameter_constraint_conflicts else constraints[name]
