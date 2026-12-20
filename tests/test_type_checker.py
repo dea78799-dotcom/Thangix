@@ -260,6 +260,17 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("values"), ANY)
         self.assertIs(checker.scope.get("sibling"), ANY)
 
+    def test_unknown_dynamic_call_invalidates_mutable_argument_aliases(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let mutate = dynamic_value\\n'
+            'let values = [1]\\n'
+            'let alias = values\\n'
+            'mutate(values)'
+        ).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
     def test_forwarded_function_mutation_effect_invalidates_caller_aliases(self):
         source = (
             'fn append_text(items) { push(items, "text") }\n'
