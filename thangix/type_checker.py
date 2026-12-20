@@ -326,6 +326,7 @@ class TypeChecker:
                 )
             elif object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
                 self._invalidate_struct_field(node.name)
+                self._expression(node.value)
             else:
                 self._expression(node.value)
         elif isinstance(node, ast.IndexAssign):
@@ -605,8 +606,6 @@ class TypeChecker:
         return False
 
     def _field_write_value_type(self, node):
-        if self._contains_member_access(node):
-            return UNKNOWN
         return self._scan_expression_type(node)
 
     def _scan_expression_type(self, node):
@@ -689,8 +688,9 @@ class TypeChecker:
                             )
                         elif object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
                             self._invalidate_struct_field(node.name)
+                            self._scan_dynamic_calls(node.value)
                         else:
-                            self._expression(node.value)
+                            self._scan_dynamic_calls(node.value)
                     elif isinstance(node, ast.Block):
                         self._scan_struct_field_writes(node, create_scope=True)
                     elif isinstance(node, ast.If):
