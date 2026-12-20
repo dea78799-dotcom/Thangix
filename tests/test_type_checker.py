@@ -1107,5 +1107,32 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertNotIn("copy", checker.scope.binding_alias_sources)
 
 
+    def test_returned_alias_mutation_widens_all_existing_aliases(self):
+        captured = (
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'fn get_values() { return values }\n'
+            'let returned = get_values()\n'
+            'push(returned, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(captured).tokenize()).parse())
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+
+        parameter = (
+            'fn identity(value) { return value }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'let returned = identity(values)\n'
+            'push(returned, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(parameter).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+
+
 if __name__ == "__main__":
     unittest.main()
