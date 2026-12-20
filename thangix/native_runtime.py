@@ -5,18 +5,32 @@ or loaded implicitly from the current working directory.
 """
 import ctypes
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from .native_bytecode import encode_program
-from .native_compiler import compile_expression
+from .native_compiler import CompileError, compile_expression
 
 ABI_VERSION = 1
 DEFAULT_MAX_STEPS = 1_000_000
 MAX_STEPS = 10_000_000
+STATUS_ARITHMETIC_OVERFLOW = 13
 
 
 class NativeExecutionError(RuntimeError):
     """The native library could not execute a compiled expression."""
+
+
+class NativeOverflowError(NativeExecutionError):
+    """The native VM reported checked i64 arithmetic overflow."""
+
+
+@dataclass(frozen=True)
+class CompatibleExecutionResult:
+    value: object
+    backend: str
+    steps: int
+    max_stack_depth: int
 
 
 class _ExecutionResult(ctypes.Structure):
@@ -73,6 +87,8 @@ def execute_expression(expression, *, library_path=None, max_steps=DEFAULT_MAX_S
     status = library.thangix_execute_bytecode_v1(
         buffer, len(bytecode), max_steps, ctypes.byref(result)
     )
+    if status == STATUS_ARITHMETIC_OVERFLOW:
+        raise NativeOverflowError("Native i64 arithmetic overflow")
     if status != 0:
         raise NativeExecutionError(f"Native execution failed with status {status}")
 
@@ -86,3 +102,26 @@ def execute_expression(expression, *, library_path=None, max_steps=DEFAULT_MAX_S
         raise NativeExecutionError("Native runtime returned an unknown value kind")
 
     return value, result.steps, result.max_stack_depth
+
+
+def execute_expression_compatible(
+    expression, *, interpreter=None, library_path=None, max_steps=DEFAULT_MAX_STEPS
+):
+    """Prefer Rust, falling back to Python only when compilation or i64 range prevents it.
+
+    The accepted native subset contains only literals and pure unary/binary
+    expressions. A native overflow therefore cannot have partially applied
+    program side effects before Python evaluates the same AST.
+    """
+    try:
+        value, steps, depth = execute_expression(
+            expression, library_path=library_path, max_steps=max_steps
+        )
+        return CompatibleExecutionResult(value, "rust", steps, depth)
+    except (CompileError, NativeOverflowError):
+        if interpreter is None:
+            from .runtime import Interpreter
+
+            interpreter = Interpreter()
+        value = interpreter.evaluate(expression)
+        return CompatibleExecutionResult(value, "python", 0, 0)

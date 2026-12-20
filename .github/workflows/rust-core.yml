@@ -6,6 +6,7 @@ on:
     paths:
       - "native/thangix-core/**"
       - "thangix/native_runtime.py"
+      - "thangix/native_compiler.py"
       - "tests/test_native_runtime.py"
       - ".github/workflows/rust-core.yml"
   push:
@@ -13,6 +14,7 @@ on:
     paths:
       - "native/thangix-core/**"
       - "thangix/native_runtime.py"
+      - "thangix/native_compiler.py"
       - "tests/test_native_runtime.py"
       - ".github/workflows/rust-core.yml"
   workflow_dispatch:

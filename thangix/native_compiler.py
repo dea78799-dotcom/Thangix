@@ -43,6 +43,7 @@ HALT = 0xFF
 
 I64_MIN = -(1 << 63)
 I64_MAX = (1 << 63) - 1
+I64_MIN_MAGNITUDE = 1 << 63
 
 
 class AstBytecodeCompiler:
@@ -70,6 +71,15 @@ class AstBytecodeCompiler:
             raise CompileError(f"Unsupported literal type: {type(node.value).__name__}")
 
         if isinstance(node, ast.Unary):
+            if (
+                node.operator == "-"
+                and isinstance(node.right, ast.Literal)
+                and type(node.right.value) is int
+                and node.right.value == I64_MIN_MAGNITUDE
+            ):
+                self._code.append(Instruction(CONST_INT, I64_MIN))
+                return "int"
+
             operand_type = self._emit(node.right)
             if node.operator == "-" and operand_type == "int":
                 self._code.append(Instruction(NEG))
