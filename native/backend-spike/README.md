@@ -36,3 +36,8 @@ CI independently inspects the ELF header and symbol table, requires `thangix_spi
 ## Strict ELF output contract
 
 CI requires the emitted object to be ELF64, little-endian, x86-64, and relocatable. Its .text section must be allocatable and executable; the exported thangix_spike_answer symbol must be exactly one defined, non-empty global function with default visibility. Undefined global symbols and relocation entries are rejected for this current self-contained output. If future lowering introduces legitimate relocations, replace the zero-relocation check with a reviewed allowlist and targeted tests.
+
+
+## C ABI conformance checks
+
+The x86-64 parity harness now compiles a C11 caller with -Wall, -Wextra, and -Werror. Compile-time assertions pin the status and value widths, output-slot alignment and offset, and exact function-pointer type (int32_t (*)(int64_t *)). The harness calls through that typed function pointer and checks both surrounding guard words. A focused optimized (-O2) matrix validates signed i64 results, Bool widening to 64-bit output, Unit preserving the output sentinel, and overflow status 13 preserving the output sentinel. This validates the current private one-pointer C ABI on x86-64 Linux; it is not a general ABI certification or evidence of execution on AArch64.
