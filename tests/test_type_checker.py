@@ -1371,6 +1371,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("reader").kind, "Function")
         self.assertNotIn("reader", checker.scope.function_return_aliases)
 
     def test_rebinding_function_from_method_call_clears_stale_return_alias_summary(self):
@@ -1386,6 +1387,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("reader").kind, "Function")
         self.assertNotIn("reader", checker.scope.function_return_aliases)
 
 
