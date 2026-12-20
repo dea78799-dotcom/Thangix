@@ -148,7 +148,7 @@ A focused -O2 executable matrix checks signed i64 output (including i64::MIN), B
 
 ## C ABI invalid-argument safety v1
 
-The private one-pointer entry point checks the output pointer before entering the lowered IR. A null pointer returns status 14, does not execute the IR body, and does not write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness exercises null-pointer rejection at both -O0 and -O2. This remains a private test ABI contract, not a public or production runtime interface.
+The private entry point checks its first output-pointer argument before entering the lowered IR. A null pointer returns status 14, does not execute the IR body, and does not write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness exercises null-pointer rejection at both -O0 and -O2. This remains a private test ABI contract, not a public or production runtime interface.
 
 
 ## Typed function arguments v1
