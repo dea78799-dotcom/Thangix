@@ -1041,9 +1041,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_nested_captured_collection_return_through_local_alias_invalidates_parent(self):
         source = (
-            'let matrix = [[1]]\\n'
-            'fn get_row() { let row = matrix[0]\\n return row }\\n'
-            'let row = get_row()\\n'
+            'let matrix = [[1]]\n'
+            'fn get_row() { let row = matrix[0]\n return row }\n'
+            'let row = get_row()\n'
             'push(row, "text")'
         )
         checker = TypeChecker()
