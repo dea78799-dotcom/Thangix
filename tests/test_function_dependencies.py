@@ -152,7 +152,7 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
     def test_for_iterable_is_analyzed_before_loop_variable_scope(self):
         order, recursive = self.plan(
             "fn caller() {\n"
-            "    for item in helper() { return item }\n"
+            "    for helper in helper() { return helper }\n"
             "}\n"
             "fn helper() { return [1] }\n"
         )
