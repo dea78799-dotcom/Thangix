@@ -4,6 +4,7 @@ import unittest
 from thangix.lexer import Lexer
 from thangix.native_compiler import CompileError, compile_expression
 from thangix.native_runtime import (
+    NativeExecutionError,
     NativeOverflowError,
     execute_expression,
     execute_expression_compatible,
@@ -87,10 +88,12 @@ class NativeRuntimeConformanceTests(unittest.TestCase):
         with self.assertRaises(NativeOverflowError):
             execute_expression(expression, library_path=LIBRARY)
 
-    def test_non_overflow_vm_errors_are_not_silently_fallbacked(self):
-        expression = parse_expression("1 / 0")
-        with self.assertRaises(CompileError):
-            execute_expression_compatible(expression, library_path=LIBRARY)
+    def test_step_limit_is_not_silently_fallbacked(self):
+        expression = parse_expression("1 + 2")
+        with self.assertRaises(NativeExecutionError):
+            execute_expression_compatible(
+                expression, library_path=LIBRARY, max_steps=1
+            )
 
 
 if __name__ == "__main__":
