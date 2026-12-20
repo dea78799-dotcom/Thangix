@@ -565,6 +565,26 @@ class TypeChecker:
         finally:
             self.scope = previous
 
+    @staticmethod
+    def _nested_alias_source(summary):
+        if summary is None:
+            return ("unknown", None)
+        kind, value = summary
+        if kind == "parameter":
+            return ("nested_parameter", value)
+        if kind == "binding":
+            return ("nested_binding", value)
+        if kind == "ambiguous":
+            sources = []
+            for source in value:
+                nested = TypeChecker._nested_alias_source(source)
+                if nested not in sources:
+                    sources.append(nested)
+            return ("ambiguous", tuple(sources))
+        if kind in ("nested_parameter", "nested_binding", "nested_field", "unknown", "fresh"):
+            return summary
+        return ("unknown", None)
+
     def _collection_alias_source(self, expression):
         if isinstance(expression, ast.Variable):
             binding = self.scope._binding_scope(expression.name)
@@ -612,7 +632,16 @@ class TypeChecker:
             if isinstance(root, ast.Variable):
                 binding = self.scope._binding_scope(root.name)
                 if binding is not None:
-                    return ("nested_binding", binding.binding_ids.get(root.name))
+                    binding_id = binding.binding_ids.get(root.name)
+                    parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
+                    if parameter_index is not None:
+                        return ("nested_parameter", parameter_index)
+                    if (
+                        self._active_return_parameter_ids is None
+                        or binding_id in (self._active_return_captured_binding_ids or set())
+                    ):
+                        return ("nested_binding", binding_id)
+                    return ("fresh", None)
             if isinstance(root, ast.Get):
                 return ("nested_field", root.name)
             return ("unknown", None)
@@ -629,6 +658,10 @@ class TypeChecker:
             kind, value = summary
             if kind in ("binding", "fresh", "unknown", "nested_binding", "nested_field"):
                 return summary
+            if kind == "nested_parameter" and value < len(expression.arguments):
+                return self._nested_alias_source(
+                    self._collection_alias_source(expression.arguments[value])
+                )
             if kind == "parameter" and value < len(expression.arguments):
                 return self._collection_alias_source(expression.arguments[value])
             if kind == "ambiguous":
@@ -636,6 +669,10 @@ class TypeChecker:
                 for source in value:
                     if source[0] == "parameter" and source[1] < len(expression.arguments):
                         source = self._collection_alias_source(expression.arguments[source[1]])
+                    elif source[0] == "nested_parameter" and source[1] < len(expression.arguments):
+                        source = self._nested_alias_source(
+                            self._collection_alias_source(expression.arguments[source[1]])
+                        )
                     if source is not None and source not in resolved:
                         resolved.append(source)
                 return ("ambiguous", tuple(resolved)) if resolved else None
