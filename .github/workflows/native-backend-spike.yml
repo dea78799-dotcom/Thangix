@@ -1,0 +1,49 @@
+name: Native backend cross-target spike
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "native/backend-spike/**"
+      - ".github/workflows/native-backend-spike.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-backend-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  object-emission:
+    name: ${{ matrix.host }} host -> x86_64 Linux ELF
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: ubuntu-24.04
+            runner: ubuntu-24.04
+          - host: ubuntu-24.04-arm
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Record host and compiler
+        run: |
+          rustc --version --verbose
+          uname -a
+          rustc -vV | grep '^host:'
+      - name: Compile and test cross-target object emitter
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: cargo test --manifest-path native/backend-spike/Cargo.toml
+      - name: Emit x86-64 ELF relocatable object
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: |
+          cargo run --manifest-path native/backend-spike/Cargo.toml -- native/backend-spike/target/thangix_backend_probe.o
+          readelf -h native/backend-spike/target/thangix_backend_probe.o
+          readelf -h native/backend-spike/target/thangix_backend_probe.o | grep -E 'Type:.*REL|Machine:.*X86-64'
