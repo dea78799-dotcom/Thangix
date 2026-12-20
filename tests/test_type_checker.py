@@ -1360,13 +1360,13 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_rebinding_function_from_factory_clears_stale_return_alias_summary(self):
         source = (
-            'let values = [1]\\n'
-            'fn get_values() { return values }\\n'
-            'fn fresh_values() { return [2] }\\n'
-            'fn make_fresh_reader() { return fresh_values }\\n'
-            'let reader = get_values\\n'
-            'reader = make_fresh_reader()\\n'
-            'let alias = reader()\\n'
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh_values() { return [2] }\n'
+            'fn make_fresh_reader() { return fresh_values }\n'
+            'let reader = get_values\n'
+            'reader = make_fresh_reader()\n'
+            'let alias = reader()\n'
             'push(alias, "text")'
         )
         checker = TypeChecker()
