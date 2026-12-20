@@ -97,7 +97,7 @@ Do not execute generated machine code in this spike. Do not add JIT, executable 
 - [x] x86-64 Linux host emits a valid x86-64 ELF relocatable object.
 - [x] AArch64 Linux host emits the same target architecture object.
 - [ ] Termux/AArch64 device build is tested before Android/Termux support is claimed.
-- [ ] Verified IR lowering supports the full verified IR control-flow model.
+- [x] Verified IR lowering supports the current verified IR control-flow model, including branches, jumps, block parameters, and loop backedges.
 - [x] Single-block scalar lowering preserves checked signed-overflow status.
 - [x] Object metadata is checked; generated code is not executed.
 - [x] Existing Native Core remains buildable at Rust 1.74; no MSRV change was made.
