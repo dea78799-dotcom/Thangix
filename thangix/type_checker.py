@@ -468,7 +468,10 @@ class TypeChecker:
             parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
             if parameter_index is not None:
                 return ("parameter", parameter_index)
-            if binding_id in (self._active_return_captured_binding_ids or set()):
+            if (
+                binding_id in (self._active_return_captured_binding_ids or set())
+                and TypeScope._is_mutable_collection(binding.values[expression.name])
+            ):
                 return ("binding", binding_id)
             token = binding.collection_ids.get(expression.name)
             if token is not None:
@@ -1514,6 +1517,7 @@ class TypeChecker:
             results = self._collect_returns(declaration.body)
             if not self._block_always_terminates(declaration.body):
                 results.append(NULL)
+                self._active_return_aliases.append(None)
             aliases = self._active_return_aliases
             self._last_return_alias_summary = (
                 aliases[0]
@@ -1542,14 +1546,12 @@ class TypeChecker:
                     if isinstance(node, ast.Return):
                         if node.value is None:
                             results.append(NULL)
+                            self._active_return_aliases.append(None)
                         elif not self._is_unresolved_recursive_return(node.value):
                             alias_source = self._collection_alias_source(node.value)
                             value_type = self._expression(node.value)
                             results.append(value_type)
-                            if alias_source is not None:
-                                self._active_return_aliases.append(alias_source)
-                            elif TypeScope._is_mutable_collection(value_type):
-                                self._active_return_aliases.append(None)
+                            self._active_return_aliases.append(alias_source)
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
