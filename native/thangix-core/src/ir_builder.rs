@@ -49,6 +49,11 @@ struct BlockRange {
     end: usize,
 }
 
+struct TransferContext<'a> {
+    function_params: &'a [ValueType],
+    instruction_to_block: &'a [usize],
+}
+
 fn block_for_instruction(
     instruction_to_block: &[usize],
     instruction: usize,
@@ -113,8 +118,7 @@ fn transfer_types(
     code: &[Instruction],
     range: BlockRange,
     initial: &[ValueType],
-    function_params: &[ValueType],
-    instruction_to_block: &[usize],
+    context: &TransferContext<'_>,
     incoming: &mut [Option<Vec<ValueType>>],
     queue: &mut VecDeque<usize>,
     total_params: &mut usize,
@@ -167,7 +171,7 @@ fn transfer_types(
                 merge_stack(
                     incoming,
                     queue,
-                    instruction_to_block[target],
+                    context.instruction_to_block[target],
                     &stack,
                     total_params,
                 )?;
@@ -191,7 +195,7 @@ fn transfer_types(
                 merge_stack(
                     incoming,
                     queue,
-                    instruction_to_block[fallthrough],
+                    context.instruction_to_block[fallthrough],
                     &stack,
                     total_params,
                 )?;
@@ -200,7 +204,7 @@ fn transfer_types(
             Opcode::LoadLocal => {
                 let index = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidOperand { instruction: pc })?;
-                let ty = *function_params
+                let ty = *context.function_params
                     .get(index)
                     .ok_or(BuildError::InvalidOperand { instruction: pc })?;
                 stack.push(ty);
@@ -221,7 +225,7 @@ fn transfer_types(
     merge_stack(
         incoming,
         queue,
-        instruction_to_block[range.end],
+        context.instruction_to_block[range.end],
         &stack,
         total_params,
     )
@@ -641,6 +645,10 @@ pub fn build_ir_with_params(
     incoming[0] = Some(Vec::new());
     let mut queue = VecDeque::from([0_usize]);
     let mut total_params = 0_usize;
+    let transfer_context = TransferContext {
+        function_params,
+        instruction_to_block: &instruction_to_block,
+    };
 
     while let Some(block_index) = queue.pop_front() {
         let initial = incoming[block_index]
@@ -651,8 +659,7 @@ pub fn build_ir_with_params(
             &program.instructions,
             ranges[block_index],
             &initial,
-            function_params,
-            &instruction_to_block,
+            &transfer_context,
             &mut incoming,
             &mut queue,
             &mut total_params,
