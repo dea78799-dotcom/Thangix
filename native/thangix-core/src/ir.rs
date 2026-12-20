@@ -1166,7 +1166,10 @@ mod tests {
             Err(ModuleVerifyError::RecursiveCallCycle)
         );
         assert_eq!(
-            Module { functions: Vec::new() }.verify(),
+            Module {
+                functions: Vec::new()
+            }
+            .verify(),
             Err(ModuleVerifyError::EmptyModule)
         );
     }
