@@ -1,8 +1,8 @@
 import unittest
 
 from thangix.lexer import Lexer
-from thangix.parser import Parser
-from thangix.semantic import SemanticError, analyze
+from thangix.parser import Parser, Variable, Let, Block
+from thangix.semantic import SemanticAnalyzer, SemanticError, analyze
 
 
 class SemanticAnalyzerTests(unittest.TestCase):
@@ -19,6 +19,24 @@ class SemanticAnalyzerTests(unittest.TestCase):
             "print(add(math.pi, 2))"
         )
         self.check(source)
+
+
+    def test_builtin_name_is_not_a_variable(self):
+        program = Block([Let("f", Variable("print"))])
+
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'print'"):
+            SemanticAnalyzer().analyze(program)
+
+    def test_reusing_analyzer_does_not_leak_names_between_programs(self):
+        analyzer = SemanticAnalyzer()
+        analyzer.analyze(
+            Parser(Lexer("let leaked = 1").tokenize()).parse()
+        )
+
+        program = Parser(Lexer("print(leaked)").tokenize()).parse()
+
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'leaked'"):
+            analyzer.analyze(program)
 
     def test_undefined_variable_is_rejected_with_location(self):
         with self.assertRaises(SemanticError) as caught:
@@ -84,6 +102,27 @@ class SemanticAnalyzerTests(unittest.TestCase):
 
     def test_semantic_analysis_does_not_execute_program(self):
         self.check('import file\nfile.write_text("marker", "not executed")')
+
+
+    def test_builtin_names_cannot_be_redeclared(self):
+        for source in (
+            "let len = 1",
+            "fn len(value) { return value }",
+            "struct len {}",
+        ):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(
+                    SemanticError, "Cannot redefine builtin function"
+                ) as caught:
+                    self.check(source)
+                self.assertEqual(caught.exception.code, "E5004")
+
+    def test_builtin_names_can_be_shadowed_by_parameters(self):
+        self.check("fn test(len) { print(len) }")
+
+    def test_builtin_functions_still_work(self):
+        self.check("print(len([1, 2, 3]))")
+
 
 
 if __name__ == "__main__":

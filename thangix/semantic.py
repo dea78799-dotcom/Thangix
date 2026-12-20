@@ -36,6 +36,12 @@ class SemanticAnalyzer:
         self.pending_functions = []
 
     def analyze(self, program):
+        self.scope = Scope()
+        self.function_depth = 0
+        self.loop_depth = 0
+        self.location = None
+        self.pending_functions = []
+
         if not isinstance(program, ast.Block):
             self._fail("Semantic analysis requires a program block", "E5099",
                        "Pass the parsed program block to semantic analysis.")
@@ -46,8 +52,19 @@ class SemanticAnalyzer:
         line, column = self.location or (None, None)
         raise SemanticError(message, line, column, code=code, hint=hint)
 
-    def _require_name(self, name):
-        if not self.scope.contains(name) and name not in BUILTIN_FUNCTION_NAMES:
+    def _define_name(self, name):
+        if name in BUILTIN_FUNCTION_NAMES:
+            self._fail(
+                f"Cannot redefine builtin function '{name}'",
+                "E5004",
+                "Choose a different name for this declaration.",
+            )
+        self.scope.define(name)
+
+    def _require_name(self, name, *, allow_builtin=True):
+        if not self.scope.contains(name) and not (
+            allow_builtin and name in BUILTIN_FUNCTION_NAMES
+        ):
             self._fail(
                 f"Undefined name '{name}'", "E5001",
                 "Declare the name in the current or an enclosing scope before using it.",
@@ -109,15 +126,15 @@ class SemanticAnalyzer:
             self.scope.define(node.name)
         elif isinstance(node, ast.Let):
             self._expression(node.initializer)
-            self.scope.define(node.name)
+            self._define_name(node.name)
         elif isinstance(node, ast.Assign):
             self._require_name(node.name)
             self._expression(node.value)
         elif isinstance(node, ast.Function):
-            self.scope.define(node.name)
+            self._define_name(node.name)
             self.pending_functions[-1].append((node, False, self.location))
         elif isinstance(node, ast.Struct):
-            self.scope.define(node.name)
+            self._define_name(node.name)
             for method in node.methods:
                 self.pending_functions[-1].append((method, True, self.location))
         elif isinstance(node, ast.Return):
@@ -188,7 +205,7 @@ class SemanticAnalyzer:
         if isinstance(node, ast.Literal):
             return
         if isinstance(node, ast.Variable):
-            self._require_name(node.name)
+            self._require_name(node.name, allow_builtin=False)
         elif isinstance(node, ast.Unary):
             self._expression(node.right)
         elif isinstance(node, ast.Binary):
