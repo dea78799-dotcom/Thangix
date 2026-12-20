@@ -40,12 +40,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Record build host
         run: rustc -Vv
-      - name: Generate spike lockfile
-        working-directory: native/backend-spike
-        run: cargo generate-lockfile
-      - name: Test object emitter
+      - name: Verify committed lockfile
+        run: test -s native/backend-spike/Cargo.lock
+      - name: Test object emitter with locked dependencies
         run: cargo test --manifest-path native/backend-spike/Cargo.toml --locked
-      - name: Emit x86-64 ELF object
+      - name: Emit x86-64 ELF object with locked dependencies
         run: cargo run --manifest-path native/backend-spike/Cargo.toml --locked -- native/backend-spike/target/thangix-x86_64-linux.o
       - name: Independently inspect ELF header
         run: |
@@ -53,7 +52,7 @@ jobs:
           readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "REL"
           readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "Advanced Micro Devices X86-64"
           readelf -s native/backend-spike/target/thangix-x86_64-linux.o | grep -F "thangix_spike_answer"
-      - name: Upload object and resolved lockfile
+      - name: Upload object and committed lockfile
         uses: actions/upload-artifact@v4
         with:
           name: cranelift-spike-${{ matrix.label }}
