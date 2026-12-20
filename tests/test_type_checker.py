@@ -1324,18 +1324,18 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_rebinding_function_copies_new_return_alias_summary(self):
         source = (
-            'let values = [1]\\n'
-            'fn get_values() { return values }\\n'
-            'fn fresh() { return [2] }\\n'
-            'if true { get_values = fresh }\\n'
-            'let alias = get_values()\\n'
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh() { return [2] }\n'
+            'if true { get_values = fresh }\n'
+            'let alias = get_values()\n'
             'push(alias, "text")'
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(checker.scope.get("values"), array_of(INT))
         self.assertEqual(
-            checker.scope.get("alias),
+            checker.scope.get("alias"),
             array_of(union_of(INT, STRING)),
         )
 
