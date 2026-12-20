@@ -40,7 +40,7 @@ CI requires the emitted object to be ELF64, little-endian, x86-64, and relocatab
 
 ## C ABI conformance checks
 
-The x86-64 parity harness compiles a C11 caller with -Wall, -Wextra, and -Werror. Compile-time assertions pin the status and value widths, output-slot alignment and offset, and the no-argument function-pointer type (int32_t (*)(int64_t *)). The harness calls through that typed function pointer and checks both surrounding guard words. A focused optimized (-O2) matrix validates signed i64 results, Bool widening to 64-bit output, Unit preserving the output sentinel, and overflow status 13 preserving the output sentinel. This validates the current private one-pointer C ABI on x86-64 Linux; it is not a general ABI certification or evidence of execution on AArch64.
+The x86-64 parity harness compiles a C11 caller with -Wall, -Wextra, and -Werror. Compile-time assertions pin the status and value widths, output-slot alignment and offset, and the no-argument function-pointer type (int32_t (*)(int64_t *)). The harness calls through that typed function pointer and checks both surrounding guard words. A focused optimized (-O2) matrix validates signed i64 results, Bool widening to 64-bit output, Unit preserving the output sentinel, and overflow status 13 preserving the output sentinel. This validates the initial private no-argument C ABI on x86-64 Linux; it is not a general ABI certification or evidence of execution on AArch64.
 
 
 ## C ABI invalid-argument safety v1
