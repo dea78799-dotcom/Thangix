@@ -149,3 +149,12 @@ A focused -O2 executable matrix checks signed i64 output (including i64::MIN), B
 ## C ABI invalid-argument safety v1
 
 The private one-pointer entry point checks the output pointer before entering the lowered IR. A null pointer returns status 14, does not execute the IR body, and does not write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness exercises null-pointer rejection at both -O0 and -O2. This remains a private test ABI contract, not a public or production runtime interface.
+
+
+## Typed function arguments v1
+
+Verified IR functions now declare an ordered list of input types. This first slice supports I64 and Bool only. THXB's local-count field is used as the argument-slot count by the parameterized IR builder: LoadLocal reads a typed function argument and StoreLocal remains unsupported. The builder rejects argument-count mismatches and Unit parameters. The VM's execute_with_args initializes those local slots, enabling differential comparison without changing the behavior of the existing execute entry point.
+
+The private C ABI is int32_t fn(int64_t *output, typed_args...). It supports up to five input arguments in this spike; I64 maps to the platform's 64-bit integer ABI class and Bool maps to an 8-bit value corresponding to C bool. The output pointer remains the first argument and is validated before entering the IR. Function arguments are forwarded through every lowered source block, CFG edge, and checked-arithmetic continuation. Tests execute the generated x86-64 function at -O0 and -O2 and compare results/statuses with the VM for I64, Bool, and branch cases.
+
+This is deliberately not a complete public calling convention or ABI certification. The executable harness runs on x86-64 Linux only. AArch64 Linux CI builds and inspects the x86-64 object; it does not execute that object. Runtime integration, JIT, dynamic loading, stack arguments beyond the five-argument cap, and Android/Termux support remain out of scope.
