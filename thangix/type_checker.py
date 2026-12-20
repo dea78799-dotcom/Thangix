@@ -166,9 +166,10 @@ class TypeChecker:
                 )
                 self.scope.assign_exact(declaration.name, signature)
             methods_by_struct = {}
-            for declaration, method, struct_name in declarations:
+            for entry in declarations:
+                declaration, method = entry[:2]
                 if method:
-                    methods_by_struct.setdefault(struct_name, []).append(declaration)
+                    methods_by_struct.setdefault(entry[2], []).append(declaration)
             for struct_name, methods in methods_by_struct.items():
                 active_methods = [(method.name, method) for method in methods]
                 method_order, recursive_methods = function_dependency_plan(
