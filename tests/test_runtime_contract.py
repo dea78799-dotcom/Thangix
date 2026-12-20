@@ -245,5 +245,26 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
 
 
+
+    def test_nested_mutual_recursion_executes_with_shared_enclosing_scope(self):
+        source = (
+            "fn outer() {\n"
+            "  if true {\n"
+            "    fn is_even(n) {\n"
+            "      if n == 0 { return true }\n"
+            "      return is_odd(n - 1)\n"
+            "    }\n"
+            "    fn is_odd(n) {\n"
+            "      if n == 0 { return false }\n"
+            "      return is_even(n - 1)\n"
+            "    }\n"
+            "    return is_even(6)\n"
+            "  }\n"
+            "}\n"
+            "print(outer())"
+        )
+        self.assertEqual(self.execute(source), ["true"])
+
+
 if __name__ == "__main__":
     unittest.main()
