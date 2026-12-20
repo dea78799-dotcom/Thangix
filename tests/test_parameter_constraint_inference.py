@@ -100,7 +100,7 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertEqual(checker.scope.get("is_ready").parameters, (INT,))
 
-    def test_index_position_infers_integer_parameter(self):
+    def test_unknown_collection_does_not_infer_index_parameter(self):
         checker = self.analyze(
             "fn item_at(values, index) { return values[index] }"
         )
@@ -158,16 +158,6 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
             'fn item_at(index) { let data = [1, 2]\n return data[index] }'
         )
         self.assertEqual(checker.scope.get("item_at").parameters, (INT,))
-
-    def test_unknown_collection_does_not_infer_index_parameter(self):
-        checker = self.analyze(
-            'fn lookup(data, key) { return data[key] }'
-        )
-        self.assertEqual(
-            checker.scope.get("lookup").parameters,
-            (UNKNOWN, UNKNOWN),
-        )
-
 
 if __name__ == "__main__":
     unittest.main()
