@@ -189,7 +189,7 @@ class TypeChecker:
 
     def _function(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
-        self.scope = TypeScope(previous)
+        self.scope = TypeScope(self._snapshot_scope(previous))
         if method:
             self.scope.define("self", struct_type(struct_name))
         for parameter in declaration.parameters:
