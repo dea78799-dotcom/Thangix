@@ -1,6 +1,6 @@
 # Type System v1 — Acceptance Matrix
 
-**Candidate revision:** `c19a00918829cef46ac46ec5681371e5c37de6a2`  
+**Candidate revision:** `c5252cdd63fd86ceae1476391952adcac2dd54a2`  
 **Status:** Implementation candidate; not accepted for release.  
 **Scope:** Static analysis only. Runtime compatibility and Android/Termux validation remain release gates.
 
@@ -13,7 +13,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 | Expression inference | Literals, arrays, dictionaries, operators and indexing infer conservative types | `tests/test_type_checker.py` | Covered |
 | Operator diagnostics | Known incompatible operands produce stable diagnostics; Any/Unknown remain permissive | `tests/test_type_checker.py` | Covered |
 | Assignment and mutation | Reassignment and indexed writes widen or invalidate types without unsound narrowing | `tests/test_type_checker.py` | Covered |
-| Alias identity | Direct aliases, rebinding, sibling widening, captured returns, parameter forwarding, function rebinding, captured-source rebinding, stale-summary cleanup on binding replacement, and function-factory call rebinding preserve or invalidate provenance conservatively | `tests/test_type_checker.py` | Expanded regression added; exact-head CI pending |
+| Alias identity | Direct aliases, rebinding, sibling widening, captured returns, parameter forwarding, function rebinding, captured-source rebinding, stale-summary cleanup on binding replacement, function-factory call rebinding, and function rebinding from struct fields/method calls preserve or invalidate provenance conservatively | `tests/test_type_checker.py` | Expanded regression added; exact-head CI pending |
 | Function inference | Arity, parameter constraints, return unions, fallthrough Null, unreachable returns and recursive base cases | `tests/test_type_checker.py` | Covered |
 | Mutation effects | Mutating user functions, forwarding helpers, indexed writes, struct methods and struct-valued arguments invalidate caller-visible state conservatively | `tests/test_type_checker.py` | Covered |
 | Dynamic dispatch | Unknown/Any callees invalidate mutable collection arguments and tracked aliases | `tests/test_type_checker.py` | Covered on current candidate |
@@ -31,7 +31,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 
 1. Complete the Semantic Core → TypeChecker pipeline audit, including unsupported AST-node handling. CLI ordering now has a regression test proving Semantic Core diagnostics take precedence over type diagnostics.
 2. Add explicit instrumentation tests proving type analysis does not execute built-ins or external side effects.
-3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, removal of function return summaries that reference a replaced binding identity, and clearing stale summaries when a function variable is rebound from a factory call. The latest cleanup test is committed but awaits exact-head CI.
+3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, removal of function return summaries that reference a replaced binding identity, and clearing stale summaries when a function variable is rebound from a factory call, a struct field, or a method call. The latest cleanup test is committed but awaits exact-head CI.
 4. Run GitHub Actions on the exact final head across supported Python/OS targets. The new CLI regression tests have been committed but are not yet CI-validated.
 5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
 6. Review compatibility and diagnostics documentation against the implemented behavior.
