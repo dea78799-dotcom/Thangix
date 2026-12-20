@@ -133,6 +133,11 @@ class TypeScope:
             else:
                 scope.values[binding_name] = ANY
 
+    def invalidate_collection(self, name):
+        for scope, binding_name in self._collection_bindings(name):
+            scope.values[binding_name] = ANY
+            scope.collection_ids.pop(binding_name, None)
+
 
 class _FunctionSignature:
     def __init__(self, parameters, returns):
@@ -211,15 +216,13 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
-                        self.scope.define(node.name, self._scan_expression_type(node.initializer))
-                        if isinstance(node.initializer, ast.Variable):
-                            self.scope.bind_alias(node.name, node.initializer.name)
+                        value_type = self._scan_expression_type(node.initializer)
+                        self.scope.define(node.name, value_type)
+                        self._bind_collection_value(node.name, node.initializer, value_type)
                     elif isinstance(node, ast.Assign):
-                        self.scope.assign(node.name, self._scan_expression_type(node.value))
-                        if isinstance(node.value, ast.Variable):
-                            self.scope.bind_alias(node.name, node.value.name)
-                        else:
-                            self.scope.detach_alias(node.name)
+                        value_type = self._scan_expression_type(node.value)
+                        self.scope.assign(node.name, value_type)
+                        self._bind_collection_value(node.name, node.value, value_type)
                 finally:
                     self.location = previous_location
             self._collect_struct_field_writes(block)
@@ -425,6 +428,23 @@ class TypeChecker:
         finally:
             self.scope = previous
 
+    def _bind_collection_value(self, name, expression, value_type):
+        if isinstance(expression, ast.Variable):
+            self.scope.bind_alias(name, expression.name)
+            return
+        if not TypeScope._is_mutable_collection(value_type):
+            self.scope.detach_alias(name)
+            return
+        if isinstance(expression, ast.Index):
+            root = expression.collection
+            while isinstance(root, ast.Index):
+                root = root.collection
+            if isinstance(root, ast.Variable):
+                self.scope.invalidate_collection(root.name)
+            self.scope.assign_exact(name, ANY)
+            return
+        self.scope.detach_alias(name)
+
     def _statement(self, node):
         if isinstance(node, ast.Located):
             previous = self.location
@@ -440,16 +460,13 @@ class TypeChecker:
         elif isinstance(node, ast.Import):
             self.scope.define(node.name, module_type(node.name))
         elif isinstance(node, ast.Let):
-            self.scope.define(node.name, self._expression(node.initializer))
-            if isinstance(node.initializer, ast.Variable):
-                self.scope.bind_alias(node.name, node.initializer.name)
+            value_type = self._expression(node.initializer)
+            self.scope.define(node.name, value_type)
+            self._bind_collection_value(node.name, node.initializer, value_type)
         elif isinstance(node, ast.Assign):
             value_type = self._expression(node.value)
             self.scope.assign(node.name, value_type)
-            if isinstance(node.value, ast.Variable):
-                self.scope.bind_alias(node.name, node.value.name)
-            else:
-                self.scope.detach_alias(node.name)
+            self._bind_collection_value(node.name, node.value, value_type)
         elif isinstance(node, ast.Function):
             self.pending_functions[-1].append((node, False, self.location, None))
         elif isinstance(node, ast.Struct):
@@ -530,7 +547,7 @@ class TypeChecker:
 
     def _widen_nested_collection(self, node):
         if isinstance(node.collection, ast.Variable):
-            self.scope.assign(node.collection.name, ANY)
+            self.scope.invalidate_collection(node.collection.name)
         elif isinstance(node.collection, ast.Index):
             self._widen_nested_collection(node.collection)
 
@@ -888,15 +905,13 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
-                        self.scope.define(node.name, self._expression(node.initializer))
-                        if isinstance(node.initializer, ast.Variable):
-                            self.scope.bind_alias(node.name, node.initializer.name)
+                        value_type = self._expression(node.initializer)
+                        self.scope.define(node.name, value_type)
+                        self._bind_collection_value(node.name, node.initializer, value_type)
                     elif isinstance(node, ast.Assign):
-                        self.scope.assign(node.name, self._expression(node.value))
-                        if isinstance(node.value, ast.Variable):
-                            self.scope.bind_alias(node.name, node.value.name)
-                        else:
-                            self.scope.detach_alias(node.name)
+                        value_type = self._expression(node.value)
+                        self.scope.assign(node.name, value_type)
+                        self._bind_collection_value(node.name, node.value, value_type)
                     elif isinstance(node, ast.Set):
                         object_type = self._scan_expression_type(node.object)
                         if object_type.kind == "Struct":
