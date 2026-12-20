@@ -201,6 +201,7 @@ fn lower_call_instruction(
     let output_slot = builder.create_sized_stack_slot(StackSlotData::new(
         StackSlotKind::ExplicitSlot,
         8,
+        3,
     ));
     let output_ptr = builder.ins().stack_addr(types::I64, output_slot, 0);
     let mut call_args = Vec::with_capacity(args.len() + 1);
@@ -577,7 +578,7 @@ pub fn define_module(
 ) -> Result<(), LowerError> {
     source
         .verify()
-        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+        .map_err(|error| LowerError::InvalidIr(format!("{error:?}")))?;
     let mut function_ids = Vec::with_capacity(source.functions.len());
     let mut signatures = Vec::with_capacity(source.functions.len());
     for (index, function) in source.functions.iter().enumerate() {
