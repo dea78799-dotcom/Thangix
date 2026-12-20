@@ -947,48 +947,69 @@ class TypeChecker:
             if expected is not None:
                 self._record_parameter_constraint(node, expected)
 
-    def _collect_parameter_constraint_expressions(self, block):
-        for wrapped in block.statements:
-            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
-            previous_location = self.location
-            if isinstance(wrapped, ast.Located):
-                self.location = (wrapped.line, wrapped.column)
-            try:
-                if isinstance(node, ast.Let):
-                    self._expression(node.initializer)
-                elif isinstance(node, ast.Assign):
-                    self._expression(node.value)
-                elif isinstance(node, ast.Set):
-                    self._expression(node.object)
-                    self._expression(node.value)
-                elif isinstance(node, ast.IndexAssign):
-                    self._expression(node.collection)
-                    self._expression(node.index)
-                    self._expression(node.value)
-                elif isinstance(node, ast.ExpressionStatement):
-                    self._expression(node.expression)
-                elif isinstance(node, (ast.Return, ast.Throw)) and node.value is not None:
-                    self._expression(node.value)
-                elif isinstance(node, ast.If):
-                    self._expression(node.condition)
-                    self._collect_parameter_constraint_expressions(node.then_branch)
-                    if node.else_branch is not None:
-                        self._collect_parameter_constraint_expressions(node.else_branch)
-                elif isinstance(node, ast.While):
-                    self._expression(node.condition)
-                    self._collect_parameter_constraint_expressions(node.body)
-                elif isinstance(node, ast.For):
-                    self._expression(node.iterable)
-                    self._collect_parameter_constraint_expressions(node.body)
-                elif isinstance(node, ast.TryCatch):
-                    self._collect_parameter_constraint_expressions(node.try_branch)
-                    self._collect_parameter_constraint_expressions(node.catch_branch)
-                elif isinstance(node, ast.Block):
-                    self._collect_parameter_constraint_expressions(node)
-            except TypeAnalysisError:
-                continue
-            finally:
-                self.location = previous_location
+    def _collect_parameter_constraint_expressions(self, block, *, create_scope=False):
+        previous_scope = self.scope
+        if create_scope:
+            self.scope = TypeScope(previous_scope)
+        try:
+            for wrapped in block.statements:
+                node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+                previous_location = self.location
+                if isinstance(wrapped, ast.Located):
+                    self.location = (wrapped.line, wrapped.column)
+                try:
+                    if isinstance(node, ast.Let):
+                        self.scope.define(node.name, self._expression(node.initializer))
+                    elif isinstance(node, ast.Assign):
+                        self._expression(node.value)
+                        if node.name in self._active_parameter_constraints:
+                            self._parameter_constraint_conflicts.add(node.name)
+                        self.scope.assign(node.name, ANY)
+                    elif isinstance(node, ast.Set):
+                        self._expression(node.object)
+                        self._expression(node.value)
+                    elif isinstance(node, ast.IndexAssign):
+                        self._expression(node.collection)
+                        self._expression(node.index)
+                        self._expression(node.value)
+                    elif isinstance(node, ast.ExpressionStatement):
+                        self._expression(node.expression)
+                    elif isinstance(node, (ast.Return, ast.Throw)) and node.value is not None:
+                        self._expression(node.value)
+                    elif isinstance(node, ast.If):
+                        self._expression(node.condition)
+                        self._collect_parameter_constraint_expressions(node.then_branch, create_scope=True)
+                        if node.else_branch is not None:
+                            self._collect_parameter_constraint_expressions(node.else_branch, create_scope=True)
+                    elif isinstance(node, ast.While):
+                        self._expression(node.condition)
+                        self._collect_parameter_constraint_expressions(node.body, create_scope=True)
+                    elif isinstance(node, ast.For):
+                        iterable_type = self._expression(node.iterable)
+                        outer_scope = self.scope
+                        self.scope = TypeScope(outer_scope)
+                        self.scope.define(node.name, self._iterable_item_type(iterable_type))
+                        try:
+                            self._collect_parameter_constraint_expressions(node.body)
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.TryCatch):
+                        self._collect_parameter_constraint_expressions(node.try_branch, create_scope=True)
+                        outer_scope = self.scope
+                        self.scope = TypeScope(outer_scope)
+                        self.scope.define(node.catch_name, ANY)
+                        try:
+                            self._collect_parameter_constraint_expressions(node.catch_branch)
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.Block):
+                        self._collect_parameter_constraint_expressions(node, create_scope=True)
+                except TypeAnalysisError:
+                    continue
+                finally:
+                    self.location = previous_location
+        finally:
+            self.scope = previous_scope
 
     def _infer_parameter_types(self, declaration, *, method=False, struct_name=None):
         previous_scope = self.scope
