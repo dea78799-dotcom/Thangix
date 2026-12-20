@@ -57,9 +57,9 @@ jobs:
           readelf -h "$object" | grep -F "REL"
           readelf -h "$object" | grep -F "Advanced Micro Devices X86-64"
           symbols="$(readelf -Ws "$object")"
-          printf '%s\\n' "$symbols"
-          printf '%s\\n' "$symbols" | awk '$4 == "FUNC" && $5 == "GLOBAL" && $6 == "DEFAULT" && $8 == "thangix_spike_answer" { found=1 } END { exit !found }'
-          printf '%s\\n' "$symbols" | awk '$7 == "UND" && $5 == "GLOBAL" { print "unexpected undefined global symbol:", $0; found=1 } END { exit found }'
+          printf '%s\n' "$symbols"
+          printf '%s\n' "$symbols" | awk '$4 == "FUNC" && $5 == "GLOBAL" && $6 == "DEFAULT" && $8 == "thangix_spike_answer" { found=1 } END { exit !found }'
+          printf '%s\n' "$symbols" | awk '$7 == "UND" && $5 == "GLOBAL" { print "unexpected undefined global symbol:", $0; found=1 } END { exit found }'
           readelf -rW "$object"
       - name: Upload object and committed lockfile
         uses: actions/upload-artifact@v4
