@@ -114,6 +114,10 @@ pub fn define_function(
         let overflow_block = builder.create_block();
         builder.append_block_params_for_function_params(entry);
 
+        builder.switch_to_block(entry);
+        builder.append_block_params_for_function_params(entry);
+        let mut output_ptr = builder.block_params(entry)[0];
+
         builder.switch_to_block(overflow_block);
         let overflow_status =
             builder
@@ -122,7 +126,6 @@ pub fn define_function(
         builder.ins().return_(&[overflow_status]);
 
         builder.switch_to_block(entry);
-        let mut output_ptr = builder.block_params(entry)[0];
         let mut values: HashMap<ValueId, ClifValue> = HashMap::new();
         let mut value_types: HashMap<ValueId, ValueType> = HashMap::new();
         let mut ordered_values: Vec<ValueId> = Vec::new();
