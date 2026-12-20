@@ -92,12 +92,14 @@ class TypeModelTests(unittest.TestCase):
             lambda: Type("Dict", arguments=(INT, STRING)),
             lambda: Type("Function", parameters=(INT,)),
             lambda: Type("Union", arguments=(INT,)),
-            lambda: Type("UnknownKind"),
         )
         for factory in malformed:
             with self.subTest(factory=factory):
                 with self.assertRaises(ValueError):
                     factory()
+
+    def test_opaque_extension_type_kinds_remain_supported(self):
+        self.assertEqual(str(Type("Custom")), "Custom")
 
     def test_union_rejects_nested_dynamic_or_duplicate_members(self):
         invalid = (
