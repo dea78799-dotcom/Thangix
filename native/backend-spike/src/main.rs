@@ -459,6 +459,66 @@ mod tests {
             vm::Instruction::new(opcode, operand)
         }
 
+        fn next_seed(seed: &mut u64) -> u64 {
+            *seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            *seed
+        }
+
+        fn push_generated_int_expression(
+            code: &mut Vec<vm::Instruction>,
+            seed: &mut u64,
+            depth: usize,
+        ) {
+            let choice = next_seed(seed);
+            if depth == 0 || choice % 4 == 0 {
+                const VALUES: [i64; 10] = [
+                    i64::MIN,
+                    i64::MAX,
+                    -17,
+                    -3,
+                    -1,
+                    0,
+                    1,
+                    2,
+                    7,
+                    19,
+                ];
+                let index = ((choice >> 32) as usize) % VALUES.len();
+                code.push(instruction(vm::Opcode::ConstInt, VALUES[index]));
+                return;
+            }
+
+            push_generated_int_expression(code, seed, depth - 1);
+            push_generated_int_expression(code, seed, depth - 1);
+            let opcode = match next_seed(seed) % 3 {
+                0 => vm::Opcode::Add,
+                1 => vm::Opcode::Sub,
+                _ => vm::Opcode::Mul,
+            };
+            code.push(instruction(opcode, 0));
+        }
+
+        fn push_generated_bool_expression(
+            code: &mut Vec<vm::Instruction>,
+            seed: &mut u64,
+            depth: usize,
+        ) {
+            push_generated_int_expression(code, seed, depth);
+            push_generated_int_expression(code, seed, depth);
+            let opcode = match next_seed(seed) % 4 {
+                0 => vm::Opcode::Equal,
+                1 => vm::Opcode::Less,
+                2 => vm::Opcode::LessEqual,
+                _ => vm::Opcode::GreaterEqual,
+            };
+            code.push(instruction(opcode, 0));
+            if next_seed(seed) & 1 == 1 {
+                code.push(instruction(vm::Opcode::Not, 0));
+            }
+        }
+
         #[test]
         fn generated_x86_64_code_matches_vm_for_supported_thxb_programs() {
             let cases: Vec<(&str, Vec<vm::Instruction>)> = vec![
@@ -657,6 +717,46 @@ mod tests {
                 instruction(vm::Opcode::Halt, 0),
             ];
             assert_program_parity("chained arithmetic SSA values", &chained_arithmetic);
+        }
+
+        #[test]
+        fn seeded_generated_expressions_match_vm_within_fixed_bounds() {
+            const ARITHMETIC_CASES: usize = 64;
+            const COMPARISON_CASES: usize = 32;
+            const BOOLEAN_CASES: usize = 16;
+            const MAX_EXPRESSION_DEPTH: usize = 3;
+            const MAX_PROGRAM_INSTRUCTIONS: usize = 128;
+
+            let mut seed = 0x5448_414e_4749_585f_u64;
+
+            for case_index in 0..ARITHMETIC_CASES {
+                let mut code = Vec::new();
+                push_generated_int_expression(&mut code, &mut seed, MAX_EXPRESSION_DEPTH);
+                code.push(instruction(vm::Opcode::Halt, 0));
+                assert!(code.len() <= MAX_PROGRAM_INSTRUCTIONS);
+                assert_program_parity(&format!("generated arithmetic expression {case_index}"), &code);
+            }
+
+            for case_index in 0..COMPARISON_CASES {
+                let mut code = Vec::new();
+                push_generated_bool_expression(&mut code, &mut seed, MAX_EXPRESSION_DEPTH);
+                code.push(instruction(vm::Opcode::Halt, 0));
+                assert!(code.len() <= MAX_PROGRAM_INSTRUCTIONS);
+                assert_program_parity(&format!("generated comparison expression {case_index}"), &code);
+            }
+
+            for case_index in 0..BOOLEAN_CASES {
+                let mut code = Vec::new();
+                push_generated_bool_expression(&mut code, &mut seed, MAX_EXPRESSION_DEPTH);
+                push_generated_bool_expression(&mut code, &mut seed, MAX_EXPRESSION_DEPTH);
+                code.push(instruction(vm::Opcode::Equal, 0));
+                if case_index % 2 == 0 {
+                    code.push(instruction(vm::Opcode::Not, 0));
+                }
+                code.push(instruction(vm::Opcode::Halt, 0));
+                assert!(code.len() <= MAX_PROGRAM_INSTRUCTIONS);
+                assert_program_parity(&format!("generated boolean composition {case_index}"), &code);
+            }
         }
     }
 
