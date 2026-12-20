@@ -850,9 +850,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_returned_captured_collection_alias_widens_original_binding(self):
         source = (
-            'let values = [1]\\n'
-            'fn get_values() { return values }\\n'
-            'let alias = get_values()\\n'
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'let alias = get_values()\n'
             'push(alias, "text")'
         )
         checker = TypeChecker()
@@ -864,10 +864,10 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_returned_collection_alias_through_helper_widens_original_binding(self):
         source = (
-            'let values = [1]\\n'
-            'fn get_values() { return values }\\n'
-            'fn forward_values() { return get_values() }\\n'
-            'let alias = forward_values()\\n'
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn forward_values() { return get_values() }\n'
+            'let alias = forward_values()\n'
             'push(alias, "text")'
         )
         checker = TypeChecker()
