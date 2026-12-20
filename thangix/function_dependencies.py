@@ -128,22 +128,7 @@ def function_dependency_plan(functions, builtins, *, method_receiver=None):
     reverse = [set() for _ in functions]
 
     for index, (_, declaration) in enumerate(functions):
-        shadowed = _shadowed_names(declaration)
-        for node in _iter_nodes(declaration.body):
-            if isinstance(node, ast.Call):
-                target_name = node.name
-                if target_name in builtins or target_name in shadowed:
-                    continue
-            elif (
-                method_receiver is not None
-                and isinstance(node, ast.MethodCall)
-                and isinstance(node.object, ast.Variable)
-                and node.object.name == method_receiver
-                and method_receiver not in shadowed
-            ):
-                target_name = node.name
-            else:
-                continue
+        for target_name in _scoped_dependencies(declaration, builtins, method_receiver):
             target = name_to_index.get(target_name)
             if target is None:
                 continue
