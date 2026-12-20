@@ -49,7 +49,7 @@ Int and Float remain distinct. Both are numeric for arithmetic. Python bool must
 - Array<T>: array whose element type is T; heterogeneous arrays use a union element type.
 - Dict<String, T>: dictionary with string keys and value type T.
 - Struct<Name>: nominal type for one declared Thangix struct.
-- Function<Parameters, Return>: known function arity and inferred return type; parameter types remain Unknown until the language has declared parameter types or reliable constraints.
+- Function<Parameters, Return>: known function arity, inferred return type, and parameter types inferred only from reliable constraints visible in the function body; unconstrained or conflicting parameters remain Unknown.
 - Module<Name>: trusted standard-library module.
 - Union<A, B, ...>: normalized set of possible types.
 - Any: intentionally dynamic or unsupported type information.
