@@ -257,6 +257,6 @@ pub fn define_function(
 
     module
         .define_function(function_id, &mut context)
-        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+        .map_err(|error| LowerError::InvalidIr(format!("{error:?}")))?;
     Ok(())
 }
