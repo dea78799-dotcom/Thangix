@@ -165,6 +165,53 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             analyze_types(program)
         self.assertEqual(caught.exception.code, "E5101")
 
+    def test_array_mutation_widens_all_direct_aliases(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let values = [1]\n'
+            'let alias = values\n'
+            'push(alias, "text")'
+        ).tokenize()).parse())
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("alias"), expected)
+
+    def test_dictionary_mutation_widens_all_direct_aliases(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let values = {"a": 1}\n'
+            'let alias = values\n'
+            'alias["b"] = "text"'
+        ).tokenize()).parse())
+        expected = record_of({"a": INT, "b": STRING})
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("alias"), expected)
+
+    def test_alias_reassignment_tracks_new_collection_identity(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let values = [1]\n'
+            'let other = [2]\n'
+            'let alias = other\n'
+            'alias = values\n'
+            'push(alias, "text")'
+        ).tokenize()).parse())
+        widened = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), widened)
+        self.assertEqual(checker.scope.get("alias"), widened)
+        self.assertEqual(checker.scope.get("other"), array_of(INT))
+
+    def test_rebinding_alias_to_new_collection_detaches_identity(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let values = [1]\n'
+            'let alias = values\n'
+            'alias = [2]\n'
+            'push(alias, "text")'
+        ).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+        self.assertEqual(checker.scope.get("alias"), array_of(union_of(INT, STRING)))
+
     def test_type_error_has_statement_location(self):
         program = Parser(Lexer('let value = 1\nprint(value + "x")').tokenize()).parse()
         with self.assertRaises(TypeAnalysisError) as caught:
