@@ -58,13 +58,31 @@ A successful x86-64 CI build on an x86-64 runner is insufficient evidence for th
 
 This is a qualitative comparison, not a benchmark. No performance or binary-size advantage is claimed.
 
+## Verified IR lowering slice
+
+The next implementation stage is deliberately bounded. It consumes the existing target-independent `native/thangix-core/src/ir.rs` model by source inclusion, without adding Cranelift to the core crate's dependency graph.
+
+Current supported lowering:
+- Single basic block with no block parameters.
+- `ConstI64` and `ConstBool`.
+- Signed checked add, subtract, multiply, and negate.
+- Integer equality, boolean equality, signed integer comparisons, and boolean negation.
+- Scalar return values and unit return.
+- A private object-function ABI of `i32 fn(i64 *output)`: zero means success; status 13 preserves the current VM arithmetic-overflow status.
+
+Checked arithmetic uses Cranelift's signed overflow-result instructions and branches to a status-return block. It must never silently wrap. Values needed after an overflow check are explicitly passed through the continuation block's parameters.
+
+Explicitly rejected for this slice:
+- Multi-block CFGs, branches, jumps, and block parameters.
+- Locals, division, remainder, calls, memory access, and host capabilities.
+- Runtime loading or execution of emitted machine code.
+
+The next lowering stage must implement CFG edges and block arguments, then prove parity against the VM before any runtime integration.
+
 ## Required executable spike
 
-The implementation must remain isolated from `thangix-core` and must not be linked into the runtime.
-
-Minimum prototype:
-1. Construct a Cranelift object module for the explicit target triple `x86_64-unknown-linux-gnu`.
-2. Define one exported function with a deterministic integer result.
+1. Construct a Cranelift object module for `x86_64-unknown-linux-gnu`.
+2. Lower a verified Thangix IR scalar function.
 3. Emit relocatable object bytes to a file.
 4. Inspect the artifact and assert ELF format and x86-64 machine architecture.
 5. Run the same test from an AArch64 Linux CI runner.
@@ -80,6 +98,8 @@ Do not execute generated machine code in this spike. Do not add JIT, executable 
 - [x] x86-64 Linux host emits a valid x86-64 ELF relocatable object.
 - [x] AArch64 Linux host emits the same target architecture object.
 - [ ] Termux/AArch64 device build is tested before Android/Termux support is claimed.
+- [ ] Verified IR lowering supports the full verified IR control-flow model.
+- [x] Single-block scalar lowering preserves checked signed-overflow status.
 - [x] Object metadata is checked; generated code is not executed.
 - [x] Existing Native Core remains buildable at Rust 1.74; no MSRV change was made.
 - [x] No runtime, CLI, Python fallback, Type System, or public language semantics change.
@@ -90,8 +110,8 @@ Do not execute generated machine code in this spike. Do not add JIT, executable 
 
 ## Prototype status
 
-An isolated executable prototype exists at `native/backend-spike`. It emits a deterministic exported function returning 42 and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID from the object header. The CI workflow runs this on x86-64 Linux and AArch64 Linux hosts, then independently checks the artifact with `readelf`.
+The isolated prototype lives at `native/backend-spike`. It now lowers a verified single-block scalar IR function, emits a deterministic exported function, and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID. The object is inspected by `readelf`; generated machine code is not executed.
 
-The committed lockfile was recovered from the successful CI artifact and compared byte-for-byte between the two host jobs. Both copies were identical (SHA-256: `9db0c48c273ac7673620677da7012745feb341b1652833bb784812b117c795e1`). The workflow no longer regenerates dependencies; it uses `cargo test --locked` and `cargo run --locked`.
+The committed lockfile was recovered from the successful CI artifact and compared byte-for-byte between the two host jobs. Both copies were identical (SHA-256: `9db0c48c273ac7673620677da7012745feb341b1652833bb784812b117c795e1`). The workflow uses `cargo test --locked` and `cargo run --locked`.
 
-Android/Termux remains untested. NB-3 is not complete until a separate Termux device acceptance test is completed and the remaining production dependency/MSRV decision is made.
+Android/Termux remains untested. NB-3 is not complete until a separate Termux device acceptance test is completed, the remaining production dependency/MSRV decision is made, and full CFG lowering is validated.
