@@ -19,6 +19,7 @@ pub enum BuildError {
     UnsupportedLocals,
     FunctionParameterCountMismatch { expected: usize, actual: usize },
     UnsupportedFunctionParameterType { index: usize },
+    TooManyFunctionParams,
     StackUnderflow { instruction: usize },
     TypeMismatch { instruction: usize },
     StackShapeMismatch { block: BlockId },
