@@ -491,5 +491,25 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second").return_type, UNKNOWN)
 
 
+    def test_forward_call_to_later_function_remains_unknown_in_v1(self):
+        source = (
+            'fn caller() { return callee() }\\n'
+            'fn callee() { return 7 }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("callee").return_type, INT)
+
+    def test_call_to_previously_declared_function_infers_return_type(self):
+        source = (
+            'fn callee() { return 7 }\\n'
+            'fn caller() { return callee() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, INT)
+
+
 if __name__ == "__main__":
     unittest.main()
