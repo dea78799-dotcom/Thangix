@@ -18,7 +18,7 @@ The initial implementation supports the following evidence:
 - Subtraction, multiplication, division, and remainder constrain direct parameter operands to `Union<Int, Float>`.
 - Addition constrains a direct parameter operand when the peer operand establishes a compatible numeric or String type.
 - Ordered comparisons constrain a direct parameter operand to the known peer type when that peer is Int, Float, or String.
-- An index expression constrains a direct parameter used as the index to Int.
+- An index expression constrains a direct parameter used as the index to Int for arrays/strings or String for dictionaries, but only when the collection type is known and all possible collection members agree.
 - Calls to reviewed built-ins, standard-module functions, or already-inferred user functions propagate their declared/inferred parameter type to a direct parameter argument.
 
 Constraints are collected from expressions in the function body, including nested lexical blocks, branches, loops, and try/catch branches. The checker does not execute user code.
@@ -58,7 +58,7 @@ The first version does not infer:
 
 - A parameter's type from only its return position or identity use.
 - A relationship between two unknown parameters.
-- Collection element/value types from arbitrary indexing constraints.
+- Collection element/value types from arbitrary indexing constraints or unknown collection receivers.
 - Types through aliases, dynamic callees, or computed expressions.
 - A stable type for a parameter that is reassigned.
 - A type when multiple constraints conflict.
@@ -67,6 +67,6 @@ When the checker cannot prove the binding or expected type, it keeps `Unknown`.
 
 ## 7. Regression requirements
 
-The test suite covers numeric operators, unary negation, built-in constraints, propagation through known callees, incompatible call arguments, conflicting constraints, unconstrained identity functions, recursive functions, struct methods, ordered comparisons, index positions, parameter reassignment, and lexical shadowing.
+The test suite covers numeric operators, unary negation, built-in constraints, propagation through known callees, incompatible call arguments, conflicting constraints, unconstrained identity functions, recursive functions, struct methods, ordered comparisons, array and dictionary index positions (including indexed assignment), unknown collection receivers, parameter reassignment, and lexical shadowing.
 
 Acceptance requires the complete unit suite and every `.thx` example to pass on the exact implementation head in all configured GitHub Actions environments. The diff must remain limited to static analysis, tests, and documentation.
