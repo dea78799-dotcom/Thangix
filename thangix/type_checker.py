@@ -105,6 +105,8 @@ class TypeChecker:
         self._active_parameter_scope = None
         self._parameter_constraint_conflicts = set()
         self._active_parameter_aliases = None
+        self._active_parameter_mutation_effects = None
+        self._function_mutation_effects = {}
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -446,6 +448,13 @@ class TypeChecker:
                 return callee_type
             if callee_type.kind == "Function":
                 signature = _FunctionSignature(callee_type.parameters, callee_type.return_type)
+                callee_scope = self._binding_scope(node.name)
+                mutated_indices = self._function_mutation_effects.get(
+                    (callee_scope, node.name), ()
+                )
+                for index in mutated_indices:
+                    if index < len(node.arguments):
+                        self._mark_parameter_mutation(node.arguments[index])
                 self._constrain_call_parameters(node.arguments, signature)
                 return self._check_signature(node.name, signature, argument_types)
             return UNKNOWN
@@ -929,7 +938,10 @@ class TypeChecker:
     def _mark_parameter_mutation(self, node):
         if self._active_parameter_aliases is None:
             return
-        self._parameter_constraint_conflicts.update(self._parameter_aliases(node))
+        aliases = self._parameter_aliases(node)
+        self._parameter_constraint_conflicts.update(aliases)
+        if self._active_parameter_mutation_effects is not None:
+            self._active_parameter_mutation_effects.update(aliases)
 
     def _binding_scope(self, name):
         scope = self.scope
@@ -1093,6 +1105,7 @@ class TypeChecker:
         previous_parameter_scope = self._active_parameter_scope
         previous_conflicts = self._parameter_constraint_conflicts
         previous_aliases = self._active_parameter_aliases
+        previous_mutation_effects = self._active_parameter_mutation_effects
         previous_fields = {
             name: dict(fields) for name, fields in self.struct_field_types.items()
         }
@@ -1101,6 +1114,7 @@ class TypeChecker:
         self._active_parameter_constraints = constraints
         self._parameter_constraint_conflicts = set()
         self._active_parameter_aliases = {}
+        self._active_parameter_mutation_effects = set()
         if method:
             self.scope.define("self", struct_type(struct_name))
         for name in declaration.parameters:
@@ -1108,6 +1122,13 @@ class TypeChecker:
         self._active_parameter_scope = self.scope
         try:
             self._collect_parameter_constraint_expressions(declaration.body)
+            if not method:
+                mutated_indices = tuple(
+                    index
+                    for index, name in enumerate(declaration.parameters)
+                    if name in self._active_parameter_mutation_effects
+                )
+                self._function_mutation_effects[(previous_scope, declaration.name)] = mutated_indices
             return tuple(
                 UNKNOWN if name in self._parameter_constraint_conflicts else constraints[name]
                 for name in declaration.parameters
@@ -1118,6 +1139,7 @@ class TypeChecker:
             self._active_parameter_scope = previous_parameter_scope
             self._parameter_constraint_conflicts = previous_conflicts
             self._active_parameter_aliases = previous_aliases
+            self._active_parameter_mutation_effects = previous_mutation_effects
             self.struct_field_types = previous_fields
 
     def _infer_function_signature(self, declaration, *, method=False, struct_name=None):
