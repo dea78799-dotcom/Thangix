@@ -60,20 +60,20 @@ Acyclic functions use the already-established dependency-first inference order. 
 
 No parameter type is inferred solely from a caller's actual argument. No runtime parameter checks are added.
 
-## 6. Conservative boundaries
+## 7. Conservative boundaries
 
 The first version does not infer:
 
 - A parameter's type from only its return position or identity use.
 - A relationship between two unknown parameters.
 - Collection element/value types from arbitrary indexing constraints or unknown collection receivers.
-- Types through aliases, dynamic callees, or computed expressions.
+- Return aliases through nested collection paths, struct fields, arbitrary computed expressions, or recursive alias-summary cycles.
 - A stable type for a parameter that is reassigned.
 - A type when multiple constraints conflict.
 
 When the checker cannot prove the binding or expected type, it keeps `Unknown`.
 
-## 7. Regression requirements
+## 8. Regression requirements
 
 The test suite covers numeric operators, unary negation, built-in constraints, propagation through known callees, incompatible call arguments, conflicting constraints, unconstrained identity functions, recursive functions, struct methods, ordered comparisons, array and dictionary index positions (including indexed assignment), unknown collection receivers, parameter reassignment, and lexical shadowing.
 
