@@ -38,7 +38,7 @@ The implementation uses the existing assignability relation and normalized type 
 
 ## 4. Mutation and lexical scope
 
-A parameter reassigned in its function body is not assigned a stable inferred contract in v1; its inferred type remains `Unknown`. A parameter whose collection value is mutated through indexed assignment or `push` also remains `Unknown`, including mutation through a local variable alias. These operations can change the collection's element type under the dynamic runtime.
+A parameter reassigned in its function body is not assigned a stable inferred contract in v1; its inferred type remains `Unknown`. A parameter whose collection value is mutated through indexed assignment or `push` also remains `Unknown`, including mutation through a local variable alias. Mutation effects from already-inferred direct user-function callees are propagated to their caller's corresponding argument. These operations can change the collection's element type under the dynamic runtime.
 
 Constraint attribution is binding-aware. A variable reference contributes evidence only when lexical lookup resolves to the active parameter binding. A nested local with the same name must not constrain the outer parameter. A same-scope declaration that replaces a parameter binding conservatively disables inference for that parameter.
 
