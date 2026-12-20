@@ -568,7 +568,7 @@ class TypeChecker:
     @staticmethod
     def _nested_alias_source(summary):
         if summary is None:
-            return ("unknown", None)
+            return None
         kind, value = summary
         if kind == "parameter":
             return ("nested_parameter", value)
@@ -578,7 +578,7 @@ class TypeChecker:
             sources = []
             for source in value:
                 nested = TypeChecker._nested_alias_source(source)
-                if nested not in sources:
+                if nested is not None and nested not in sources:
                     sources.append(nested)
             return ("ambiguous", tuple(sources))
         if kind in ("nested_parameter", "nested_binding", "nested_field", "unknown", "fresh"):
@@ -622,6 +622,8 @@ class TypeChecker:
                     scope = scope.parent
             if TypeScope._is_mutable_collection(binding.values[expression.name]):
                 return ("fresh", None)
+            if binding.values[expression.name] in (ANY, UNKNOWN):
+                return ("unknown", None)
             return None
         if isinstance(expression, (ast.ArrayLiteral, ast.DictionaryLiteral)):
             return ("fresh", None)
@@ -639,12 +641,17 @@ class TypeChecker:
                     parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
                     if parameter_index is not None:
                         return ("nested_parameter", parameter_index)
-                    if (
-                        self._active_return_parameter_ids is None
-                        or binding_id in (self._active_return_captured_binding_ids or set())
-                    ):
-                        return ("nested_binding", binding_id)
-                    return ("fresh", None)
+                    value_type = binding.values[root.name]
+                    if TypeScope._is_mutable_collection(value_type):
+                        if (
+                            self._active_return_parameter_ids is None
+                            or binding_id in (self._active_return_captured_binding_ids or set())
+                        ):
+                            return ("nested_binding", binding_id)
+                        return ("fresh", None)
+                    if value_type in (ANY, UNKNOWN):
+                        return ("unknown", None)
+                    return None
             if isinstance(root, ast.Get):
                 return ("nested_field", root.name)
             return ("unknown", None)
@@ -763,13 +770,13 @@ class TypeChecker:
                     self.scope.detach_alias(name)
                     self.scope.set_alias_source(name, summary)
                     return
-                if kind == "nested_binding" and TypeScope._is_mutable_collection(value_type):
+                if kind == "nested_binding":
                     self.scope.invalidate_collection_by_id(value)
                     self.scope.assign_exact(name, ANY)
                     self.scope.detach_alias(name)
                     self.scope.set_alias_source(name, summary)
                     return
-                if kind == "nested_field" and TypeScope._is_mutable_collection(value_type):
+                if kind == "nested_field":
                     self._invalidate_struct_field(value)
                     self.scope.assign_exact(name, ANY)
                     self.scope.detach_alias(name)
@@ -1909,8 +1916,16 @@ class TypeChecker:
                             value_type = self._expression(node.value)
                             alias_source = self._collection_alias_source(node.value)
                             if (
+                                not TypeScope._is_mutable_collection(value_type)
+                                and value_type not in (ANY, UNKNOWN)
+                            ):
+                                alias_source = None
+                            if (
                                 alias_source is None
-                                and TypeScope._is_mutable_collection(value_type)
+                                and (
+                                    TypeScope._is_mutable_collection(value_type)
+                                    or value_type in (ANY, UNKNOWN)
+                                )
                                 and isinstance(node.value, (ast.Index, ast.Get, ast.MethodCall, ast.Call))
                             ):
                                 alias_source = ("unknown", None)
