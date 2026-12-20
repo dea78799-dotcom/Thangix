@@ -184,9 +184,9 @@ impl std::error::Error for VerifyError {}
 impl Function {
     /// Verify the complete function before it is passed to a machine-code backend.
     ///
-    /// Values are block-local: cross-block values must be passed explicitly through
-    /// target block parameters. This keeps dominance and SSA use-def rules simple
-    /// and makes every control-flow edge independently verifiable.
+    /// Computed values are block-local and must cross CFG edges through target
+    /// block parameters. Immutable function parameters are explicit inputs and
+    /// may be referenced from any block through FunctionParam instructions.
     pub fn verify(&self) -> Result<(), VerifyError> {
         if self.blocks.is_empty() {
             return Err(VerifyError::EmptyFunction);
