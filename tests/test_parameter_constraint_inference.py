@@ -140,6 +140,38 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertIs(checker.scope.get("change").parameters[0], UNKNOWN)
 
+    def test_array_push_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(values) { let text = string.join("", values)\n'
+            'push(values, 1)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
+
+    def test_array_push_through_local_alias_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(values) { let text = string.join("", values)\n'
+            'let alias = values\n push(alias, 1)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
+
+    def test_array_index_assignment_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn replace_first(values) { let text = string.join("", values)\n'
+            'values[0] = 1\n return text }'
+        )
+        self.assertIs(checker.scope.get("replace_first").parameters[0], UNKNOWN)
+
+    def test_list_module_push_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\n import list\n'
+            'fn append(values) { let text = string.join("", values)\n'
+            'list.push(values, 1)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
+
 
     def test_dictionary_index_infers_string_parameter(self):
         checker = self.analyze(
