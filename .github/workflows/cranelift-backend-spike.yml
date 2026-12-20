@@ -81,6 +81,13 @@ jobs:
             }
             END { exit found }
           '
+          printf '%s\n' "$symbols" | awk '
+            $4 == "FUNC" && $5 == "LOCAL" && $6 == "DEFAULT" && $8 ~ /^thangix_spike_function_[0-9]+$/ {
+              if ($3 + 0 <= 0 || $7 == "UND") exit 1
+              found++
+            }
+            END { exit !(found >= 1) }
+          '
 
           relocations="$(readelf -rW "$object")"
           printf '%s\n' "$relocations"
