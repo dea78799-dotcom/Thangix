@@ -8,7 +8,7 @@ Build a Cranelift `ObjectModule` for the explicit target `x86_64-unknown-linux-g
 
 The current lowering covers the verified IR control-flow model: multiple basic blocks, unconditional jumps, boolean branches, block parameters, and loop backedges. It supports integer/boolean expressions, checked signed arithmetic, comparisons, boolean negation, and scalar/unit returns. Overflow returns the existing execution status code 13.
 
-Generated machine code is never executed.
+On x86-64 Linux only, CI links and executes generated test functions in a short-lived parity harness and compares results/status codes with the existing VM. The harness is test-only; generated code is not loaded by the Thangix runtime. AArch64 CI builds and inspects the x86-64 object but does not execute it.
 
 ## Toolchain boundary
 
