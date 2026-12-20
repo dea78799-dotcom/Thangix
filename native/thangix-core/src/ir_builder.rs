@@ -1,7 +1,7 @@
-//! Converts the verified THXB v1 stack bytecode into typed SSA-style IR.
+//! Converts verified THXB v1 stack bytecode into typed SSA-style IR.
 //!
-//! The first builder deliberately accepts only operations represented by IR v1.
-//! Locals and integer division/remainder remain explicit unsupported cases.
+//! IR v1 intentionally excludes locals and integer division/remainder. The
+//! builder rejects those operations rather than approximating their semantics.
 
 use crate::bytecode::{decode_program, DecodeError, DecodedProgram};
 use crate::ir::{
@@ -9,8 +9,8 @@ use crate::ir::{
     IntCompare, Terminator, ValueId, ValueType, VerifyError, MAX_IR_BLOCK_PARAMS, MAX_IR_BLOCKS,
     MAX_IR_INSTRUCTIONS, MAX_IR_VALUES,
 };
-use crate::vm::Opcode;
-use std::collections::VecDeque;
+use crate::vm::{Instruction, Opcode, MAX_INSTRUCTIONS};
+use std::collections::{HashMap, VecDeque};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildError {
@@ -26,6 +26,7 @@ pub enum BuildError {
     TooManyInstructions,
     TooManyValues,
     UnreachableBlock(BlockId),
+    InconsistentReturnType,
     InvalidIr(VerifyError),
 }
 
@@ -50,8 +51,9 @@ fn block_for_instruction(
     let index = *instruction_to_block
         .get(instruction)
         .ok_or(BuildError::InvalidControlFlow { instruction })?;
-    let id = u32::try_from(index).map_err(|_| BuildError::TooManyBlocks)?;
-    Ok(BlockId(id))
+    Ok(BlockId(
+        u32::try_from(index).map_err(|_| BuildError::TooManyBlocks)?,
+    ))
 }
 
 fn pop_type(stack: &mut Vec<ValueType>, instruction: usize) -> Result<ValueType, BuildError> {
@@ -65,10 +67,11 @@ fn require_type(
     expected: ValueType,
     instruction: usize,
 ) -> Result<(), BuildError> {
-    if actual != expected {
-        return Err(BuildError::TypeMismatch { instruction });
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(BuildError::TypeMismatch { instruction })
     }
-    Ok(())
 }
 
 fn merge_stack(
@@ -92,11 +95,9 @@ fn merge_stack(
 }
 
 fn transfer_types(
-    instructions: &[crate::vm::Instruction],
+    code: &[Instruction],
     range: BlockRange,
     initial: &[ValueType],
-    block_index: usize,
-    ranges: &[BlockRange],
     instruction_to_block: &[usize],
     incoming: &mut [Option<Vec<ValueType>>],
     queue: &mut VecDeque<usize>,
@@ -105,7 +106,7 @@ fn transfer_types(
     let last = range.end - 1;
 
     for pc in range.start..=last {
-        let instruction = instructions[pc];
+        let instruction = code[pc];
         match instruction.opcode {
             Opcode::ConstInt => stack.push(ValueType::I64),
             Opcode::ConstBool => stack.push(ValueType::Bool),
@@ -141,66 +142,66 @@ fn transfer_types(
             Opcode::Jump => {
                 let target = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                let target_block = instruction_to_block[target];
-                merge_stack(incoming, queue, target_block, &stack)?;
+                merge_stack(incoming, queue, instruction_to_block[target], &stack)?;
                 return Ok(());
             }
             Opcode::JumpIfFalse => {
                 require_type(pop_type(&mut stack, pc)?, ValueType::Bool, pc)?;
                 let target = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                let target_block = instruction_to_block[target];
-                merge_stack(incoming, queue, target_block, &stack)?;
+                merge_stack(incoming, queue, instruction_to_block[target], &stack)?;
                 let fallthrough = pc + 1;
-                if fallthrough >= instructions.len() {
+                if fallthrough >= code.len() {
                     return Err(BuildError::InvalidControlFlow { instruction: pc });
                 }
-                let fallthrough_block = instruction_to_block[fallthrough];
-                merge_stack(incoming, queue, fallthrough_block, &stack)?;
+                merge_stack(
+                    incoming,
+                    queue,
+                    instruction_to_block[fallthrough],
+                    &stack,
+                )?;
                 return Ok(());
             }
             Opcode::Halt => return Ok(()),
-            Opcode::Div | Opcode::Mod => {
-                return Err(BuildError::UnsupportedOpcode(instruction.opcode));
-            }
-            Opcode::LoadLocal | Opcode::StoreLocal => {
+            Opcode::Div | Opcode::Mod | Opcode::LoadLocal | Opcode::StoreLocal => {
                 return Err(BuildError::UnsupportedOpcode(instruction.opcode));
             }
         }
     }
 
-    if range.end < instructions.len() {
-        let next_block = instruction_to_block[range.end];
-        if next_block == block_index {
-            return Err(BuildError::InvalidControlFlow {
-                instruction: range.end,
-            });
-        }
-        merge_stack(incoming, queue, next_block, &stack)?;
-    } else {
+    if range.end >= code.len() {
         return Err(BuildError::InvalidControlFlow { instruction: last });
     }
-
-    let _ = ranges;
-    Ok(())
+    merge_stack(
+        incoming,
+        queue,
+        instruction_to_block[range.end],
+        &stack,
+    )
 }
 
 fn next_value(next: &mut u32) -> Result<ValueId, BuildError> {
+    if *next as usize >= MAX_IR_VALUES {
+        return Err(BuildError::TooManyValues);
+    }
     let value = ValueId(*next);
     *next = next.checked_add(1).ok_or(BuildError::TooManyValues)?;
     Ok(value)
 }
 
 fn emit(
-    instructions: &mut Vec<IrInstruction>,
+    output: &mut Vec<IrInstruction>,
     next: &mut u32,
+    types: &mut HashMap<ValueId, ValueType>,
     kind: InstructionKind,
+    ty: ValueType,
 ) -> Result<ValueId, BuildError> {
-    if instructions.len() >= MAX_IR_INSTRUCTIONS {
+    if output.len() >= MAX_IR_INSTRUCTIONS {
         return Err(BuildError::TooManyInstructions);
     }
     let result = next_value(next)?;
-    instructions.push(IrInstruction { result, kind });
+    output.push(IrInstruction { result, kind });
+    types.insert(result, ty);
     Ok(result)
 }
 
@@ -214,9 +215,12 @@ fn build_blocks(
     let mut blocks = Vec::with_capacity(ranges.len());
     let mut total_params = 0_usize;
     let mut total_instructions = 0_usize;
+    let mut function_result = None;
 
     for (block_index, range) in ranges.iter().copied().enumerate() {
-        let block_id = BlockId(u32::try_from(block_index).map_err(|_| BuildError::TooManyBlocks)?);
+        let block_id = BlockId(
+            u32::try_from(block_index).map_err(|_| BuildError::TooManyBlocks)?,
+        );
         let stack_types = incoming[block_index]
             .as_ref()
             .ok_or(BuildError::UnreachableBlock(block_id))?;
@@ -227,12 +231,14 @@ fn build_blocks(
             stack_types.len()
         });
         let mut stack = Vec::with_capacity(stack_types.len());
+        let mut value_types = HashMap::new();
 
         if block_index != 0 {
             for ty in stack_types {
                 let value = next_value(&mut next)?;
                 params.push(BlockParam { value, ty: *ty });
                 stack.push(value);
+                value_types.insert(value, *ty);
             }
         }
 
@@ -253,7 +259,9 @@ fn build_blocks(
                     let value = emit(
                         &mut output,
                         &mut next,
+                        &mut value_types,
                         InstructionKind::ConstI64(instruction.operand),
+                        ValueType::I64,
                     )?;
                     stack.push(value);
                 }
@@ -261,51 +269,99 @@ fn build_blocks(
                     let value = emit(
                         &mut output,
                         &mut next,
+                        &mut value_types,
                         InstructionKind::ConstBool(instruction.operand == 1),
+                        ValueType::Bool,
                     )?;
                     stack.push(value);
                 }
                 Opcode::Add | Opcode::Sub | Opcode::Mul => {
-                    let rhs = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
-                    let lhs = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let rhs = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let lhs = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
                     let kind = match instruction.opcode {
                         Opcode::Add => InstructionKind::AddChecked { lhs, rhs },
                         Opcode::Sub => InstructionKind::SubChecked { lhs, rhs },
                         Opcode::Mul => InstructionKind::MulChecked { lhs, rhs },
                         _ => unreachable!(),
                     };
-                    stack.push(emit(&mut output, &mut next, kind)?);
+                    let result = emit(
+                        &mut output,
+                        &mut next,
+                        &mut value_types,
+                        kind,
+                        ValueType::I64,
+                    )?;
+                    stack.push(result);
                 }
                 Opcode::Neg => {
-                    let value = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
-                    stack.push(emit(
+                    let value = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let result = emit(
                         &mut output,
                         &mut next,
+                        &mut value_types,
                         InstructionKind::NegChecked { value },
-                    )?);
+                        ValueType::I64,
+                    )?;
+                    stack.push(result);
                 }
                 Opcode::Not => {
-                    let value = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
-                    stack.push(emit(
+                    let value = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let result = emit(
                         &mut output,
                         &mut next,
+                        &mut value_types,
                         InstructionKind::NotBool { value },
-                    )?);
+                        ValueType::Bool,
+                    )?;
+                    stack.push(result);
                 }
                 Opcode::Equal => {
-                    let rhs = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
-                    let lhs = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
-                    let ty = stack_types_for_value_type(program, ranges, incoming, block_index, pc, lhs, rhs)?;
-                    let kind = match ty {
+                    let rhs = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let lhs = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let lhs_type = *value_types
+                        .get(&lhs)
+                        .ok_or(BuildError::TypeMismatch { instruction: pc })?;
+                    let rhs_type = *value_types
+                        .get(&rhs)
+                        .ok_or(BuildError::TypeMismatch { instruction: pc })?;
+                    if lhs_type != rhs_type {
+                        return Err(BuildError::TypeMismatch { instruction: pc });
+                    }
+                    let kind = match lhs_type {
                         ValueType::I64 => InstructionKind::EqI64 { lhs, rhs },
                         ValueType::Bool => InstructionKind::EqBool { lhs, rhs },
-                        ValueType::Unit => return Err(BuildError::TypeMismatch { instruction: pc }),
+                        ValueType::Unit => {
+                            return Err(BuildError::TypeMismatch { instruction: pc });
+                        }
                     };
-                    stack.push(emit(&mut output, &mut next, kind)?);
+                    let result = emit(
+                        &mut output,
+                        &mut next,
+                        &mut value_types,
+                        kind,
+                        ValueType::Bool,
+                    )?;
+                    stack.push(result);
                 }
                 Opcode::Less | Opcode::LessEqual | Opcode::Greater | Opcode::GreaterEqual => {
-                    let rhs = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
-                    let lhs = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let rhs = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let lhs = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
                     let op = match instruction.opcode {
                         Opcode::Less => IntCompare::Lt,
                         Opcode::LessEqual => IntCompare::Le,
@@ -313,14 +369,19 @@ fn build_blocks(
                         Opcode::GreaterEqual => IntCompare::Ge,
                         _ => unreachable!(),
                     };
-                    stack.push(emit(
+                    let result = emit(
                         &mut output,
                         &mut next,
+                        &mut value_types,
                         InstructionKind::CompareI64 { op, lhs, rhs },
-                    )?);
+                        ValueType::Bool,
+                    )?;
+                    stack.push(result);
                 }
                 Opcode::Pop => {
-                    stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
                 }
                 Opcode::Jump => {
                     let target = usize::try_from(instruction.operand)
@@ -331,19 +392,30 @@ fn build_blocks(
                     });
                 }
                 Opcode::JumpIfFalse => {
-                    let condition = stack.pop().ok_or(BuildError::StackUnderflow { instruction: pc })?;
+                    let condition = stack
+                        .pop()
+                        .ok_or(BuildError::StackUnderflow { instruction: pc })?;
                     let target = usize::try_from(instruction.operand)
                         .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                    let fallthrough = pc + 1;
                     terminator = Some(Terminator::BranchBool {
                         condition,
-                        then_target: block_for_instruction(instruction_to_block, fallthrough)?,
+                        then_target: block_for_instruction(instruction_to_block, pc + 1)?,
                         then_args: stack.clone(),
                         else_target: block_for_instruction(instruction_to_block, target)?,
                         else_args: stack.clone(),
                     });
                 }
                 Opcode::Halt => {
+                    let result_type = match stack.last() {
+                        Some(value) => *value_types
+                            .get(value)
+                            .ok_or(BuildError::TypeMismatch { instruction: pc })?,
+                        None => ValueType::Unit,
+                    };
+                    if function_result.is_some_and(|existing| existing != result_type) {
+                        return Err(BuildError::InconsistentReturnType);
+                    }
+                    function_result = Some(result_type);
                     terminator = Some(Terminator::Return {
                         value: stack.last().copied(),
                     });
@@ -352,15 +424,15 @@ fn build_blocks(
                     return Err(BuildError::UnsupportedOpcode(instruction.opcode));
                 }
             }
+
             if terminator.is_some() {
                 break;
             }
         }
 
         if terminator.is_none() {
-            let next_pc = range.end;
             terminator = Some(Terminator::Jump {
-                target: block_for_instruction(instruction_to_block, next_pc)?,
+                target: block_for_instruction(instruction_to_block, range.end)?,
                 args: stack,
             });
         }
@@ -380,98 +452,31 @@ fn build_blocks(
         });
     }
 
-    if next as usize > MAX_IR_VALUES {
-        return Err(BuildError::TooManyValues);
-    }
-
-    let result_type = incoming
-        .iter()
-        .enumerate()
-        .filter_map(|(index, _)| {
-            let range = ranges[index];
-            if program.instructions[range.end - 1].opcode == Opcode::Halt {
-                incoming[index].as_ref().and_then(|_| {
-                    // The final stack type is recomputed by the transfer pass below.
-                    None::<ValueType>
-                })
-            } else {
-                None
-            }
-        })
-        .next();
-
-    let _ = result_type;
-    let mut function_result = ValueType::Unit;
-    for (block_index, range) in ranges.iter().enumerate() {
-        if program.instructions[range.end - 1].opcode == Opcode::Halt {
-            let mut stack = incoming[block_index].clone().unwrap_or_default();
-            for instruction in &program.instructions[range.start..range.end - 1] {
-                match instruction.opcode {
-                    Opcode::ConstInt => stack.push(ValueType::I64),
-                    Opcode::ConstBool => stack.push(ValueType::Bool),
-                    Opcode::Add | Opcode::Sub | Opcode::Mul => {
-                        stack.pop();
-                        stack.pop();
-                        stack.push(ValueType::I64);
-                    }
-                    Opcode::Neg => {
-                        stack.pop();
-                        stack.push(ValueType::I64);
-                    }
-                    Opcode::Not | Opcode::Equal | Opcode::Less | Opcode::LessEqual
-                    | Opcode::Greater | Opcode::GreaterEqual => {
-                        if instruction.opcode == Opcode::Not {
-                            stack.pop();
-                        } else {
-                            stack.pop();
-                            stack.pop();
-                        }
-                        stack.push(ValueType::Bool);
-                    }
-                    Opcode::Pop => {
-                        stack.pop();
-                    }
-                    _ => {}
-                }
-            }
-            function_result = stack.last().copied().unwrap_or(ValueType::Unit);
-            break;
-        }
-    }
-
     let function = Function {
         entry: BlockId(0),
-        result_type: function_result,
+        result_type: function_result.unwrap_or(ValueType::Unit),
         blocks,
     };
     function.verify().map_err(BuildError::InvalidIr)?;
     Ok(function)
 }
 
-fn stack_types_for_value_type(
-    _program: &DecodedProgram,
-    _ranges: &[BlockRange],
-    _incoming: &[Option<Vec<ValueType>>],
-    _block_index: usize,
-    _pc: usize,
-    _lhs: ValueId,
-    _rhs: ValueId,
-) -> Result<ValueType, BuildError> {
-    // Equality operand types are tracked during the abstract pass. This helper is
-    // replaced by the per-block value-type table in the IR construction pass.
-    Err(BuildError::TypeMismatch { instruction: 0 })
-}
-
-/// Build verified IR from an already decoded THXB v1 program.
+/// Build verified IR from a decoded THXB v1 program.
 pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
-    if program.instructions.is_empty() {
+    if program.instructions.is_empty()
+        || program.instructions.len() > MAX_INSTRUCTIONS
+        || program.instructions.last().map(|item| item.opcode) != Some(Opcode::Halt)
+    {
         return Err(BuildError::InvalidControlFlow { instruction: 0 });
     }
     if program.local_count != 0 {
         return Err(BuildError::UnsupportedLocals);
     }
-    if program.instructions.len() > crate::vm::MAX_INSTRUCTIONS {
-        return Err(BuildError::TooManyInstructions);
+    if program.instructions[..program.instructions.len() - 1]
+        .iter()
+        .any(|item| item.opcode == Opcode::Halt)
+    {
+        return Err(BuildError::InvalidControlFlow { instruction: 0 });
     }
 
     let count = program.instructions.len();
@@ -490,6 +495,9 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
                     leaders[pc + 1] = true;
                 }
             }
+            Opcode::LoadLocal | Opcode::StoreLocal | Opcode::Div | Opcode::Mod => {
+                return Err(BuildError::UnsupportedOpcode(instruction.opcode));
+            }
             _ => {}
         }
     }
@@ -497,7 +505,7 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
     let starts: Vec<usize> = leaders
         .iter()
         .enumerate()
-        .filter_map(|(index, is_leader)| if *is_leader { Some(index) } else { None })
+        .filter_map(|(index, is_leader)| is_leader.then_some(index))
         .collect();
     if starts.len() > MAX_IR_BLOCKS {
         return Err(BuildError::TooManyBlocks);
@@ -508,9 +516,7 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
     for (index, start) in starts.iter().copied().enumerate() {
         let end = starts.get(index + 1).copied().unwrap_or(count);
         ranges.push(BlockRange { start, end });
-        for slot in &mut instruction_to_block[start..end] {
-            *slot = index;
-        }
+        instruction_to_block[start..end].fill(index);
     }
 
     let mut incoming = vec![None; ranges.len()];
@@ -520,14 +526,12 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
     while let Some(block_index) = queue.pop_front() {
         let initial = incoming[block_index]
             .as_ref()
-            .expect("queued blocks always have an incoming stack")
+            .expect("queued blocks have an incoming stack")
             .clone();
         transfer_types(
             &program.instructions,
             ranges[block_index],
             &initial,
-            block_index,
-            &ranges,
             &instruction_to_block,
             &mut incoming,
             &mut queue,
@@ -542,11 +546,10 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
         }
     }
 
-    let function = build_blocks(program, &ranges, &instruction_to_block, &incoming)?;
-    Ok(function)
+    build_blocks(program, &ranges, &instruction_to_block, &incoming)
 }
 
-/// Decode and build IR in one bounded operation.
+/// Decode THXB bytes and build verified IR in one operation.
 pub fn decode_and_build_ir(bytes: &[u8]) -> Result<Function, BuildError> {
     let program = decode_program(bytes).map_err(BuildError::Decode)?;
     build_ir(&program)
@@ -555,7 +558,6 @@ pub fn decode_and_build_ir(bytes: &[u8]) -> Result<Function, BuildError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vm::Instruction;
 
     fn program(code: &[(Opcode, i64)]) -> DecodedProgram {
         DecodedProgram {
@@ -581,6 +583,34 @@ mod tests {
         assert!(matches!(
             function.blocks[0].instructions[2].kind,
             InstructionKind::AddChecked { .. }
+        ));
+    }
+
+    #[test]
+    fn builds_integer_and_boolean_equality() {
+        let integer = build_ir(&program(&[
+            (Opcode::ConstInt, 4),
+            (Opcode::ConstInt, 4),
+            (Opcode::Equal, 0),
+            (Opcode::Halt, 0),
+        ]))
+        .unwrap();
+        assert_eq!(integer.result_type, ValueType::Bool);
+        assert!(matches!(
+            integer.blocks[0].instructions[2].kind,
+            InstructionKind::EqI64 { .. }
+        ));
+
+        let boolean = build_ir(&program(&[
+            (Opcode::ConstBool, 1),
+            (Opcode::ConstBool, 0),
+            (Opcode::Equal, 0),
+            (Opcode::Halt, 0),
+        ]))
+        .unwrap();
+        assert!(matches!(
+            boolean.blocks[0].instructions[2].kind,
+            InstructionKind::EqBool { .. }
         ));
     }
 
@@ -611,7 +641,7 @@ mod tests {
         .unwrap();
         assert_eq!(function.result_type, ValueType::Bool);
         assert_eq!(function.blocks.len(), 4);
-        assert!(function.blocks[3].params.len() == 1);
+        assert_eq!(function.blocks[3].params.len(), 1);
         assert!(matches!(
             function.blocks[0].terminator,
             Some(Terminator::BranchBool { .. })
