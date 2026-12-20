@@ -2,7 +2,7 @@ import unittest
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
-from thangix.type_checker import TypeChecker
+from thangix.type_checker import TypeAnalysisError, TypeChecker
 from thangix.types import INT, NULL, UNKNOWN, union_of
 
 
@@ -78,6 +78,12 @@ class StructFieldTypeInferenceTests(unittest.TestCase):
             "let result = counter.read()"
         )
         self.assertIs(checker.scope.get("result"), UNKNOWN)
+
+    def test_invalid_field_write_expression_still_reports_type_error(self):
+        with self.assertRaises(TypeAnalysisError):
+            self.analyze(
+                'struct Counter { let value fn set() { self.value = "bad" + 1 } }'
+            )
 
 
 if __name__ == "__main__":
