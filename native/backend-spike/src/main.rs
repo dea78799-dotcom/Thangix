@@ -757,6 +757,7 @@ mod tests {
                 assert!(code.len() <= MAX_PROGRAM_INSTRUCTIONS);
                 assert_program_parity(&format!("generated boolean composition {case_index}"), &code);
             }
+        }
 
         #[test]
         fn seeded_generated_control_flow_matches_vm_with_fixed_bounds() {
@@ -830,7 +831,6 @@ mod tests {
                     &code,
                 );
             }
-        }
         }
     }
 
