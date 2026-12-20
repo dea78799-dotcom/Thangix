@@ -1,6 +1,6 @@
-# Thangix Language Specification — v0.10.0
+# Thangix Language Specification — v1.4.0
 
-This document describes the implemented language surface in Thangix v0.10.0.
+This document describes the currently implemented language surface in Thangix v1.4.0.
 
 ## Source format
 
@@ -209,7 +209,7 @@ print(user.birthday())
 
 - Each constructor call creates an independent instance.
 - Fields are initialized to `null`.
-- Constructor arguments are not supported in v0.10.0.
+- Struct constructor arguments are not supported in this version.
 - Reading or writing an undeclared field raises a runtime error.
 - Calling an undeclared method or using dot access on a non-instance raises a runtime error.
 - Fields and methods cannot share a name.
