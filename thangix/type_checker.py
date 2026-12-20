@@ -468,7 +468,7 @@ class TypeChecker:
             self.scope.define(parameter, UNKNOWN)
         try:
             results = self._collect_returns(declaration.body)
-            if not self._block_always_returns(declaration.body):
+            if not self._block_always_terminates(declaration.body):
                 results.append(NULL)
             return union_of(*results)
         finally:
@@ -520,25 +520,36 @@ class TypeChecker:
                             self.scope = outer_scope
                     else:
                         self._statement(node)
+                    if self._statement_always_terminates(node):
+                        break
                 finally:
                     self.location = previous_location
         finally:
             self.scope = previous
         return results
 
-    def _block_always_returns(self, block):
+    def _statement_always_terminates(self, node):
+        if isinstance(node, (ast.Return, ast.Throw)):
+            return True
+        if isinstance(node, ast.Block):
+            return self._block_always_terminates(node)
+        if isinstance(node, ast.If) and node.else_branch is not None:
+            return (
+                self._block_always_terminates(node.then_branch)
+                and self._block_always_terminates(node.else_branch)
+            )
+        if isinstance(node, ast.TryCatch):
+            return (
+                self._block_always_terminates(node.try_branch)
+                and self._block_always_terminates(node.catch_branch)
+            )
+        return False
+
+    def _block_always_terminates(self, block):
         for wrapped in block.statements:
             node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
-            if isinstance(node, ast.Return):
+            if self._statement_always_terminates(node):
                 return True
-            if isinstance(node, ast.Block) and self._block_always_returns(node):
-                return True
-            if isinstance(node, ast.If) and node.else_branch is not None:
-                if self._block_always_returns(node.then_branch) and self._block_always_returns(node.else_branch):
-                    return True
-            if isinstance(node, ast.TryCatch):
-                if self._block_always_returns(node.try_branch) and self._block_always_returns(node.catch_branch):
-                    return True
         return False
 
     def _operator_error(self, operator, left, right):
