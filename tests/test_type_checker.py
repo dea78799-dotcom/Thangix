@@ -1067,5 +1067,30 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second"), ANY)
 
 
+    def test_struct_method_returning_collection_invalidates_field_alias(self):
+        source = (
+            'struct Box { let items fn get_items() { return self.items } }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'let alias = box.get_items()\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+    def test_recursive_return_alias_uses_conservative_invalidation(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values(flag) { if flag { return values } else { return get_values(true) } }\n'
+            'let alias = get_values(false)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
