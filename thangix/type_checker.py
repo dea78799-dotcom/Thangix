@@ -234,6 +234,7 @@ class TypeChecker:
     def __init__(self):
         self.scope = TypeScope()
         self.location = None
+        self._last_location = None
         self.pending_functions = []
         self.struct_fields = {}
         self.struct_field_types = {}
@@ -259,6 +260,7 @@ class TypeChecker:
                 "E5199",
                 "Pass the parsed program block to type analysis.",
             )
+        self._last_location = None
         try:
             self._block(program, create_scope=False)
         except RecursionError:
@@ -270,7 +272,7 @@ class TypeChecker:
         return program
 
     def _fail(self, message, code, hint):
-        line, column = self.location or (None, None)
+        line, column = self.location or self._last_location or (None, None)
         raise TypeAnalysisError(message, line, column, code=code, hint=hint)
 
     def _block(self, block, *, create_scope=True):
@@ -306,6 +308,7 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Let):
                         value_type = self._scan_expression_type(node.initializer)
@@ -719,6 +722,7 @@ class TypeChecker:
         if isinstance(node, ast.Located):
             previous = self.location
             self.location = (node.line, node.column)
+            self._last_location = self.location
             try:
                 self._statement(node.statement)
             finally:
