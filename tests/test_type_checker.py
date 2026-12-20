@@ -1108,6 +1108,22 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("values"), array_of(INT))
 
 
+    def test_scalar_index_return_does_not_invalidate_unrelated_collections(self):
+        source = (
+            'let values = [1]\\n'
+            'let text = "abc"\\n'
+            'fn first_char() { return text[0] }\\n'
+            'let character = first_char()\\n'
+            'push(values, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+
     def test_shadowed_local_collection_return_does_not_alias_outer_binding(self):
         source = (
             'let values = [1]\n'
