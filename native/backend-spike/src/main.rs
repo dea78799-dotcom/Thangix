@@ -383,7 +383,6 @@ mod tests {
         }
 
         fn run_native(source: &ir::Function) -> (i32, i64, u64, u64) {
-            const INITIAL_OUTPUT: i64 = -1_234_567_890_123_456_789;
             const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
             const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
 
