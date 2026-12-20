@@ -55,6 +55,10 @@ def _array(name, value):
         raise StandardLibraryError(f"{name}() requires an array", code="E3003", hint="Pass an array value.")
 
 
+def _strict_equal(left, right):
+    return type(left) is type(right) and left == right
+
+
 def _math(name, args):
     if name in ("pi", "e"):
         if args:
@@ -169,10 +173,24 @@ def _list(name, args):
     if name == "reverse":
         values.reverse()
         return values
-    if name == "contains": return args[1] in values
+    if name == "contains":
+        try:
+            return any(_strict_equal(item, args[1]) for item in values)
+        except RecursionError:
+            raise StandardLibraryError(
+                "list.contains() could not compare recursively nested values",
+                code="E3004",
+                hint="Avoid cyclic or excessively nested values when comparing collection items.",
+            ) from None
     if name == "index_of":
-        try: return values.index(args[1])
-        except ValueError: return -1
+        try:
+            return next((index for index, item in enumerate(values) if _strict_equal(item, args[1])), -1)
+        except RecursionError:
+            raise StandardLibraryError(
+                "list.index_of() could not compare recursively nested values",
+                code="E3004",
+                hint="Avoid cyclic or excessively nested values when comparing collection items.",
+            ) from None
     return values.copy()
 
 
@@ -238,12 +256,13 @@ def _collections(name, args):
                 try:
                     hash(item)
                 except TypeError:
-                    if item not in seen_unhashable:
+                    if not any(_strict_equal(item, previous) for previous in seen_unhashable):
                         seen_unhashable.append(item)
                         result.append(item)
                 else:
-                    if item not in seen_hashable:
-                        seen_hashable.add(item)
+                    key = (type(item), item)
+                    if key not in seen_hashable:
+                        seen_hashable.add(key)
                         result.append(item)
         except RecursionError:
             raise StandardLibraryError(
@@ -256,7 +275,7 @@ def _collections(name, args):
         _arity("collections.count", args, 2)
         _array("collections.count", args[0])
         try:
-            return args[0].count(args[1])
+            return sum(_strict_equal(item, args[1]) for item in args[0])
         except RecursionError:
             raise StandardLibraryError(
                 "collections.count() could not compare recursively nested values",
