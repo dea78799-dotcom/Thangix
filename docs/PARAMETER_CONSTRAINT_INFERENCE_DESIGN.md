@@ -46,7 +46,7 @@ This rule prevents a shadowed local expression from causing the checker to rejec
 
 ## 5. Return-value alias identity
 
-Mutable collection identity is tracked separately from the inferred value type. A function return may preserve an alias to a captured lexical binding or to one of its parameters. The summary uses stable binding identity rather than a variable name, so lexical shadowing cannot redirect an alias to an unrelated binding. Parameter summaries are substituted through call arguments, which permits identity helpers and direct helper forwarding to preserve the caller's collection identity.
+Mutable collection identity is tracked separately from the inferred value type. A function return may preserve an alias to a captured lexical binding or to one of its parameters. The summary uses stable binding identity rather than a variable name, so lexical shadowing cannot redirect an alias to an unrelated binding. Parameter summaries are substituted through call arguments, which permits identity helpers, local aliases of dynamic parameters, and direct helper forwarding to preserve the caller's collection identity.
 
 A function that returns a fresh collection does not inherit the identity of an unrelated collection. A single proven source is tracked precisely. If return paths may refer to different sources, every known possible source is invalidated to `Any` rather than incorrectly merging unrelated identities. Nested collection returns invalidate the known parent binding; struct-field returns invalidate the corresponding field conservatively. An unresolved computed return invalidates visible mutable collection bindings. Snapshot scopes preserve binding identities while keeping collection mutation tokens isolated.
 
