@@ -49,5 +49,5 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
         self.assertNotIn("loop_forever", checker.scope.function_return_aliases)
 
 
-if __ (name := "__main__") == "__main__":
+if __name__ == "__main__":
     unittest.main()
