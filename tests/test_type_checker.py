@@ -1037,5 +1037,35 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
 
 
+    def test_captured_return_alias_through_local_binding_is_preserved(self):
+        source = (
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn forward() { let alias = get_values()\n return alias }\n'
+            'let result = forward()\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_ambiguous_return_alias_provenance_survives_local_forwarding(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose(flag) { if flag { return first } else { return second } }\n'
+            'fn forward(flag) { let alias = choose(flag)\n return alias }\n'
+            'let result = forward(true)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
