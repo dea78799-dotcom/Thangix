@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use cranelift_codegen::ir::{
-    types, AbiParam, Function, InstBuilder, MemFlagsData, Signature, UserFuncName,
+    types, AbiParam, Function, FuncRef, InstBuilder, MemFlagsData, Signature, StackSlotData,
+    StackSlotKind, UserFuncName,
 };
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::instructions::BlockArg;
@@ -11,8 +12,8 @@ use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use crate::ir::{
-    BasicBlock, BlockId, Function as ThangixFunction, InstructionKind, IntCompare, Terminator,
-    ValueId, ValueType,
+    BasicBlock, BlockId, Function as ThangixFunction, FunctionId as IrFunctionId,
+    InstructionKind, IntCompare, Module as ThangixModule, Terminator, ValueId, ValueType,
 };
 
 const EXEC_STATUS_OK: i64 = 0;
@@ -111,6 +112,11 @@ fn lower_instruction(
             })?;
             (value, ty)
         }
+        InstructionKind::Call { .. } => {
+            return Err(LowerError::InvalidIr(
+                "direct call reached non-module lowering path".to_owned(),
+            ));
+        }
         InstructionKind::ConstI64(value) => {
             (builder.ins().iconst(types::I64, *value), ValueType::I64)
         }
@@ -180,12 +186,70 @@ fn lower_checked_instruction(
     Ok(result)
 }
 
+
+fn lower_call_instruction(
+    builder: &mut FunctionBuilder<'_>,
+    function_refs: &HashMap<IrFunctionId, FuncRef>,
+    function: IrFunctionId,
+    args: &[ValueId],
+    values: &HashMap<ValueId, ClifValue>,
+    result_type: ValueType,
+) -> Result<(ClifValue, ValueType), LowerError> {
+    let function_ref = function_refs.get(&function).copied().ok_or_else(|| {
+        LowerError::InvalidIr(format!("missing lowered callee function{}", function.0))
+    })?;
+    let output_slot = builder.create_sized_stack_slot(StackSlotData::new(
+        StackSlotKind::ExplicitSlot,
+        8,
+    ));
+    let output_ptr = builder.ins().stack_addr(types::I64, output_slot, 0);
+    let mut call_args = Vec::with_capacity(args.len() + 1);
+    call_args.push(output_ptr);
+    for argument in args {
+        call_args.push(lookup(values, *argument)?);
+    }
+
+    let call = builder.ins().call(function_ref, &call_args);
+    let status = builder.inst_results(call)[0];
+    let success_value = builder.ins().iconst(types::I32, EXEC_STATUS_OK);
+    let succeeded = builder.ins().icmp(IntCC::Equal, status, success_value);
+    let success_block = builder.create_block();
+    let failure_block = builder.create_block();
+    let failure_status = builder.append_block_param(failure_block, types::I32);
+    builder.ins().brif(
+        succeeded,
+        success_block,
+        &[],
+        failure_block,
+        &[BlockArg::Value(status)],
+    );
+
+    builder.switch_to_block(failure_block);
+    builder.ins().return_(&[failure_status]);
+
+    builder.switch_to_block(success_block);
+    let result = match result_type {
+        ValueType::I64 => builder
+            .ins()
+            .load(types::I64, MemFlagsData::new(), output_ptr, 0),
+        ValueType::Bool => {
+            let widened = builder
+                .ins()
+                .load(types::I64, MemFlagsData::new(), output_ptr, 0);
+            builder.ins().ireduce(types::I8, widened)
+        }
+        ValueType::Unit => builder.ins().iconst(types::I8, 0),
+    };
+    Ok((result, result_type))
+}
+
 fn lower_block(
     builder: &mut FunctionBuilder<'_>,
     block: &BasicBlock,
     lowered_blocks: &HashMap<BlockId, ClifBlock>,
     overflow_block: ClifBlock,
     function_param_types: &[ValueType],
+    function_refs: &HashMap<IrFunctionId, FuncRef>,
 ) -> Result<(), LowerError> {
     let current_block = lookup_block(lowered_blocks, block.id)?;
     builder.switch_to_block(current_block);
@@ -215,6 +279,26 @@ fn lower_block(
     }
 
     for instruction in &block.instructions {
+        if let InstructionKind::Call {
+            function,
+            args,
+            signature,
+        } = &instruction.kind
+        {
+            let (result, result_type) = lower_call_instruction(
+                builder,
+                function_refs,
+                *function,
+                args,
+                &values,
+                signature.result_type,
+            )?;
+            values.insert(instruction.result, result);
+            value_types.insert(instruction.result, result_type);
+            ordered_values.push(instruction.result);
+            continue;
+        }
+
         if let Some((result, overflow)) =
             lower_checked_instruction(builder, &instruction.kind, &values)?
         {
@@ -329,41 +413,39 @@ fn block_result_type(
         .ok_or_else(|| LowerError::InvalidIr(format!("missing result type for value {}", result_id.0)))
 }
 
-/// Lower the verified target-independent IR to an isolated C-ABI function:
-/// i32 fn(i64 *output, typed_args...). Status 13 means arithmetic overflow;
-/// status 14 rejects a null output pointer. Every IR block receives the output
-/// pointer, immutable function arguments, and its own block parameters. CFG
-/// edges explicitly forward all of these values.
-pub fn define_function(
-    module: &mut ObjectModule,
-    source: &ThangixFunction,
-    symbol: &str,
-) -> Result<(), LowerError> {
-    source
-        .verify()
-        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
-    if source.params.len() > MAX_C_ABI_FUNCTION_PARAMS {
-        return Err(LowerError::UnsupportedFunctionParameterCount);
-    }
 
+fn c_abi_signature(
+    module: &ObjectModule,
+    source: &ThangixFunction,
+) -> Result<Signature, LowerError> {
     let mut abi_params = vec![AbiParam::new(types::I64)];
     for ty in &source.params {
         abi_params.push(AbiParam::new(clif_type(*ty)?));
     }
-    let signature = Signature {
+    Ok(Signature {
         params: abi_params,
         returns: vec![AbiParam::new(types::I32)],
         ..Signature::new(module.target_config().default_call_conv)
-    };
-    let function_id = module
-        .declare_function(symbol, Linkage::Export, &signature)
-        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+    })
+}
 
+fn define_function_body(
+    module: &mut ObjectModule,
+    function_id: cranelift_module::FuncId,
+    source: &ThangixFunction,
+    signature: Signature,
+    callee_ids: &[cranelift_module::FuncId],
+) -> Result<(), LowerError> {
     let mut context = Context::new();
     context.func = Function::with_name_signature(
         UserFuncName::user(0, function_id.as_u32()),
         signature,
     );
+    let mut function_refs = HashMap::with_capacity(callee_ids.len());
+    for (index, callee_id) in callee_ids.iter().enumerate() {
+        let function_ref = module.declare_func_in_func(*callee_id, &mut context.func);
+        function_refs.insert(IrFunctionId(index as u32), function_ref);
+    }
 
     let mut builder_context = FunctionBuilderContext::new();
     {
@@ -380,9 +462,6 @@ pub fn define_function(
         let invalid_argument_block = builder.create_block();
         let mut lowered_blocks = HashMap::with_capacity(source.blocks.len());
 
-        // Keep the function ABI entry separate from the IR entry. Every IR
-        // block then has the same hidden output-pointer parameter convention,
-        // including a valid IR backedge to the declared entry block.
         for block in &source.blocks {
             let lowered = builder.create_block();
             builder.append_block_param(lowered, types::I64);
@@ -432,6 +511,7 @@ pub fn define_function(
             &lowered_blocks,
             overflow_block,
             &source.params,
+            &function_refs,
         )?;
 
         for block in source.blocks.iter().filter(|block| block.id != source.entry) {
@@ -441,11 +521,10 @@ pub fn define_function(
                 &lowered_blocks,
                 overflow_block,
                 &source.params,
+                &function_refs,
             )?;
         }
 
-        // Fill the overflow block only after all source blocks and internal
-        // continuation blocks have been terminated.
         builder.switch_to_block(overflow_block);
         let overflow_status =
             builder
@@ -455,7 +534,9 @@ pub fn define_function(
 
         builder.switch_to_block(invalid_argument_block);
         let invalid_argument_status =
-            builder.ins().iconst(types::I32, EXEC_STATUS_INVALID_ARGUMENT);
+            builder
+                .ins()
+                .iconst(types::I32, EXEC_STATUS_INVALID_ARGUMENT);
         builder.ins().return_(&[invalid_argument_status]);
 
         builder.seal_all_blocks();
@@ -465,5 +546,66 @@ pub fn define_function(
     module
         .define_function(function_id, &mut context)
         .map_err(|error| LowerError::InvalidIr(format!("{error:?}")))?;
+    Ok(())
+}
+
+/// Lower one function using the established standalone C ABI. Direct calls
+/// require module lowering, which declares all functions before lowering bodies.
+pub fn define_function(
+    module: &mut ObjectModule,
+    source: &ThangixFunction,
+    symbol: &str,
+) -> Result<(), LowerError> {
+    source
+        .verify()
+        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+    if source.params.len() > MAX_C_ABI_FUNCTION_PARAMS {
+        return Err(LowerError::UnsupportedFunctionParameterCount);
+    }
+    let signature = c_abi_signature(module, source)?;
+    let function_id = module
+        .declare_function(symbol, Linkage::Export, &signature)
+        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+    define_function_body(module, function_id, source, signature, &[])
+}
+
+/// Declare a complete verified module before defining any body, allowing
+/// direct calls to forward-declared functions without changing the C entry ABI.
+pub fn define_module(
+    module: &mut ObjectModule,
+    source: &ThangixModule,
+) -> Result<(), LowerError> {
+    source
+        .verify()
+        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+    let mut function_ids = Vec::with_capacity(source.functions.len());
+    let mut signatures = Vec::with_capacity(source.functions.len());
+    for (index, function) in source.functions.iter().enumerate() {
+        if function.params.len() > MAX_C_ABI_FUNCTION_PARAMS {
+            return Err(LowerError::UnsupportedFunctionParameterCount);
+        }
+        let signature = c_abi_signature(module, function)?;
+        let name = if index == 0 {
+            "thangix_spike_answer".to_owned()
+        } else {
+            format!("thangix_spike_function_{index}")
+        };
+        let linkage = if index == 0 { Linkage::Export } else { Linkage::Local };
+        let function_id = module
+            .declare_function(&name, linkage, &signature)
+            .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+        function_ids.push(function_id);
+        signatures.push(signature);
+    }
+
+    for (index, function) in source.functions.iter().enumerate() {
+        define_function_body(
+            module,
+            function_ids[index],
+            function,
+            signatures[index].clone(),
+            &function_ids,
+        )?;
+    }
     Ok(())
 }
