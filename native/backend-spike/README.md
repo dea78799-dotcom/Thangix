@@ -26,4 +26,4 @@ An AArch64 Linux CI pass is not proof of Android/Termux support. A separate on-d
 
 ## Non-goals
 
-No JIT, executable-memory allocation, machine-code execution, runtime integration, Python fallback changes, default backend switch, or public language semantic changes.
+No JIT, runtime executable-memory loader, runtime machine-code execution, runtime integration, Python fallback changes, default backend switch, or public language semantic changes. Test-only execution is restricted to the x86-64 Linux CI parity harness.
