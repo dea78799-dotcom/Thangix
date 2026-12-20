@@ -179,6 +179,16 @@ class StandardLibrarySignatureContractTests(unittest.TestCase):
                         expected = MODULE_SIGNATURES[module_name][constant_name]
                         self.assertTrue(self._matches_type(value, expected))
 
+    def test_language_dictionary_signatures_require_string_keys(self):
+        from thangix.types import STRING
+
+        for member_name in ("detect", "translate", "country", "locale", "timezone"):
+            with self.subTest(member=member_name):
+                value_type = MODULE_SIGNATURES["language"][member_name].returns
+                self.assertEqual(value_type.kind, "Dict")
+                self.assertEqual(value_type.arguments[0], STRING)
+                self.assertEqual(value_type.arguments[1].kind, "Any")
+
     def test_builtin_signature_names_match_runtime_dispatch(self):
         self.assertEqual(set(BUILTINS), set(BUILTIN_FUNCTION_NAMES))
 
