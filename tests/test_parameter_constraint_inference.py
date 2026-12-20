@@ -204,6 +204,20 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second").parameters[0], UNKNOWN)
         self.assertIs(checker.scope.get("format").parameters[0], UNKNOWN)
 
+    def test_recursive_struct_method_mutation_effects_reach_callers(self):
+        checker = self.analyze(
+            'import string\n'
+            'struct Mutator { '
+            'fn first(values) { self.second(values) } '
+            'fn second(values) { self.first(values)\n push(values, 1) } '
+            '}\n'
+            'fn format(values) { let text = string.join("", values)\n'
+            'let worker = Mutator()\n worker.first(values)\n return text }'
+        )
+        self.assertIs(checker.struct_methods["Mutator"]["first"].parameters[0], UNKNOWN)
+        self.assertIs(checker.struct_methods["Mutator"]["second"].parameters[0], UNKNOWN)
+        self.assertIs(checker.scope.get("format").parameters[0], UNKNOWN)
+
 
     def test_dictionary_index_infers_string_parameter(self):
         checker = self.analyze(
