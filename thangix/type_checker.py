@@ -469,6 +469,11 @@ class TypeChecker:
             if parameter_index is not None:
                 return ("parameter", parameter_index)
             if (
+                self._active_return_parameter_ids is None
+                and TypeScope._is_mutable_collection(binding.values[expression.name])
+            ):
+                return ("binding", binding_id)
+            if (
                 binding_id in (self._active_return_captured_binding_ids or set())
                 and TypeScope._is_mutable_collection(binding.values[expression.name])
             ):
