@@ -141,5 +141,33 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("change").parameters[0], UNKNOWN)
 
 
+    def test_dictionary_index_infers_string_parameter(self):
+        checker = self.analyze(
+            'fn lookup(key) { let data = {"name": "Ada"}\\n return data[key] }'
+        )
+        self.assertEqual(checker.scope.get("lookup").parameters, (STRING,))
+
+    def test_dictionary_index_assignment_infers_string_parameter(self):
+        checker = self.analyze(
+            'fn update(key) { let data = {"count": 1}\\n data[key] = 2\\n return data[key] }'
+        )
+        self.assertEqual(checker.scope.get("update").parameters, (STRING,))
+
+    def test_array_index_infers_integer_parameter(self):
+        checker = self.analyze(
+            'fn item_at(index) { let data = [1, 2]\\n return data[index] }'
+        )
+        self.assertEqual(checker.scope.get("item_at").parameters, (INT,))
+
+    def test_unknown_collection_does_not_infer_index_parameter(self):
+        checker = self.analyze(
+            'fn lookup(data, key) { return data[key] }'
+        )
+        self.assertEqual(
+            checker.scope.get("lookup").parameters,
+            (UNKNOWN, UNKNOWN),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
