@@ -70,10 +70,12 @@ Initial IR operations:
 - Constants: `const_i64`, `const_bool`.
 - Integer arithmetic: `add_checked`, `sub_checked`, `mul_checked`, `neg_checked`.
 - Comparisons: `eq_i64`, `eq_bool`, `lt_i64`, `le_i64`, `gt_i64`, `ge_i64`.
+
+Equality accepts two operands of the same type (`I64` or `Bool`), matching the current THXB VM. Ordered comparisons are integer-only. `!=` is represented as equality followed by `not_bool`, matching the current bytecode compiler.
 - Boolean operation: `not_bool`.
 - Control flow: `jump`, `branch_bool`, `return`.
 
-Checked arithmetic is mandatory. The backend must not emit wrapping or undefined-overflow behavior as a substitute for Thangix semantics. A checked operation either produces an in-range `I64` or transfers to the defined overflow exit path.
+Checked arithmetic is mandatory. The backend must not emit wrapping or undefined-overflow behavior as a substitute for Thangix semantics. A checked operation either produces an in-range `I64` or transfers to a dedicated overflow exit path that returns the established overflow status to the host wrapper; it must not rely on a hardware trap or return a fabricated numeric value.
 
 Division and modulo are excluded from the first native subset until divide-by-zero and signed-minimum divided by -1 behavior are explicitly specified and tested across Python and native execution.
 
