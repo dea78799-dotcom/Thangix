@@ -211,6 +211,48 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
 
+    def test_array_pop_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\\n'
+            'fn remove_last(values) { let text = string.join("", values)\\n'
+            'pop(values)\\n return text }'
+        )
+        self.assertIs(checker.scope.get("remove_last").parameters[0], UNKNOWN)
+
+    def test_list_module_pop_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\\n import list\\n'
+            'fn remove_last(values) { let text = string.join("", values)\\n'
+            'list.pop(values)\\n return text }'
+        )
+        self.assertIs(checker.scope.get("remove_last").parameters[0], UNKNOWN)
+
+    def test_list_module_sort_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\\n import list\\n'
+            'fn sort_values(values) { let text = string.join("", values)\\n'
+            'list.sort(values)\\n return text }'
+        )
+        self.assertIs(checker.scope.get("sort_values").parameters[0], UNKNOWN)
+
+    def test_list_module_reverse_disables_parameter_constraint_inference(self):
+        checker = self.analyze(
+            'import string\\n import list\\n'
+            'fn reverse_values(values) { let text = string.join("", values)\\n'
+            'list.reverse(values)\\n return text }'
+        )
+        self.assertIs(checker.scope.get("reverse_values").parameters[0], UNKNOWN)
+
+    def test_mutating_list_helper_effect_propagates_to_caller(self):
+        checker = self.analyze(
+            'import string\\n import list\\n'
+            'fn reverse_values(values) { list.reverse(values) }\\n'
+            'fn format(values) { let text = string.join("", values)\\n'
+            'reverse_values(values)\\n return text }'
+        )
+        self.assertIs(checker.scope.get("reverse_values").parameters[0], UNKNOWN)
+        self.assertIs(checker.scope.get("format").parameters[0], UNKNOWN)
+
     def test_array_index_assignment_disables_parameter_constraint_inference(self):
         checker = self.analyze(
             'import string\n'
