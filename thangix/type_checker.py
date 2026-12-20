@@ -821,19 +821,21 @@ class TypeChecker:
         elif isinstance(node, ast.Index):
             self._widen_nested_collection(node.collection)
 
-    def _apply_mutation_effect(self, node):
+    def _apply_mutation_effect(self, node, value_type=None):
         if self._active_parameter_aliases is not None:
             self._mark_parameter_mutation(node)
             return
-        if isinstance(node, ast.Variable):
+        if value_type is None and isinstance(node, ast.Variable):
             value_type = self.scope.get(node.name)
-            if value_type.kind == "Struct":
-                self._invalidate_struct_fields_for_type(value_type.name)
-            elif value_type in (ANY, UNKNOWN) or value_type.kind == "Union":
-                self._invalidate_all_struct_fields()
-                self.scope.invalidate_collection(node.name)
-            else:
-                self.scope.invalidate_collection(node.name)
+        if value_type is not None and value_type.kind == "Struct":
+            self._invalidate_struct_fields_for_type(value_type.name)
+            return
+        if value_type in (ANY, UNKNOWN) or (
+            value_type is not None and value_type.kind == "Union"
+        ):
+            self._invalidate_all_struct_fields()
+        if isinstance(node, ast.Variable):
+            self.scope.invalidate_collection(node.name)
         elif isinstance(node, (ast.Index, ast.Get)):
             self._widen_nested_collection(node)
         else:
@@ -928,7 +930,10 @@ class TypeChecker:
                 )
                 for index in mutated_indices:
                     if index < len(node.arguments):
-                        self._apply_mutation_effect(node.arguments[index])
+                        self._apply_mutation_effect(
+                            node.arguments[index],
+                            argument_types[index],
+                        )
                 self._constrain_call_parameters(node.arguments, signature)
                 return self._check_signature(node.name, signature, argument_types)
             return UNKNOWN
@@ -979,9 +984,9 @@ class TypeChecker:
                     return argument_types[0]
                 return result
             if object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
-                for argument in node.arguments:
-                    self._mark_parameter_mutation(argument)
-                self._invalidate_all_struct_fields()
+                self._apply_mutation_effect(node.object, object_type)
+                for argument, argument_type in zip(node.arguments, argument_types):
+                    self._apply_mutation_effect(argument, argument_type)
             if object_type.kind == "Struct":
                 signature = self.struct_methods.get(object_type.name, {}).get(node.name)
                 if signature is None:
@@ -989,9 +994,12 @@ class TypeChecker:
                 method_signature = _FunctionSignature(signature.parameters, signature.return_type)
                 for index in self._method_mutation_effects.get((object_type.name, node.name), ()):
                     if index == -1:
-                        self._apply_mutation_effect(node.object)
+                        self._apply_mutation_effect(node.object, object_type)
                     elif index < len(node.arguments):
-                        self._apply_mutation_effect(node.arguments[index])
+                        self._apply_mutation_effect(
+                            node.arguments[index],
+                            argument_types[index],
+                        )
                 self._constrain_call_parameters(node.arguments, method_signature)
                 return self._check_signature(f"{object_type.name}.{node.name}", method_signature, argument_types)
             return UNKNOWN
