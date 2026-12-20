@@ -382,7 +382,7 @@ mod tests {
             bytes
         }
 
-        fn run_native(source: &ir::Function) -> (i32, i64, u64, u64) {
+        fn run_native(source: &ir::Function) -> (i32, i64) {
             const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
             const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
 
@@ -466,7 +466,7 @@ mod tests {
             assert!(fields.next().is_none(), "native runner emits exactly four fields");
             assert_eq!(guard_before, GUARD_BEFORE, "native output pointer overwrote the leading guard");
             assert_eq!(guard_after, GUARD_AFTER, "native output pointer overwrote the trailing guard");
-            (status, value, guard_before, guard_after)
+            (status, value)
         }
 
         fn format_thxb_hex(bytes: &[u8]) -> String {
@@ -486,9 +486,7 @@ mod tests {
             );
             let source = ir_builder::build_ir(&decoded)
                 .unwrap_or_else(|error| panic!("{case}: build verified IR: {error:?}"));
-            let (native_status, native_value, guard_before, guard_after) = run_native(&source);
-            assert_eq!(guard_before, 0x1122_3344_5566_7788, "{case}: leading ABI guard");
-            assert_eq!(guard_after, 0x8877_6655_4433_2211, "{case}: trailing ABI guard");
+            let (native_status, native_value) = run_native(&source);
 
             match vm_result {
                 Ok(result) => {
