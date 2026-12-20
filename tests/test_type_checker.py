@@ -212,6 +212,29 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("values"), array_of(INT))
         self.assertEqual(checker.scope.get("alias"), array_of(union_of(INT, STRING)))
 
+    def test_nested_collection_alias_invalidates_parent_type(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let matrix = [[1]]\n'
+            'let row = matrix[0]\n'
+            'push(row, "text")'
+        ).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_collection_alias_widening_is_isolated_in_function_snapshot(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'let values = [1]\n'
+            'fn mutate() { let alias = values\n'
+            'push(alias, "text")\n return values }'
+        ).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+        self.assertEqual(
+            checker.scope.get("mutate").return_type,
+            array_of(union_of(INT, STRING)),
+        )
+
     def test_type_error_has_statement_location(self):
         program = Parser(Lexer('let value = 1\nprint(value + "x")').tokenize()).parse()
         with self.assertRaises(TypeAnalysisError) as caught:
