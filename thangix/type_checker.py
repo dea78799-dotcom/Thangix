@@ -101,6 +101,8 @@ class TypeChecker:
         self._recursive_function_names = set()
         self._recursive_method_names = set()
         self._recursive_method_struct = None
+        self._active_parameter_constraints = None
+        self._parameter_constraint_conflicts = set()
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -168,10 +170,7 @@ class TypeChecker:
                 if index in recursive_functions:
                     continue
                 declaration = active_functions[index][1]
-                signature = function_type(
-                    (UNKNOWN,) * len(declaration.parameters),
-                    self._infer_return_type(declaration),
-                )
+                signature = self._infer_function_signature(declaration)
                 self.scope.assign_exact(declaration.name, signature)
             self._infer_recursive_functions(
                 active_functions,
@@ -203,13 +202,8 @@ class TypeChecker:
                     if index in recursive_methods:
                         continue
                     declaration = active_methods[index][1]
-                    signature = function_type(
-                        (UNKNOWN,) * len(declaration.parameters),
-                        self._infer_return_type(
-                            declaration,
-                            method=True,
-                            struct_name=struct_name,
-                        ),
+                    signature = self._infer_function_signature(
+                        declaration, method=True, struct_name=struct_name
                     )
                     self.struct_methods[struct_name][declaration.name] = signature
                 self._infer_recursive_methods(
@@ -249,8 +243,11 @@ class TypeChecker:
         self.scope = TypeScope(self._snapshot_scope(previous))
         if method:
             self.scope.define("self", struct_type(struct_name))
-        for parameter in declaration.parameters:
-            self.scope.define(parameter, UNKNOWN)
+        parameter_types = self._infer_parameter_types(
+            declaration, method=method, struct_name=struct_name
+        )
+        for parameter, parameter_type in zip(declaration.parameters, parameter_types):
+            self.scope.define(parameter, parameter_type)
         try:
             self._block(declaration.body, create_scope=False)
         finally:
@@ -386,6 +383,8 @@ class TypeChecker:
             return record_of({key: self._expression(value) for key, value in node.entries})
         if isinstance(node, ast.Unary):
             operand = self._expression(node.right)
+            if node.operator == "-":
+                self._record_parameter_constraint(node.right, union_of(INT, FLOAT))
             if node.operator == "!":
                 return BOOL
             if not self._is_dynamic(operand) and not self._all_members(operand, self._is_numeric):
@@ -398,16 +397,19 @@ class TypeChecker:
         if isinstance(node, ast.Binary):
             left = self._expression(node.left)
             right = self._expression(node.right)
+            self._constrain_binary_parameters(node, left, right)
             return self._binary_type(left, node.operator, right)
         if isinstance(node, ast.Index):
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
+            self._record_parameter_constraint(node.index, INT)
             key = node.index.value if isinstance(node.index, ast.Literal) and isinstance(node.index.value, str) else None
             return self._check_index(collection_type, index_type, key=key)
         if isinstance(node, ast.Call):
             argument_types = [self._expression(argument) for argument in node.arguments]
             signature = BUILTINS.get(node.name)
             if signature is not None:
+                self._constrain_call_parameters(node.arguments, signature)
                 result = self._check_signature(node.name, signature, argument_types)
                 if node.name == "push" and node.arguments:
                     target = node.arguments[0]
@@ -429,6 +431,7 @@ class TypeChecker:
                 return callee_type
             if callee_type.kind == "Function":
                 signature = _FunctionSignature(callee_type.parameters, callee_type.return_type)
+                self._constrain_call_parameters(node.arguments, signature)
                 return self._check_signature(node.name, signature, argument_types)
             return UNKNOWN
         if isinstance(node, ast.Get):
@@ -457,6 +460,7 @@ class TypeChecker:
                 signature = MODULE_SIGNATURES.get(object_type.name, {}).get(node.name)
                 if not isinstance(signature, Signature):
                     self._member_error(object_type.name, node.name)
+                self._constrain_call_parameters(node.arguments, signature)
                 result = self._check_signature(f"{object_type.name}.{node.name}", signature, argument_types)
                 if object_type.name == "list" and node.name == "push" and node.arguments:
                     target = node.arguments[0]
@@ -475,7 +479,9 @@ class TypeChecker:
                 signature = self.struct_methods.get(object_type.name, {}).get(node.name)
                 if signature is None:
                     self._member_error(object_type.name, node.name)
-                return self._check_signature(f"{object_type.name}.{node.name}", _FunctionSignature(signature.parameters, signature.return_type), argument_types)
+                method_signature = _FunctionSignature(signature.parameters, signature.return_type)
+                self._constrain_call_parameters(node.arguments, method_signature)
+                return self._check_signature(f"{object_type.name}.{node.name}", method_signature, argument_types)
             return UNKNOWN
         self._fail(
             f"Unsupported expression in type analysis: {type(node).__name__}",
@@ -858,13 +864,161 @@ class TypeChecker:
             return signature is not None and signature.return_type == UNKNOWN
         return False
 
+
+    @staticmethod
+    def _constraint_members(value_type):
+        return value_type.arguments if value_type.kind == "Union" else (value_type,)
+
+    def _intersect_parameter_constraints(self, current, expected):
+        if current == UNKNOWN:
+            return expected
+        candidates = []
+        for existing in self._constraint_members(current):
+            for required in self._constraint_members(expected):
+                if self._assignable(existing, required):
+                    candidates.append(existing)
+                elif self._assignable(required, existing):
+                    candidates.append(required)
+        return union_of(*candidates) if candidates else UNKNOWN
+
+    def _record_parameter_constraint(self, node, expected):
+        if (
+            self._active_parameter_constraints is None
+            or not isinstance(node, ast.Variable)
+            or node.name not in self._active_parameter_constraints
+            or expected in (ANY, UNKNOWN)
+        ):
+            return
+        name = node.name
+        if name in self._parameter_constraint_conflicts:
+            return
+        narrowed = self._intersect_parameter_constraints(
+            self._active_parameter_constraints[name], expected
+        )
+        if narrowed == UNKNOWN:
+            self._parameter_constraint_conflicts.add(name)
+        else:
+            self._active_parameter_constraints[name] = narrowed
+
+    def _constrain_binary_parameters(self, node, left, right):
+        numeric = union_of(INT, FLOAT)
+        if node.operator in ("-", "*", "/", "%"):
+            self._record_parameter_constraint(node.left, numeric)
+            self._record_parameter_constraint(node.right, numeric)
+        elif node.operator == "+":
+            if left == UNKNOWN and self._all_members(right, self._is_numeric):
+                self._record_parameter_constraint(node.left, numeric)
+            elif right == UNKNOWN and self._all_members(left, self._is_numeric):
+                self._record_parameter_constraint(node.right, numeric)
+            elif left == UNKNOWN and right == STRING:
+                self._record_parameter_constraint(node.left, STRING)
+            elif right == UNKNOWN and left == STRING:
+                self._record_parameter_constraint(node.right, STRING)
+        elif node.operator in ("<", "<=", ">", ">="):
+            if left == UNKNOWN and right in (INT, FLOAT, STRING):
+                self._record_parameter_constraint(node.left, right)
+            elif right == UNKNOWN and left in (INT, FLOAT, STRING):
+                self._record_parameter_constraint(node.right, left)
+
+    def _constrain_call_parameters(self, nodes, signature):
+        for index, node in enumerate(nodes):
+            expected = (
+                signature.parameters[index]
+                if index < len(signature.parameters)
+                else signature.variadic
+            )
+            if expected is not None:
+                self._record_parameter_constraint(node, expected)
+
+    def _collect_parameter_constraint_expressions(self, block):
+        for wrapped in block.statements:
+            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            previous_location = self.location
+            if isinstance(wrapped, ast.Located):
+                self.location = (wrapped.line, wrapped.column)
+            try:
+                if isinstance(node, ast.Let):
+                    self._expression(node.initializer)
+                elif isinstance(node, ast.Assign):
+                    self._expression(node.value)
+                elif isinstance(node, ast.Set):
+                    self._expression(node.object)
+                    self._expression(node.value)
+                elif isinstance(node, ast.IndexAssign):
+                    self._expression(node.collection)
+                    self._expression(node.index)
+                    self._expression(node.value)
+                elif isinstance(node, ast.ExpressionStatement):
+                    self._expression(node.expression)
+                elif isinstance(node, (ast.Return, ast.Throw)) and node.value is not None:
+                    self._expression(node.value)
+                elif isinstance(node, ast.If):
+                    self._expression(node.condition)
+                    self._collect_parameter_constraint_expressions(node.then_branch)
+                    if node.else_branch is not None:
+                        self._collect_parameter_constraint_expressions(node.else_branch)
+                elif isinstance(node, ast.While):
+                    self._expression(node.condition)
+                    self._collect_parameter_constraint_expressions(node.body)
+                elif isinstance(node, ast.For):
+                    self._expression(node.iterable)
+                    self._collect_parameter_constraint_expressions(node.body)
+                elif isinstance(node, ast.TryCatch):
+                    self._collect_parameter_constraint_expressions(node.try_branch)
+                    self._collect_parameter_constraint_expressions(node.catch_branch)
+                elif isinstance(node, ast.Block):
+                    self._collect_parameter_constraint_expressions(node)
+            except TypeAnalysisError:
+                continue
+            finally:
+                self.location = previous_location
+
+    def _infer_parameter_types(self, declaration, *, method=False, struct_name=None):
+        previous_scope = self.scope
+        previous_constraints = self._active_parameter_constraints
+        previous_conflicts = self._parameter_constraint_conflicts
+        previous_fields = {
+            name: dict(fields) for name, fields in self.struct_field_types.items()
+        }
+        constraints = {name: UNKNOWN for name in declaration.parameters}
+        self.scope = TypeScope(self._snapshot_scope(previous_scope))
+        self._active_parameter_constraints = constraints
+        self._parameter_constraint_conflicts = set()
+        if method:
+            self.scope.define("self", struct_type(struct_name))
+        for name in declaration.parameters:
+            self.scope.define(name, UNKNOWN)
+        try:
+            self._collect_parameter_constraint_expressions(declaration.body)
+            return tuple(
+                UNKNOWN if name in self._parameter_constraint_conflicts else constraints[name]
+                for name in declaration.parameters
+            )
+        finally:
+            self.scope = previous_scope
+            self._active_parameter_constraints = previous_constraints
+            self._parameter_constraint_conflicts = previous_conflicts
+            self.struct_field_types = previous_fields
+
+    def _infer_function_signature(self, declaration, *, method=False, struct_name=None):
+        parameters = self._infer_parameter_types(
+            declaration, method=method, struct_name=struct_name
+        )
+        returns = self._infer_return_type(
+            declaration, method=method, struct_name=struct_name
+        )
+        return function_type(parameters, returns)
+
     def _infer_return_type(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
         self.scope = TypeScope(self._snapshot_scope(previous))
         if method:
             self.scope.define("self", struct_type(struct_name))
-        for parameter in declaration.parameters:
-            self.scope.define(parameter, UNKNOWN)
+        parameter_types = self._infer_parameter_types(
+            declaration, method=method, struct_name=struct_name
+        )
+        for parameter, parameter_type in zip(declaration.parameters, parameter_types):
+            self.scope.define(parameter, parameter_type)
         try:
             results = self._collect_returns(declaration.body)
             if not self._block_always_terminates(declaration.body):
