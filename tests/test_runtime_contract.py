@@ -239,5 +239,61 @@ class RuntimeContractTests(unittest.TestCase):
             ["true", "true", "false", "false"],
         )
 
+
+    def test_equality_preserves_python_scalar_semantics_inside_collections(self):
+        source = (
+            "print([1] == [1.0])\\n"
+            "print([1] != [1.0])\\n"
+            'print({"value": 1} == {"value": true})\\n'
+            'print({"value": 1} != {"value": true})'
+        )
+        self.assertEqual(
+            self.execute(source),
+            ["true", "false", "true", "false"],
+        )
+
+    def test_equality_short_circuits_identical_deep_collection(self):
+        source = (
+            "let head = [0]\\n"
+            "let cursor = head\\n"
+            "let index = 0\\n"
+            "while index < 300 {\\n"
+            "  let next = [0]\\n"
+            "  cursor[0] = next\\n"
+            "  cursor = next\\n"
+            "  index = index + 1\\n"
+            "}\\n"
+            "print(head == head)"
+        )
+        self.assertEqual(self.execute(source), ["true"])
+
+    def test_equality_handles_cycles_with_different_periods(self):
+        source = (
+            "let left = [null, 0]\\n"
+            "let cursor = left\\n"
+            "let index = 0\\n"
+            "while index < 39 {\\n"
+            "  let next = [null, 0]\\n"
+            "  cursor[0] = next\\n"
+            "  cursor = next\\n"
+            "  index = index + 1\\n"
+            "}\\n"
+            "cursor[0] = left\\n"
+            "let right = [null, 0]\\n"
+            "let right_cursor = right\\n"
+            "let right_index = 0\\n"
+            "while right_index < 40 {\\n"
+            "  let next = [null, 0]\\n"
+            "  right_cursor[0] = next\\n"
+            "  right_cursor = next\\n"
+            "  right_index = right_index + 1\\n"
+            "}\\n"
+            "right_cursor[0] = right\\n"
+            "print(left == right)\\n"
+            "right_cursor[1] = 1\\n"
+            "print(left == right)"
+        )
+        self.assertEqual(self.execute(source), ["true", "false"])
+
 if __name__ == "__main__":
     unittest.main()
