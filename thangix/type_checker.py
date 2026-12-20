@@ -667,6 +667,16 @@ class TypeChecker:
                     return
             self.scope.detach_alias(name)
             return
+        if isinstance(expression, ast.MethodCall):
+            if TypeScope._is_mutable_collection(value_type):
+                self.scope.invalidate_all_collections()
+                self._invalidate_all_struct_fields()
+                self.scope.assign_exact(name, ANY)
+                self.scope.detach_alias(name)
+                self.scope.set_alias_source(name, ("unknown", None))
+            else:
+                self.scope.detach_alias(name)
+            return
         if not TypeScope._is_mutable_collection(value_type):
             self.scope.detach_alias(name)
             return
