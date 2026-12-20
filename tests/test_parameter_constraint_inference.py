@@ -1,0 +1,105 @@
+import unittest
+
+from thangix.lexer import Lexer
+from thangix.parser import Parser
+from thangix.type_checker import TypeAnalysisError, TypeChecker
+from thangix.types import INT, FLOAT, STRING, UNKNOWN, union_of
+
+
+class ParameterConstraintInferenceTests(unittest.TestCase):
+    def analyze(self, source):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        return checker
+
+    def test_numeric_arithmetic_infers_numeric_parameter(self):
+        checker = self.analyze("fn increment(value) { return value + 1 }")
+        self.assertEqual(
+            checker.scope.get("increment").parameters,
+            (union_of(INT, FLOAT),),
+        )
+
+    def test_unary_minus_infers_numeric_parameter(self):
+        checker = self.analyze("fn negate(value) { return -value }")
+        self.assertEqual(
+            checker.scope.get("negate").parameters,
+            (union_of(INT, FLOAT),),
+        )
+
+    def test_builtin_signature_infers_string_parameter(self):
+        checker = self.analyze("fn normalize(value) { return upper(value) }")
+        self.assertEqual(checker.scope.get("normalize").parameters, (STRING,))
+
+    def test_known_callee_constraint_propagates_to_caller(self):
+        checker = self.analyze(
+            "fn normalize(value) { return upper(value) }\n"
+            "fn forward(value) { return normalize(value) }"
+        )
+        self.assertEqual(checker.scope.get("normalize").parameters, (STRING,))
+        self.assertEqual(checker.scope.get("forward").parameters, (STRING,))
+
+    def test_inferred_parameter_rejects_incompatible_call_argument(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze(
+                "fn increment(value) { return value + 1 }\n"
+                'increment("wrong")'
+            )
+        self.assertEqual(caught.exception.code, "E5104")
+
+    def test_conflicting_constraints_remain_unknown(self):
+        checker = self.analyze(
+            "fn ambiguous(value) { "
+            "let number = value + 1\n"
+            "let text = upper(value)\n"
+            "return value"
+            "}"
+        )
+        self.assertIs(checker.scope.get("ambiguous").parameters[0], UNKNOWN)
+
+    def test_unconstrained_identity_parameter_remains_unknown(self):
+        checker = self.analyze("fn identity(value) { return value }")
+        self.assertIs(checker.scope.get("identity").parameters[0], UNKNOWN)
+
+    def test_two_unknown_operands_do_not_invent_parameter_types(self):
+        checker = self.analyze(
+            "fn combine(left, right) { return left + right }"
+        )
+        self.assertEqual(
+            checker.scope.get("combine").parameters,
+            (UNKNOWN, UNKNOWN),
+        )
+
+    def test_parameter_constraint_flows_through_recursive_function(self):
+        checker = self.analyze(
+            "fn countdown(value) { "
+            "if value == 0 { return 0 } "
+            "else { return countdown(value - 1) }"
+            "}"
+        )
+        self.assertEqual(
+            checker.scope.get("countdown").parameters,
+            (union_of(INT, FLOAT),),
+        )
+
+    def test_struct_method_parameter_constraints_are_inferred(self):
+        checker = self.analyze(
+            "struct Formatter { "
+            "fn format(value) { return upper(value) } "
+            "} "
+            "let formatter = Formatter()\n"
+            'let result = formatter.format("hello")'
+        )
+        self.assertEqual(
+            checker.struct_methods["Formatter"]["format"].parameters,
+            (STRING,),
+        )
+
+    def test_comparison_with_known_operand_infers_matching_parameter(self):
+        checker = self.analyze(
+            "fn is_ready(value) { return value < 10 }"
+        )
+        self.assertEqual(checker.scope.get("is_ready").parameters, (INT,))
+
+
+if __name__ == "__main__":
+    unittest.main()
