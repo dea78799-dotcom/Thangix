@@ -412,7 +412,9 @@ class TypeChecker:
         if isinstance(node, ast.Index):
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
-            self._record_parameter_constraint(node.index, INT)
+            expected_index = self._index_parameter_type(collection_type)
+            if expected_index is not None:
+                self._record_parameter_constraint(node.index, expected_index)
             key = node.index.value if isinstance(node.index, ast.Literal) and isinstance(node.index.value, str) else None
             return self._check_index(collection_type, index_type, key=key)
         if isinstance(node, ast.Call):
@@ -951,6 +953,19 @@ class TypeChecker:
             if expected is not None:
                 self._record_parameter_constraint(node, expected)
 
+    def _index_parameter_type(self, collection_type):
+        if self._is_dynamic(collection_type):
+            return None
+        expected = set()
+        for member in self._members(collection_type):
+            if member.kind == "Dict":
+                expected.add(STRING)
+            elif member.kind == "Array" or member == STRING:
+                expected.add(INT)
+            else:
+                return None
+        return next(iter(expected)) if len(expected) == 1 else None
+
     def _collect_parameter_constraint_expressions(self, block, *, create_scope=False):
         previous_scope = self.scope
         if create_scope:
@@ -979,8 +994,11 @@ class TypeChecker:
                         self._expression(node.object)
                         self._expression(node.value)
                     elif isinstance(node, ast.IndexAssign):
-                        self._expression(node.collection)
+                        collection_type = self._expression(node.collection)
                         self._expression(node.index)
+                        expected_index = self._index_parameter_type(collection_type)
+                        if expected_index is not None:
+                            self._record_parameter_constraint(node.index, expected_index)
                         self._expression(node.value)
                     elif isinstance(node, ast.ExpressionStatement):
                         self._expression(node.expression)
