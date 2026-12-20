@@ -254,7 +254,7 @@ argument requirements, and behavior are documented in
 
 The runtime does not search the file system or network for imported modules. An unknown
 module name produces a runtime error. User-defined `.thx` modules and package installation
-are not supported in v0.10.0; this restriction will remain until a separately designed,
+are not supported in this version; this restriction will remain until a separately designed,
 reviewed module-management feature is introduced.
 
 ## Built-in function
@@ -274,7 +274,7 @@ The interpreter enforces a default execution-step limit of 100,000 steps per `ru
 
 ## Current exclusions
 
-User-defined modules, classes, static types, a debugger, and native compilation are not implemented in v0.10.0. Built-in standard-module imports are supported.
+Static type inference is available through `thangix check`; declared type annotations, generic syntax, user-defined modules, class inheritance, a debugger, and native compilation are not implemented. Built-in standard-module imports are supported.
 
 
 ## Diagnostics
