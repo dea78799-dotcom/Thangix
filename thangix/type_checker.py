@@ -513,6 +513,19 @@ class TypeChecker:
             return None
         if isinstance(expression, (ast.ArrayLiteral, ast.DictionaryLiteral)):
             return ("fresh", None)
+        if isinstance(expression, ast.Index):
+            root = expression.collection
+            while isinstance(root, ast.Index):
+                root = root.collection
+            if isinstance(root, ast.Variable):
+                binding = self.scope._binding_scope(root.name)
+                if binding is not None:
+                    return ("nested_binding", binding.binding_ids.get(root.name))
+            if isinstance(root, ast.Get):
+                return ("nested_field", root.name)
+            return ("unknown", None)
+        if isinstance(expression, ast.Get):
+            return ("nested_field", expression.name)
         if isinstance(expression, ast.Call):
             binding = self.scope._binding_scope(expression.name)
             summary = (
@@ -522,7 +535,7 @@ class TypeChecker:
             if summary is None:
                 return None
             kind, value = summary
-            if kind in ("binding", "fresh", "unknown"):
+            if kind in ("binding", "fresh", "unknown", "nested_binding", "nested_field"):
                 return summary
             if kind == "parameter" and value < len(expression.arguments):
                 return self._collection_alias_source(expression.arguments[value])
@@ -557,15 +570,33 @@ class TypeChecker:
                     return
                 if kind == "ambiguous":
                     sources = value
-                    tracked = any(source[0] in ("binding", "parameter", "unknown") for source in sources)
+                    tracked = any(
+                        source[0] in (
+                            "binding", "parameter", "unknown",
+                            "nested_binding", "nested_field",
+                        )
+                        for source in sources
+                    )
                     if tracked:
                         for source_kind, source_value in sources:
-                            if source_kind == "binding":
+                            if source_kind in ("binding", "nested_binding"):
                                 self.scope.invalidate_collection_by_id(source_value)
+                            elif source_kind == "nested_field":
+                                self._invalidate_struct_field(source_value)
                             elif source_kind == "unknown":
                                 self.scope.invalidate_all_collections()
                                 self._invalidate_all_struct_fields()
                         self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    return
+                if kind == "nested_binding" and TypeScope._is_mutable_collection(value_type):
+                    self.scope.invalidate_collection_by_id(value)
+                    self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    return
+                if kind == "nested_field" and TypeScope._is_mutable_collection(value_type):
+                    self._invalidate_struct_field(value)
+                    self.scope.assign_exact(name, ANY)
                     self.scope.detach_alias(name)
                     return
                 if kind == "unknown":
