@@ -170,5 +170,24 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
 
 
+    def test_closure_can_read_later_binding_after_initialization(self):
+        source = (
+            "fn read_value() { return value + 1 }\\n"
+            "let value = 7\\n"
+            "print(read_value())"
+        )
+        self.assertEqual(self.execute(source), ["8"])
+
+    def test_closure_call_before_later_binding_initialization_fails_at_runtime(self):
+        source = (
+            "fn read_value() { return value + 1 }\\n"
+            "let result = read_value()\\n"
+            "let value = 7"
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'value'") as caught:
+            self.execute(source)
+        self.assertEqual(caught.exception.code, "E2001")
+
+
 if __name__ == "__main__":
     unittest.main()

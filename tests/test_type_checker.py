@@ -457,5 +457,39 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
 
 
+    def test_function_parameters_remain_unknown_in_v1(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'fn identity(value) { return value }'
+        ).tokenize()).parse())
+        signature = checker.scope.get("identity")
+        self.assertEqual(signature.parameters, (UNKNOWN,))
+        self.assertIs(signature.return_type, UNKNOWN)
+
+    def test_direct_recursive_return_inference_remains_unknown(self):
+        source = (
+            'fn countdown(n) { '
+            'if n == 0 { return 0 } else { return countdown(n - 1) }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("countdown").return_type, UNKNOWN)
+
+    def test_mutually_recursive_return_inference_remains_unknown(self):
+        source = (
+            'fn first(flag) { '
+            'if flag { return 1 } else { return second(false) }'
+            '}\n'
+            'fn second(flag) { '
+            'if flag { return "x" } else { return first(false) }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first").return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("second").return_type, UNKNOWN)
+
+
 if __name__ == "__main__":
     unittest.main()
