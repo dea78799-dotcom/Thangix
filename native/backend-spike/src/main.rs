@@ -426,6 +426,9 @@ mod tests {
 
             let compile = Command::new("cc")
                 .arg("-std=c11")
+                .arg("-Wall")
+                .arg("-Wextra")
+                .arg("-Werror")
                 .arg(optimization)
                 .arg(&object_path)
                 .arg(&runner_path)
