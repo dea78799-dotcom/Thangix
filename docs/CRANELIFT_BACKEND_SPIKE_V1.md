@@ -73,7 +73,7 @@ Current supported lowering:
 Every non-entry IR block receives the private output pointer followed by its declared block parameters. Jump and branch edges explicitly forward those values. Checked arithmetic uses Cranelift's signed overflow-result instructions and branches to a status-return block; continuation block parameters preserve the current block-local SSA values. Arithmetic must never silently wrap.
 
 Still out of scope:
-- Locals, division, remainder, calls, memory access, and host capabilities.
+- Locals, division, remainder, indirect calls, recursion, external imports, memory access, and host capabilities.
 - Runtime loading or execution of emitted machine code.
 
 Object-emission tests validate that the supported CFG shapes lower and produce valid target objects. An additional x86-64 Linux CI parity harness links and executes generated functions for 323 supported THXB programs (103 fixed cases, 192 seeded expression/CFG cases, and 28 additional edge-case CFG cases), then compares result values and overflow status codes with the existing VM. The matrix covers checked add/subtract/multiply across signed boundary pairs, negation boundaries, integer equality and all four ordered comparisons, every boolean equality combination, boolean negation, nested conditional branches, loop backedges/block parameters, chained SSA arithmetic, and unit returns. AArch64 Linux CI still only emits and inspects the x86-64 object; it does not execute it. The 192 seeded generated cases comprise 64 integer expression trees, 32 comparison expressions, 16 boolean compositions, 48 conditional CFGs with branch-merge values, and 32 one-iteration loop CFGs with a carried integer block parameter and checked arithmetic. The 28 additional edge-case CFG programs comprise 8 nested four-predecessor merge cases, 2 branch-local overflow cases (including the non-overflowing alternate path), 16 branch-plus-one-backedge loop cases, and 2 checked-overflow loop-body cases. Each parity failure reports the exact encoded THXB bytes in hexadecimal to make the case reproducible. The x86-64 C-ABI harness surrounds its 64-bit output slot with guard words and checks both after execution; it also verifies that overflow and Unit returns leave the output slot unchanged. Backend tests assert that undefined return values and mismatched function result types are rejected by the verifier before object emission. Fixed seeds make generation reproducible; expression depth is capped at 3 and each program at 128 instructions. The loop generator deliberately performs at most one backedge before taking its exit edge, so the harness remains bounded. This is bounded deterministic generation, not random fuzzing or a general proof of semantic equivalence, and it does not authorize runtime integration.
@@ -88,7 +88,7 @@ Object-emission tests validate that the supported CFG shapes lower and produce v
 6. Keep the AArch64 host test separate from the Android/Termux device acceptance test.
 7. Record compiler version, Cranelift crate versions, build duration, artifact size, and target metadata.
 
-Generated machine code may execute only inside the isolated x86-64 CI parity test harness. Do not add JIT, executable-memory loading in the runtime, linking into the Python runtime, or a default backend switch.
+Generated machine code may execute only inside the isolated x86-64 CI test harness. Direct-call lowering remains a research spike: do not add JIT, executable-memory loading in the runtime, linking into the Python runtime, or a default backend switch.
 
 ## Acceptance gates
 
@@ -101,6 +101,7 @@ Generated machine code may execute only inside the isolated x86-64 CI parity tes
 - [x] Single-block scalar lowering preserves checked signed-overflow status.
 - [x] Object metadata is checked on x86-64 and AArch64 Linux build hosts.
 - [x] An x86-64 Linux differential harness executes 323 supported THXB programs (103 fixed cases, 192 seeded expression/CFG cases, and 28 additional edge-case CFG cases) and compares results/status codes against the VM.
+- [x] Verified IR modules lower typed direct calls to local Cranelift functions, with I64/Bool/Unit results and callee status propagation tested in the isolated x86-64 harness.
 - [x] Existing Native Core remains buildable at Rust 1.74; no MSRV change was made.
 - [x] No runtime, CLI, Python fallback, Type System, or public language semantics change.
 
@@ -110,7 +111,7 @@ Generated machine code may execute only inside the isolated x86-64 CI parity tes
 
 ## Prototype status
 
-The isolated prototype lives at `native/backend-spike`. It lowers verified scalar IR with multi-block control flow, block arguments, loop backedges, and checked arithmetic, emits an exported function, and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID. The object is inspected by `readelf`. An x86-64 CI harness executes generated functions for 323 supported THXB programs (103 fixed cases, 192 seeded expression/CFG cases, and 28 additional edge-case CFG cases) and compares their results/status codes against the VM; no runtime loading or execution path is introduced.
+The isolated prototype lives at `native/backend-spike`. It lowers verified scalar IR with multi-block control flow, block arguments, loop backedges, checked arithmetic, and verified direct-call modules; it emits an exported entry function plus local callees and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID. The object is inspected by `readelf`. An x86-64 CI harness executes generated functions for 323 supported THXB programs (103 fixed cases, 192 seeded expression/CFG cases, and 28 additional edge-case CFG cases) and compares their results/status codes against the VM; no runtime loading or execution path is introduced.
 
 The committed lockfile was recovered from the successful CI artifact and compared byte-for-byte between the two host jobs. Both copies were identical (SHA-256: `9db0c48c273ac7673620677da7012745feb341b1652833bb784812b117c795e1`). The workflow uses `cargo test --locked` and `cargo run --locked`.
 
@@ -134,7 +135,7 @@ The CI inspection now treats the current standalone scalar object as an explicit
 - A non-empty .text section marked allocatable and executable (AX).
 - Exactly one thangix_spike_answer symbol matching FUNC, GLOBAL, and DEFAULT, with a non-zero symbol size and a defined section index.
 - No undefined global symbols.
-- No relocation entries for the current self-contained object.
+- Relocations are restricted to `R_X86_64_PLT32` direct calls to defined local `thangix_spike_function_N` symbols; undefined global symbols are rejected.
 
 The zero-relocation requirement is intentionally scoped to the current backend-spike output. If a later lowering feature introduces legitimate external or section relocations, that contract must be revised with an explicit relocation allowlist and tests rather than weakening the check silently. These checks validate the emitted object structure; they do not certify a complete platform ABI or runtime loader.
 
@@ -158,3 +159,16 @@ Verified IR functions now declare an ordered list of input types. This first sli
 The private C ABI is int32_t fn(int64_t *output, typed_args...). It supports up to five input arguments in this spike; I64 maps to the platform's 64-bit integer ABI class and Bool maps to an 8-bit value corresponding to C bool. The output pointer remains the first argument and is validated before entering the IR. Function arguments are forwarded through every lowered source block, CFG edge, and checked-arithmetic continuation. Tests execute the generated x86-64 function at -O0 and -O2 and compare results/statuses with the VM for I64, Bool, and branch cases.
 
 This is deliberately not a complete public calling convention or ABI certification. The executable harness runs on x86-64 Linux only. AArch64 Linux CI builds and inspects the x86-64 object; it does not execute that object. Runtime integration, JIT, dynamic loading, stack arguments beyond the five-argument cap, and Android/Termux support remain out of scope.
+
+
+## Verified module and direct-call lowering v1
+
+The target-independent IR now has a verified module model with module-local function IDs, typed signatures, and direct-call instructions. Module verification checks every function, validates call targets and exact parameter/result signatures, and rejects direct or mutual recursion in v1. Indirect calls and external imports remain unsupported.
+
+The Cranelift backend declares every module function before defining any body. Function 0 is exported as `thangix_spike_answer`; remaining functions use local symbols named `thangix_spike_function_N`. Each function retains the existing private C ABI: `int32_t fn(int64_t *output, typed_args...)`. A caller allocates an 8-byte aligned temporary result slot for each call, passes it as the callee's output pointer, checks the returned status, propagates nonzero statuses unchanged, and reads the result only after success. I64 results load directly; Bool results narrow from the callee's widened i64 output; Unit results do not read the temporary slot. The caller's own output remains untouched when a callee returns an error.
+
+The x86-64 Linux executable harness covers I64 argument/result calls, Bool argument/result calls, Unit calls followed by checked arithmetic, and overflow propagation at both `-O0` and `-O2`. The current exact-head CI run reports 55/55 x86-64 tests passing. AArch64 Linux CI compiles and emits the same x86-64 module object but does not execute it.
+
+The sample object emitted by the workflow now contains an actual direct call. Its ELF contract permits only `R_X86_64_PLT32` relocations targeting defined local `thangix_spike_function_N` symbols. The workflow also requires at least one defined local callee symbol, rejects undefined global symbols, and compares the complete object and lockfile byte-for-byte across x86-64 and AArch64 Linux build hosts. This is a narrow direct-call relocation allowlist, not a general relocation or platform ABI certification.
+
+This PR does not add VM module execution or VM/native differential parity for function modules. Those are separate follow-up work. No runtime integration, JIT, default backend switch, or Android/Termux support claim is introduced.
