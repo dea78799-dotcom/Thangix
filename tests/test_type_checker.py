@@ -1360,13 +1360,13 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_rebinding_function_from_struct_field_clears_stale_return_alias_summary(self):
         source = (
-            'let values = [1]\\n'
-            'fn get_values() { return values }\\n'
-            'fn fresh_values() { return [2] }\\n'
-            'struct Holder { reader }\\n'
-            'let holder = Holder()\\n'
-            'holder.reader = fresh_values\\n'
-            'let reader = get_values\\n'
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh_values() { return [2] }\n'
+            'struct Holder { reader }\n'
+            'let holder = Holder()\n'
+            'holder.reader = fresh_values\n'
+            'let reader = get_values\n'
             'reader = holder.reader'
         )
         checker = TypeChecker()
@@ -1375,13 +1375,13 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_rebinding_function_from_method_call_clears_stale_return_alias_summary(self):
         source = (
-            'let values = [1]\\n'
-            'fn get_values() { return values }\\n'
-            'fn fresh_values() { return [2] }\\n'
-            'struct Holder { reader fn make_reader() { return self.reader } }\\n'
-            'let holder = Holder()\\n'
-            'holder.reader = fresh_values\\n'
-            'let reader = get_values\\n'
+            'let values = [1]\n'
+            'fn get_values() { return values }\n'
+            'fn fresh_values() { return [2] }\n'
+            'struct Holder { reader fn make_reader() { return self.reader } }\n'
+            'let holder = Holder()\n'
+            'holder.reader = fresh_values\n'
+            'let reader = get_values\n'
             'reader = holder.make_reader()'
         )
         checker = TypeChecker()
