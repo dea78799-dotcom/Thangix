@@ -357,6 +357,62 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("value"), ANY)
 
 
+    def test_function_return_type_includes_null_when_if_has_no_else(self):
+        source = (
+            'fn choose(flag) { if flag { return 1 } }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
+
+    def test_function_return_type_includes_null_when_loop_may_not_run(self):
+        source = (
+            'fn choose(flag) { while flag { return 1 } }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
+
+    def test_function_return_type_excludes_returns_after_nested_terminating_block(self):
+        source = (
+            'fn choose() { { return 1 } return "unreachable" }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+
+    def test_function_return_type_is_unknown_when_all_paths_throw(self):
+        source = (
+            'fn fail(flag) { '
+            'if flag { throw "left" } else { throw "right" }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("fail").return_type, UNKNOWN)
+
+    def test_function_return_type_includes_null_when_try_catch_can_fall_through(self):
+        source = (
+            'fn choose() { '
+            'try { return 1 } catch (error) { print(error) }'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
+
+    def test_function_return_type_unions_returns_from_loop_and_following_path(self):
+        source = (
+            'fn choose(flag) { '
+            'while flag { return 1 } '
+            'return "after"'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, STRING))
+
+
 
 if __name__ == "__main__":
     unittest.main()
