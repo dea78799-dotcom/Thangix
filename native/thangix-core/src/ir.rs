@@ -10,6 +10,7 @@ pub const MAX_IR_BLOCKS: usize = 65_536;
 pub const MAX_IR_INSTRUCTIONS: usize = 1_000_000;
 pub const MAX_IR_VALUES: usize = 1_000_000;
 pub const MAX_IR_BLOCK_PARAMS: usize = 65_536;
+pub const MAX_IR_FUNCTION_PARAMS: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ValueId(pub u32);
@@ -55,6 +56,7 @@ impl fmt::Display for IntCompare {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstructionKind {
+    FunctionParam { index: u32 },
     ConstI64(i64),
     ConstBool(bool),
     AddChecked {
@@ -130,6 +132,7 @@ pub struct BasicBlock {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
+    pub params: Vec<ValueType>,
     pub entry: BlockId,
     pub result_type: ValueType,
     pub blocks: Vec<BasicBlock>,
@@ -142,6 +145,9 @@ pub enum VerifyError {
     TooManyInstructions,
     TooManyValues,
     TooManyBlockParams,
+    TooManyFunctionParams,
+    InvalidFunctionParameterType { index: usize },
+    InvalidFunctionParameterIndex(u32),
     DuplicateBlock(BlockId),
     MissingEntryBlock(BlockId),
     EntryBlockHasParameters,
@@ -187,6 +193,14 @@ impl Function {
         }
         if self.blocks.len() > MAX_IR_BLOCKS {
             return Err(VerifyError::TooManyBlocks);
+        }
+        if self.params.len() > MAX_IR_FUNCTION_PARAMS {
+            return Err(VerifyError::TooManyFunctionParams);
+        }
+        for (index, ty) in self.params.iter().enumerate() {
+            if *ty == ValueType::Unit {
+                return Err(VerifyError::InvalidFunctionParameterType { index });
+            }
         }
 
         let mut blocks = HashMap::with_capacity(self.blocks.len());
@@ -243,7 +257,7 @@ impl Function {
             }
 
             for instruction in &block.instructions {
-                let result_type = instruction_result_type(&instruction.kind, &local_values)?;
+                let result_type = instruction_result_type(&instruction.kind, &local_values, &self.params)?;
                 define_value(
                     instruction.result,
                     result_type,
@@ -381,8 +395,13 @@ fn require_pair(
 fn instruction_result_type(
     kind: &InstructionKind,
     values: &HashMap<ValueId, ValueType>,
+    function_params: &[ValueType],
 ) -> Result<ValueType, VerifyError> {
     match kind {
+        InstructionKind::FunctionParam { index } => function_params
+            .get(*index as usize)
+            .copied()
+            .ok_or(VerifyError::InvalidFunctionParameterIndex(*index)),
         InstructionKind::ConstI64(_) => Ok(ValueType::I64),
         InstructionKind::ConstBool(_) => Ok(ValueType::Bool),
         InstructionKind::AddChecked { lhs, rhs }
@@ -439,6 +458,7 @@ fn verify_edge(
 impl fmt::Display for InstructionKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::FunctionParam { index } => write!(f, "function_param {index}"),
             Self::ConstI64(value) => write!(f, "const_i64 {value}"),
             Self::ConstBool(value) => write!(f, "const_bool {value}"),
             Self::AddChecked { lhs, rhs } => write!(f, "add_checked %{}, %{}", lhs.0, rhs.0),
@@ -457,7 +477,18 @@ impl fmt::Display for InstructionKind {
 
 impl fmt::Display for Function {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "fn -> {} {{", self.result_type)?;
+        if self.params.is_empty() {
+            writeln!(f, "fn -> {} {{", self.result_type)?;
+        } else {
+            f.write_str("fn(")?;
+            for (index, ty) in self.params.iter().enumerate() {
+                if index != 0 {
+                    f.write_str(", ")?;
+                }
+                write!(f, "{ty}")?;
+            }
+            writeln!(f, ") -> {} {{", self.result_type)?;
+        }
         for block in &self.blocks {
             write!(f, "  block{}(", block.id.0)?;
             for (index, param) in block.params.iter().enumerate() {
@@ -534,6 +565,7 @@ mod tests {
 
     fn add_function() -> Function {
         Function {
+            params: Vec::new(),
             entry: BlockId(0),
             result_type: ValueType::I64,
             blocks: vec![block(
@@ -570,6 +602,7 @@ mod tests {
     #[test]
     fn verifies_boolean_equality_and_comparison() {
         let function = Function {
+            params: Vec::new(),
             entry: BlockId(0),
             result_type: ValueType::Bool,
             blocks: vec![block(
@@ -602,6 +635,7 @@ mod tests {
     #[test]
     fn verifies_branch_edges_and_block_parameters() {
         let function = Function {
+            params: Vec::new(),
             entry: BlockId(0),
             result_type: ValueType::I64,
             blocks: vec![
@@ -753,6 +787,7 @@ mod tests {
     #[test]
     fn rejects_mismatched_block_argument_count() {
         let function = Function {
+            params: Vec::new(),
             entry: BlockId(0),
             result_type: ValueType::I64,
             blocks: vec![
@@ -810,6 +845,58 @@ mod tests {
                 actual: ValueType::I64
             })
         ));
+    }
+
+    #[test]
+    fn verifies_typed_function_parameters_and_rejects_bad_indices() {
+        let function = Function {
+            params: vec![ValueType::I64, ValueType::Bool],
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::FunctionParam { index: 0 },
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::FunctionParam { index: 1 },
+                    },
+                    Instruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::ConstI64(1),
+                    },
+                    Instruction {
+                        result: ValueId(3),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(2),
+                        },
+                    },
+                ],
+                Terminator::Return {
+                    value: Some(ValueId(3)),
+                },
+            )],
+        };
+        assert_eq!(function.verify(), Ok(()));
+
+        let mut invalid = function.clone();
+        invalid.blocks[0].instructions[0].kind =
+            InstructionKind::FunctionParam { index: 2 };
+        assert_eq!(
+            invalid.verify(),
+            Err(VerifyError::InvalidFunctionParameterIndex(2))
+        );
+
+        let mut unit_parameter = function;
+        unit_parameter.params[0] = ValueType::Unit;
+        assert_eq!(
+            unit_parameter.verify(),
+            Err(VerifyError::InvalidFunctionParameterType { index: 0 })
+        );
     }
 
     #[test]
