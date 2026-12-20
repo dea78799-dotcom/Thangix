@@ -102,6 +102,7 @@ The checker must not report division-by-zero as a type error; that is a value/ru
 - A known struct constructor accepts zero arguments in the current language.
 - Inside a struct method, `self` has the enclosing `Struct<Name>` type. Declared field and method names are validated; field values remain Unknown until a sound field-type inference rule is implemented.
 - A known function call returns its inferred return type; unresolved or recursive cases may return Any.
+- Return inference can use typed bindings captured from the enclosing lexical block, including later declarations in that same block. Conflicting assignments widen the captured binding conservatively.
 - Function return inference follows reachable statements in source order. Statements after an unconditional return or throw, or after an exhaustive if/else or try/catch whose branches both terminate, do not contribute return types.
 - A function path that terminates by throwing does not contribute Null to the inferred return type. Null is added only when a path can fall through to the end of the function.
 - Loops are not assumed to execute, and therefore do not by themselves prove that a function terminates.
