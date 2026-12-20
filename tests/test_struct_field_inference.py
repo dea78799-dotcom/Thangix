@@ -3,7 +3,7 @@ import unittest
 from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.type_checker import TypeAnalysisError, TypeChecker
-from thangix.types import INT, NULL, UNKNOWN, union_of
+from thangix.types import INT, NULL, STRING, UNKNOWN, union_of
 
 
 class StructFieldTypeInferenceTests(unittest.TestCase):
@@ -48,6 +48,31 @@ class StructFieldTypeInferenceTests(unittest.TestCase):
             "fn read() { return self.value } }\n"
             "let counter = Counter()\n"
             "let result = counter.read()"
+        )
+        self.assertEqual(checker.scope.get("result"), union_of(NULL, INT))
+
+    def test_branch_field_writes_with_different_types_are_unioned(self):
+        checker = self.analyze(
+            'struct Counter { let value '
+            'fn set(flag) { '
+            'if flag { self.value = 1 } else { self.value = "text" } '
+            '} '
+            'fn read() { return self.value } }\\n'
+            'let counter = Counter()\\n'
+            'let result = counter.read()'
+        )
+        self.assertEqual(
+            checker.scope.get("result"),
+            union_of(NULL, INT, STRING),
+        )
+
+    def test_branch_field_write_without_else_keeps_initial_null(self):
+        checker = self.analyze(
+            'struct Counter { let value '
+            'fn set(flag) { if flag { self.value = 1 } } '
+            'fn read() { return self.value } }\\n'
+            'let counter = Counter()\\n'
+            'let result = counter.read()'
         )
         self.assertEqual(checker.scope.get("result"), union_of(NULL, INT))
 
