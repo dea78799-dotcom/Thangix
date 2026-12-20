@@ -3,14 +3,14 @@ name: Thangix tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'fix/**']
     paths:
       - "thangix/**"
       - "tests/**"
       - "examples/**"
       - ".github/workflows/tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/**']
     paths:
       - "thangix/**"
       - "tests/**"
