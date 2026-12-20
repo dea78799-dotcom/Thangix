@@ -1,5 +1,6 @@
 import unittest
 
+from thangix.function_dependencies import function_dependency_plan
 from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.type_checker import TypeChecker
@@ -11,6 +12,16 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         return checker
+
+    def plan(self, source):
+        program = Parser(Lexer(source).tokenize()).parse()
+        functions = [
+            (statement.statement.name, statement.statement)
+            for statement in program.statements
+            if hasattr(statement, "statement")
+            and statement.statement.__class__.__name__ == "Function"
+        ]
+        return function_dependency_plan(functions, set())
 
     def test_branch_local_binding_does_not_shadow_outer_function_after_branch(self):
         checker = self.analyze(
@@ -37,7 +48,6 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
         self.assertIs(checker.scope.get("helper").return_type, STRING)
         self.assertIs(checker.scope.get("caller").return_type, STRING)
-
 
     def test_branch_local_assignment_does_not_shadow_outer_function_after_branch(self):
         checker = self.analyze(
@@ -66,6 +76,41 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         self.assertIs(checker.scope.get("helper").return_type, STRING)
         self.assertIs(checker.scope.get("caller").return_type, STRING)
 
+    def test_nested_function_declaration_shadows_outer_function_from_block_start(self):
+        order, recursive = self.plan(
+            "fn caller() {\n"
+            "    return helper()\n"
+            "    fn helper() { return 1 }\n"
+            "}\n"
+            "fn helper() { return \"outer\" }\n"
+        )
+
+        self.assertEqual(order, [0, 1])
+        self.assertEqual(recursive, set())
+
+    def test_nested_struct_declaration_shadows_outer_function_from_block_start(self):
+        order, recursive = self.plan(
+            "fn caller() {\n"
+            "    return helper()\n"
+            "    struct helper {}\n"
+            "}\n"
+            "fn helper() { return \"outer\" }\n"
+        )
+
+        self.assertEqual(order, [0, 1])
+        self.assertEqual(recursive, set())
+
+    def test_nested_import_shadows_outer_function_from_block_start(self):
+        order, recursive = self.plan(
+            "fn caller() {\n"
+            "    return helper()\n"
+            "    import helper\n"
+            "}\n"
+            "fn helper() { return \"outer\" }\n"
+        )
+
+        self.assertEqual(order, [0, 1])
+        self.assertEqual(recursive, set())
 
 
 if __name__ == "__main__":
