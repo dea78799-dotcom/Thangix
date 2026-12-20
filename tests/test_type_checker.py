@@ -1,5 +1,6 @@
 import unittest
 
+from thangix import parser as ast
 from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.type_checker import TypeAnalysisError, TypeChecker, TypeScope, analyze_types, infer_expression
@@ -1308,6 +1309,34 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertIs(checker.scope.get("values"), ANY)
+
+
+class TypeCheckerRobustnessTests(unittest.TestCase):
+    def test_nested_type_error_reports_exact_statement_location(self):
+        source = (
+            "fn validate() {\\n"
+            "  if true {\\n"
+            '    let value = 1 + "invalid"\\n'
+            "  }\\n"
+            "}\\n"
+        )
+        with self.assertRaises(TypeAnalysisError) as caught:
+            TypeChecker().analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(caught.exception.code, "E5101")
+        self.assertEqual((caught.exception.line, caught.exception.column), (3, 5))
+
+    def test_recursion_limit_becomes_a_type_diagnostic(self):
+        expression = ast.Literal(1)
+        for _ in range(2000):
+            expression = ast.Unary("-", expression)
+        program = ast.Block([ast.Located(ast.Let("value", expression), 7, 9)])
+        with self.assertRaises(TypeAnalysisError) as caught:
+            TypeChecker().analyze(program)
+        self.assertEqual(caught.exception.code, "E5198")
+        self.assertEqual((caught.exception.line, caught.exception.column), (7, 9))
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
