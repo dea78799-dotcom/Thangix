@@ -114,6 +114,21 @@ class SemanticAnalyzerTests(unittest.TestCase):
         )
         self.check(source)
 
+    def test_nested_function_cannot_capture_sibling_branch_binding(self):
+        source = (
+            "fn outer() {\n"
+            "  if true {\n"
+            "    fn read() { return hidden }\n"
+            "    return read()\n"
+            "  } else {\n"
+            "    let hidden = 4\n"
+            "  }\n"
+            "}\n"
+            "print(outer())"
+        )
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'hidden'"):
+            self.check(source)
+
     def test_nested_function_does_not_escape_its_block_scope(self):
         source = "if true { fn inner() { return 1 } }\nprint(inner())"
         with self.assertRaisesRegex(SemanticError, "Undefined name 'inner'"):
