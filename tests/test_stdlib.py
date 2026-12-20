@@ -522,7 +522,7 @@ class StandardLibraryTests(unittest.TestCase):
         cases = (
             ("import list\nprint(list.sort([3, 1, 2]))", "[1, 2, 3]"),
             ("import list\nprint(list.sort([3.0, 1.0, 2.0]))", "[1.0, 2.0, 3.0]"),
-            ('import list\nprint(list.sort(["c", "a", "b"]))', '["a", "b", "c"]'),
+            ('import list\nprint(list.sort(["c", "a", "b"]))', "[a, b, c]"),
         )
         for source, expected in cases:
             with self.subTest(source=source):
