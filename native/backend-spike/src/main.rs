@@ -408,7 +408,7 @@ mod tests {
                     "extern int32_t thangix_spike_answer(int64_t *output);\n",
                     "int main(void) {\n",
                     "    alarm(2);\n",
-                    "    struct guarded_output output = { UINT64_C(0x1122334455667788), INT64_C(-1234567890123456789), UINT64_C(0x8877665544332211) };\n",
+                    "    struct guarded_output output = { UINT64_C(0x1122334455667788), -INT64_C(1234567890123456789), UINT64_C(0x8877665544332211) };\n",
                     "    int32_t status = thangix_spike_answer(&output.value);\n",
                     "    printf(\"%d %lld %llu %llu\\n\", status, (long long)output.value, (unsigned long long)output.before, (unsigned long long)output.after);\n",
                     "    return 0;\n",
