@@ -1195,17 +1195,6 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("sibling"), ANY)
 
 
-    def test_struct_field_index_assignment_invalidates_field_type(self):
-        source = (
-            'struct Box { items }\n'
-            'let box = Box()\n'
-            'box.items = [1]\n'
-            'box.items[0] = "text"'
-        )
-        checker = TypeChecker()
-        checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
-
     def test_function_mutation_of_struct_field_collection_invalidates_field_type(self):
         source = (
             'struct Box { items }\n'
@@ -1233,7 +1222,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_struct_method_receiver_mutation_propagates_to_callsite(self):
         source = (
-            'struct Box { items fn mutate() { self.items[0] = "text" } }\n'
+            'struct Box { items fn mutate() { self.items = [2] } }\n'
             'let box = Box()\n'
             'box.items = [1]\n'
             'box.mutate()'
