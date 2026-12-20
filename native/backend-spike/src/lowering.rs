@@ -18,11 +18,13 @@ use crate::ir::{
 const EXEC_STATUS_OK: i64 = 0;
 const EXEC_STATUS_ARITHMETIC_OVERFLOW: i64 = 13;
 const EXEC_STATUS_INVALID_ARGUMENT: i64 = 14;
+const MAX_C_ABI_FUNCTION_PARAMS: usize = 5;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LowerError {
     InvalidIr(String),
     UnsupportedResultType,
+    UnsupportedFunctionParameterCount,
 }
 
 impl std::fmt::Display for LowerError {
@@ -55,11 +57,13 @@ fn lookup_block(
 
 fn edge_arguments(
     output_ptr: ClifValue,
+    function_args: &[ClifValue],
     ids: &[ValueId],
     values: &HashMap<ValueId, ClifValue>,
 ) -> Result<Vec<BlockArg>, LowerError> {
-    let mut args = Vec::with_capacity(ids.len() + 1);
+    let mut args = Vec::with_capacity(function_args.len() + ids.len() + 1);
     args.push(BlockArg::Value(output_ptr));
+    args.extend(function_args.iter().copied().map(BlockArg::Value));
     for id in ids {
         args.push(BlockArg::Value(lookup(values, *id)?));
     }
@@ -93,8 +97,20 @@ fn lower_instruction(
     builder: &mut FunctionBuilder<'_>,
     kind: &InstructionKind,
     values: &HashMap<ValueId, ClifValue>,
+    function_args: &[ClifValue],
+    function_param_types: &[ValueType],
 ) -> Result<(ClifValue, ValueType), LowerError> {
     let result = match kind {
+        InstructionKind::FunctionParam { index } => {
+            let index = *index as usize;
+            let value = function_args.get(index).copied().ok_or_else(|| {
+                LowerError::InvalidIr(format!("missing function argument {index}"))
+            })?;
+            let ty = function_param_types.get(index).copied().ok_or_else(|| {
+                LowerError::InvalidIr(format!("missing function argument type {index}"))
+            })?;
+            (value, ty)
+        }
         InstructionKind::ConstI64(value) => {
             (builder.ins().iconst(types::I64, *value), ValueType::I64)
         }
@@ -169,27 +185,30 @@ fn lower_block(
     block: &BasicBlock,
     lowered_blocks: &HashMap<BlockId, ClifBlock>,
     overflow_block: ClifBlock,
+    function_param_types: &[ValueType],
 ) -> Result<(), LowerError> {
     let current_block = lookup_block(lowered_blocks, block.id)?;
     builder.switch_to_block(current_block);
 
-    let block_params = builder.block_params(current_block);
+    let block_params = builder.block_params(current_block).to_vec();
     let mut output_ptr = *block_params.first().ok_or_else(|| {
         LowerError::InvalidIr(format!("block {} has no output pointer parameter", block.id.0))
     })?;
 
-    let mut values: HashMap<ValueId, ClifValue> = HashMap::new();
-    let mut value_types: HashMap<ValueId, ValueType> = HashMap::new();
-    let mut ordered_values: Vec<ValueId> = Vec::new();
-
-    if block_params.len() != block.params.len() + 1 {
+    let function_arg_end = 1 + function_param_types.len();
+    if block_params.len() != function_arg_end + block.params.len() {
         return Err(LowerError::InvalidIr(format!(
             "lowered block {} has an unexpected parameter count",
             block.id.0
         )));
     }
+    let mut function_args = block_params[1..function_arg_end].to_vec();
 
-    for (param, lowered) in block.params.iter().zip(block_params.iter().skip(1)) {
+    let mut values: HashMap<ValueId, ClifValue> = HashMap::new();
+    let mut value_types: HashMap<ValueId, ValueType> = HashMap::new();
+    let mut ordered_values: Vec<ValueId> = Vec::new();
+
+    for (param, lowered) in block.params.iter().zip(block_params.iter().skip(function_arg_end)) {
         values.insert(param.value, *lowered);
         value_types.insert(param.value, param.ty);
         ordered_values.push(param.value);
@@ -205,9 +224,14 @@ fn lower_block(
 
             let continuation = builder.create_block();
             let continuation_ptr = builder.append_block_param(continuation, types::I64);
+            let continuation_function_args: Vec<ClifValue> = function_param_types
+                .iter()
+                .map(|ty| builder.append_block_param(continuation, clif_type(*ty).expect("verified parameter type")))
+                .collect();
             let mut continuation_values = HashMap::with_capacity(ordered_values.len());
-            let mut branch_args = Vec::with_capacity(ordered_values.len() + 1);
+            let mut branch_args = Vec::with_capacity(ordered_values.len() + function_args.len() + 1);
             branch_args.push(BlockArg::Value(output_ptr));
+            branch_args.extend(function_args.iter().copied().map(BlockArg::Value));
 
             for id in &ordered_values {
                 let ty = clif_type(value_types[id])?;
@@ -225,12 +249,18 @@ fn lower_block(
             );
             builder.switch_to_block(continuation);
             output_ptr = continuation_ptr;
+            function_args = continuation_function_args;
             values = continuation_values;
             continue;
         }
 
-        let (result, result_type) =
-            lower_instruction(builder, &instruction.kind, &values)?;
+        let (result, result_type) = lower_instruction(
+            builder,
+            &instruction.kind,
+            &values,
+            &function_args,
+            function_param_types,
+        )?;
         values.insert(instruction.result, result);
         value_types.insert(instruction.result, result_type);
         ordered_values.push(instruction.result);
@@ -242,7 +272,7 @@ fn lower_block(
         .ok_or_else(|| LowerError::InvalidIr(format!("block {} has no terminator", block.id.0)))?
     {
         Terminator::Jump { target, args } => {
-            let args = edge_arguments(output_ptr, args, &values)?;
+            let args = edge_arguments(output_ptr, &function_args, args, &values)?;
             builder
                 .ins()
                 .jump(lookup_block(lowered_blocks, *target)?, &args);
@@ -254,8 +284,8 @@ fn lower_block(
             else_target,
             else_args,
         } => {
-            let then_args = edge_arguments(output_ptr, then_args, &values)?;
-            let else_args = edge_arguments(output_ptr, else_args, &values)?;
+            let then_args = edge_arguments(output_ptr, &function_args, then_args, &values)?;
+            let else_args = edge_arguments(output_ptr, &function_args, else_args, &values)?;
             builder.ins().brif(
                 lookup(&values, *condition)?,
                 lookup_block(lowered_blocks, *then_target)?,
@@ -300,9 +330,10 @@ fn block_result_type(
 }
 
 /// Lower the verified target-independent IR to an isolated C-ABI function:
-/// i32 fn(i64 *output). Status 13 means arithmetic overflow; status 14 rejects a null output pointer.
-/// Every non-entry IR block receives the output pointer followed by its IR
-/// block parameters. Control-flow edges explicitly forward those arguments.
+/// i32 fn(i64 *output, typed_args...). Status 13 means arithmetic overflow;
+/// status 14 rejects a null output pointer. Every IR block receives the output
+/// pointer, immutable function arguments, and its own block parameters. CFG
+/// edges explicitly forward all of these values.
 pub fn define_function(
     module: &mut ObjectModule,
     source: &ThangixFunction,
@@ -311,9 +342,16 @@ pub fn define_function(
     source
         .verify()
         .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+    if source.params.len() > MAX_C_ABI_FUNCTION_PARAMS {
+        return Err(LowerError::UnsupportedFunctionParameterCount);
+    }
 
+    let mut abi_params = vec![AbiParam::new(types::I64)];
+    for ty in &source.params {
+        abi_params.push(AbiParam::new(clif_type(*ty)?));
+    }
     let signature = Signature {
-        params: vec![AbiParam::new(types::I64)],
+        params: abi_params,
         returns: vec![AbiParam::new(types::I32)],
         ..Signature::new(module.target_config().default_call_conv)
     };
@@ -334,6 +372,11 @@ pub fn define_function(
         builder.append_block_params_for_function_params(abi_entry);
         let function_entry = builder.create_block();
         let function_output_ptr = builder.append_block_param(function_entry, types::I64);
+        let function_entry_args: Vec<ClifValue> = source
+            .params
+            .iter()
+            .map(|ty| builder.append_block_param(function_entry, clif_type(*ty).expect("verified parameter type")))
+            .collect();
         let invalid_argument_block = builder.create_block();
         let mut lowered_blocks = HashMap::with_capacity(source.blocks.len());
 
@@ -343,6 +386,9 @@ pub fn define_function(
         for block in &source.blocks {
             let lowered = builder.create_block();
             builder.append_block_param(lowered, types::I64);
+            for ty in &source.params {
+                builder.append_block_param(lowered, clif_type(*ty)?);
+            }
             for param in &block.params {
                 builder.append_block_param(lowered, clif_type(param.ty)?);
             }
@@ -352,19 +398,25 @@ pub fn define_function(
         let overflow_block = builder.create_block();
         builder.switch_to_block(abi_entry);
         builder.ensure_inserted_block();
-        let output_ptr = builder.block_params(abi_entry)[0];
+        let abi_params = builder.block_params(abi_entry).to_vec();
+        let output_ptr = abi_params[0];
+        let abi_function_args = abi_params[1..].to_vec();
         let null_pointer = builder.ins().iconst(types::I64, 0);
         let is_null = builder.ins().icmp(IntCC::Equal, output_ptr, null_pointer);
+        let mut function_entry_edge_args = Vec::with_capacity(1 + abi_function_args.len());
+        function_entry_edge_args.push(BlockArg::Value(output_ptr));
+        function_entry_edge_args.extend(abi_function_args.iter().copied().map(BlockArg::Value));
         builder.ins().brif(
             is_null,
             invalid_argument_block,
             &[],
             function_entry,
-            &[BlockArg::Value(output_ptr)],
+            &function_entry_edge_args,
         );
 
         builder.switch_to_block(function_entry);
-        let entry_args = [BlockArg::Value(function_output_ptr)];
+        let mut entry_args = vec![BlockArg::Value(function_output_ptr)];
+        entry_args.extend(function_entry_args.iter().copied().map(BlockArg::Value));
         builder
             .ins()
             .jump(lookup_block(&lowered_blocks, source.entry)?, &entry_args);
@@ -374,10 +426,22 @@ pub fn define_function(
             .iter()
             .find(|block| block.id == source.entry)
             .ok_or_else(|| LowerError::InvalidIr("entry block is missing".to_owned()))?;
-        lower_block(&mut builder, entry, &lowered_blocks, overflow_block)?;
+        lower_block(
+            &mut builder,
+            entry,
+            &lowered_blocks,
+            overflow_block,
+            &source.params,
+        )?;
 
         for block in source.blocks.iter().filter(|block| block.id != source.entry) {
-            lower_block(&mut builder, block, &lowered_blocks, overflow_block)?;
+            lower_block(
+                &mut builder,
+                block,
+                &lowered_blocks,
+                overflow_block,
+                &source.params,
+            )?;
         }
 
         // Fill the overflow block only after all source blocks and internal

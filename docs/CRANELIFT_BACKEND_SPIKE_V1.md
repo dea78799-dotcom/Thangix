@@ -141,11 +141,20 @@ The zero-relocation requirement is intentionally scoped to the current backend-s
 
 ## C ABI conformance v1
 
-The x86-64 Linux parity harness now compiles its C11 caller with strict warnings enabled (-Wall -Wextra -Werror). Compile-time assertions verify the declared entry-point type is exactly int32_t (*)(int64_t *), status width is 32 bits, value width is 64 bits, and the output slot is correctly aligned. The caller invokes the symbol through the typed function pointer and retains the existing leading/trailing guard checks.
+The x86-64 Linux parity harness now compiles its C11 caller with strict warnings enabled (-Wall -Wextra -Werror). Compile-time assertions verify the no-argument entry-point type is exactly int32_t (*)(int64_t *), status width is 32 bits, value width is 64 bits, and the output slot is correctly aligned. The caller invokes the symbol through the typed function pointer and retains the existing leading/trailing guard checks.
 
-A focused -O2 executable matrix checks signed i64 output (including i64::MIN), Bool widening to an i64 output slot, Unit return leaving the output sentinel unchanged, and overflow status 13 leaving the output sentinel unchanged. The existing broader parity corpus continues to run through the unoptimized caller. This is a targeted check of the current private C ABI on x86-64 Linux, not a complete System V ABI certification: it does not yet test external argument passing, variadic calls, callbacks, stack unwinding, or execution on AArch64.
+A focused -O2 executable matrix checks signed i64 output (including i64::MIN), Bool widening to an i64 output slot, Unit return leaving the output sentinel unchanged, and overflow status 13 leaving the output sentinel unchanged. The existing broader no-argument parity corpus continues to run through the unoptimized caller. Typed I64/Bool argument passing is covered separately by the parameterized ABI tests below. This remains a targeted x86-64 Linux check, not a complete System V ABI certification: variadic calls, callbacks, stack unwinding, and execution on AArch64 are out of scope.
 
 
 ## C ABI invalid-argument safety v1
 
-The private one-pointer entry point checks the output pointer before entering the lowered IR. A null pointer returns status 14, does not execute the IR body, and does not write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness exercises null-pointer rejection at both -O0 and -O2. This remains a private test ABI contract, not a public or production runtime interface.
+The private entry point checks its first output-pointer argument before entering the lowered IR. A null pointer returns status 14, does not execute the IR body, and does not write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness exercises null-pointer rejection at both -O0 and -O2. This remains a private test ABI contract, not a public or production runtime interface.
+
+
+## Typed function arguments v1
+
+Verified IR functions now declare an ordered list of input types. This first slice supports I64 and Bool only. THXB's local-count field is used as the argument-slot count by the parameterized IR builder: LoadLocal reads a typed function argument and StoreLocal remains unsupported. The builder rejects argument-count mismatches and Unit parameters. The VM's execute_with_args initializes those local slots, enabling differential comparison without changing the behavior of the existing execute entry point.
+
+The private C ABI is int32_t fn(int64_t *output, typed_args...). It supports up to five input arguments in this spike; I64 maps to the platform's 64-bit integer ABI class and Bool maps to an 8-bit value corresponding to C bool. The output pointer remains the first argument and is validated before entering the IR. Function arguments are forwarded through every lowered source block, CFG edge, and checked-arithmetic continuation. Tests execute the generated x86-64 function at -O0 and -O2 and compare results/statuses with the VM for I64, Bool, and branch cases.
+
+This is deliberately not a complete public calling convention or ABI certification. The executable harness runs on x86-64 Linux only. AArch64 Linux CI builds and inspects the x86-64 object; it does not execute that object. Runtime integration, JIT, dynamic loading, stack arguments beyond the five-argument cap, and Android/Termux support remain out of scope.

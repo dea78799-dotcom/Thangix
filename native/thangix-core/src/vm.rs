@@ -62,6 +62,7 @@ impl Instruction {
 pub enum VmError {
     ProgramTooLarge,
     TooManyLocals,
+    InvalidArgumentCount,
     InvalidJumpTarget,
     InvalidOperand,
     StepLimitExceeded,
@@ -114,6 +115,28 @@ pub fn execute(
     local_count: usize,
     max_steps: u64,
 ) -> Result<VmResult, VmError> {
+    execute_internal(code, local_count, None, max_steps)
+}
+
+/// Execute a bytecode function with its input locals initialized from arguments.
+pub fn execute_with_args(
+    code: &[Instruction],
+    local_count: usize,
+    args: &[Value],
+    max_steps: u64,
+) -> Result<VmResult, VmError> {
+    if args.len() != local_count {
+        return Err(VmError::InvalidArgumentCount);
+    }
+    execute_internal(code, local_count, Some(args), max_steps)
+}
+
+fn execute_internal(
+    code: &[Instruction],
+    local_count: usize,
+    args: Option<&[Value]>,
+    max_steps: u64,
+) -> Result<VmResult, VmError> {
     if code.is_empty() || code.len() > MAX_INSTRUCTIONS {
         return Err(VmError::ProgramTooLarge);
     }
@@ -137,7 +160,10 @@ pub fn execute(
     }
 
     let mut stack: Vec<Value> = Vec::new();
-    let mut locals: Vec<Option<Value>> = vec![None; local_count];
+    let mut locals: Vec<Option<Value>> = match args {
+        Some(values) => values.iter().copied().map(Some).collect(),
+        None => vec![None; local_count],
+    };
     let mut pc = 0_usize;
     let mut steps = 0_u64;
     let mut max_stack_depth = 0_usize;
@@ -400,6 +426,28 @@ mod tests {
         assert_eq!(
             execute(&[Instruction::simple(Opcode::Halt)], 0, 0),
             Err(VmError::StepLimitExceeded)
+        );
+    }
+
+    #[test]
+    fn executes_with_initialized_function_arguments() {
+        let code = [
+            Instruction::new(Opcode::LoadLocal, 0),
+            Instruction::new(Opcode::LoadLocal, 1),
+            Instruction::simple(Opcode::Add),
+            Instruction::simple(Opcode::Halt),
+        ];
+        let result = execute_with_args(
+            &code,
+            2,
+            &[Value::Int(19), Value::Int(23)],
+            DEFAULT_MAX_STEPS,
+        )
+        .unwrap();
+        assert_eq!(result.value, Some(Value::Int(42)));
+        assert_eq!(
+            execute_with_args(&code, 2, &[Value::Int(19)], DEFAULT_MAX_STEPS),
+            Err(VmError::InvalidArgumentCount)
         );
     }
 

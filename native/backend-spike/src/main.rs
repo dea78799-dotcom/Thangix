@@ -25,6 +25,7 @@ const FUNCTION_NAME: &str = "thangix_spike_answer";
 
 fn sample_ir() -> ir::Function {
     ir::Function {
+        params: Vec::new(),
         entry: ir::BlockId(0),
         result_type: ir::ValueType::I64,
         blocks: vec![ir::BasicBlock {
@@ -149,6 +150,7 @@ mod tests {
     #[test]
     fn emits_object_for_cfg_with_loop_backedge_and_block_arguments() {
         let source = ir::Function {
+            params: Vec::new(),
             entry: ir::BlockId(0),
             result_type: ir::ValueType::I64,
             // Deliberately place the entry block after another block to ensure
@@ -229,6 +231,7 @@ mod tests {
     #[test]
     fn emits_object_for_backedge_to_ir_entry_and_unit_return() {
         let source = ir::Function {
+            params: Vec::new(),
             entry: ir::BlockId(0),
             result_type: ir::ValueType::Unit,
             blocks: vec![
@@ -264,6 +267,7 @@ mod tests {
     #[test]
     fn emits_object_for_boolean_block_parameter() {
         let source = ir::Function {
+            params: Vec::new(),
             entry: ir::BlockId(0),
             result_type: ir::ValueType::Bool,
             blocks: vec![
@@ -306,6 +310,7 @@ mod tests {
     #[test]
     fn emits_object_for_boolean_comparison_ir() {
         let source = ir::Function {
+            params: Vec::new(),
             entry: ir::BlockId(0),
             result_type: ir::ValueType::Bool,
             blocks: vec![ir::BasicBlock {
@@ -366,7 +371,7 @@ mod tests {
             }
         }
 
-        fn encode_thxb(code: &[vm::Instruction]) -> Vec<u8> {
+        fn encode_thxb_with_locals(code: &[vm::Instruction], local_count: usize) -> Vec<u8> {
             let mut bytes = Vec::with_capacity(
                 bytecode::HEADER_SIZE + code.len() * bytecode::INSTRUCTION_SIZE,
             );
@@ -374,12 +379,16 @@ mod tests {
             bytes.extend_from_slice(&bytecode::FORMAT_MAJOR.to_le_bytes());
             bytes.extend_from_slice(&bytecode::FORMAT_MINOR.to_le_bytes());
             bytes.extend_from_slice(&(code.len() as u32).to_le_bytes());
-            bytes.extend_from_slice(&0_u32.to_le_bytes());
+            bytes.extend_from_slice(&(local_count as u32).to_le_bytes());
             for instruction in code {
                 bytes.push(instruction.opcode as u8);
                 bytes.extend_from_slice(&instruction.operand.to_le_bytes());
             }
             bytes
+        }
+
+        fn encode_thxb(code: &[vm::Instruction]) -> Vec<u8> {
+            encode_thxb_with_locals(code, 0)
         }
 
         fn run_native_with_optimization_and_null_output(
@@ -496,6 +505,148 @@ mod tests {
 
         fn run_native(source: &ir::Function) -> (i32, i64) {
             run_native_with_optimization(source, "-O0")
+        }
+
+        #[derive(Clone, Copy)]
+        enum NativeArgument {
+            I64(i64),
+            Bool(bool),
+        }
+
+        fn run_native_with_arguments(
+            source: &ir::Function,
+            arguments: &[NativeArgument],
+            optimization: &str,
+        ) -> (i32, i64) {
+            const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
+            const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
+            assert_eq!(source.params.len(), arguments.len());
+            let mut c_types = Vec::with_capacity(arguments.len());
+            let mut c_values = Vec::with_capacity(arguments.len());
+            for (ty, argument) in source.params.iter().zip(arguments) {
+                match (ty, argument) {
+                    (ir::ValueType::I64, NativeArgument::I64(value)) => {
+                        c_types.push("int64_t");
+                        c_values.push(format!("INT64_C({value})"));
+                    }
+                    (ir::ValueType::Bool, NativeArgument::Bool(value)) => {
+                        c_types.push("bool");
+                        c_values.push(if *value { "true" } else { "false" }.to_owned());
+                    }
+                    _ => panic!("native argument type does not match Verified IR signature"),
+                }
+            }
+            let declarations = c_types
+                .iter()
+                .enumerate()
+                .map(|(index, ty)| format!("{ty} arg{index}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let pointer_types = c_types.join(", ");
+            let call_values = c_values.join(", ");
+            let declarations = format!(", {declarations}");
+            let pointer_types = format!(", {pointer_types}");
+            let call_values = format!(", {call_values}");
+
+            let directory = TestDirectory::new();
+            let object_path = directory.0.join("generated.o");
+            let runner_path = directory.0.join("runner.c");
+            let executable_path = directory.0.join("runner");
+            let object = emit_object_for(source).expect("lower parameterized IR to x86-64 ELF");
+            validate_x86_64_elf(&object).expect("validate generated object before execution");
+            fs::write(&object_path, object).expect("write generated object");
+
+            let runner_source = format!(
+                "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\n#include <unistd.h>\n                 struct guarded_output {{ uint64_t before; int64_t value; uint64_t after; }};\n                 extern int32_t thangix_spike_answer(int64_t *output{declarations});\n                 typedef int32_t (*thangix_entry_fn)(int64_t *{pointer_types});\n                 _Static_assert(sizeof(int32_t) == 4, \"status width\");\n                 _Static_assert(sizeof(int64_t) == 8, \"value width\");\n                 _Static_assert(offsetof(struct guarded_output, value) == 8, \"output offset\");\n                 _Static_assert(offsetof(struct guarded_output, after) == 16, \"trailing guard offset\");\n                 _Static_assert(_Generic(&thangix_spike_answer, thangix_entry_fn: 1, default: 0), \"C ABI function type\");\n                 int main(void) {{\n                 alarm(2);\n                 struct guarded_output output = {{ UINT64_C(0x1122334455667788), -INT64_C(1234567890123456789), UINT64_C(0x8877665544332211) }};\n                 thangix_entry_fn entry = &thangix_spike_answer;\n                 int32_t status = entry(&output.value{call_values});\n                 printf(\"%d %lld %llu %llu\\n\", status, (long long)output.value, (unsigned long long)output.before, (unsigned long long)output.after);\n                 return 0;\n                 }}\n"
+            );
+            fs::write(&runner_path, runner_source).expect("write parameterized C ABI runner");
+
+            let compile = Command::new("cc")
+                .arg("-std=c11")
+                .arg("-Wall")
+                .arg("-Wextra")
+                .arg("-Werror")
+                .arg(optimization)
+                .arg(&object_path)
+                .arg(&runner_path)
+                .arg("-o")
+                .arg(&executable_path)
+                .output()
+                .expect("invoke C linker for parameterized native parity test");
+            assert!(
+                compile.status.success(),
+                "parameterized native link failed: {}",
+                String::from_utf8_lossy(&compile.stderr)
+            );
+            let execution = Command::new(&executable_path)
+                .output()
+                .expect("execute generated parameterized x86-64 function");
+            assert!(
+                execution.status.success(),
+                "parameterized native runner failed: {}",
+                String::from_utf8_lossy(&execution.stderr)
+            );
+            let output = String::from_utf8(execution.stdout).expect("native output is UTF-8");
+            let mut fields = output.split_whitespace();
+            let status = fields.next().expect("native status").parse::<i32>().expect("integer status");
+            let value = fields.next().expect("native result").parse::<i64>().expect("integer result");
+            let before = fields.next().expect("leading guard").parse::<u64>().expect("integer guard");
+            let after = fields.next().expect("trailing guard").parse::<u64>().expect("integer guard");
+            assert!(fields.next().is_none(), "native runner emits exactly four fields");
+            assert_eq!(before, GUARD_BEFORE, "native function overwrote leading guard");
+            assert_eq!(after, GUARD_AFTER, "native function overwrote trailing guard");
+            (status, value)
+        }
+
+        fn assert_parameterized_program_parity(
+            name: &str,
+            code: &[vm::Instruction],
+            param_types: &[ir::ValueType],
+            arguments: &[NativeArgument],
+        ) {
+            assert_eq!(param_types.len(), arguments.len());
+            let bytes = encode_thxb_with_locals(code, arguments.len());
+            let decoded = bytecode::decode_program(&bytes)
+                .unwrap_or_else(|error| panic!("{name}: decode THXB: {error:?}"));
+            let vm_arguments = arguments
+                .iter()
+                .map(|argument| match argument {
+                    NativeArgument::I64(value) => vm::Value::Int(*value),
+                    NativeArgument::Bool(value) => vm::Value::Bool(*value),
+                })
+                .collect::<Vec<_>>();
+            let vm_result = vm::execute_with_args(
+                &decoded.instructions,
+                decoded.local_count,
+                &vm_arguments,
+                vm::DEFAULT_MAX_STEPS,
+            );
+            let source = ir_builder::build_ir_with_params(&decoded, param_types)
+                .unwrap_or_else(|error| panic!("{name}: build parameterized IR: {error:?}"));
+            for optimization in ["-O0", "-O2"] {
+                let (native_status, native_value) =
+                    run_native_with_arguments(&source, arguments, optimization);
+                match &vm_result {
+                    Ok(result) => {
+                        assert_eq!(native_status, 0, "{name}: status at {optimization}");
+                        let expected = match result.value {
+                            Some(vm::Value::Int(value)) => value,
+                            Some(vm::Value::Bool(value)) => i64::from(value),
+                            None => -1_234_567_890_123_456_789,
+                        };
+                        assert_eq!(native_value, expected, "{name}: result at {optimization}");
+                    }
+                    Err(vm::VmError::ArithmeticOverflow) => {
+                        assert_eq!(native_status, 13, "{name}: overflow status at {optimization}");
+                        assert_eq!(
+                            native_value,
+                            -1_234_567_890_123_456_789,
+                            "{name}: overflow must preserve output at {optimization}"
+                        );
+                    }
+                    other => panic!("{name}: unexpected VM result: {other:?}"),
+                }
+            }
         }
 
         fn format_thxb_hex(bytes: &[u8]) -> String {
@@ -653,6 +804,82 @@ mod tests {
                 let (status, value) = run_native_with_optimization(&source, "-O2");
                 assert_eq!(status, expected_status, "{name}: C ABI status");
                 assert_eq!(value, expected_value, "{name}: C ABI output slot");
+            }
+        }
+
+        #[test]
+        fn typed_i64_arguments_match_vm_at_o0_and_o2() {
+            let code = [
+                instruction(vm::Opcode::LoadLocal, 0),
+                instruction(vm::Opcode::LoadLocal, 1),
+                instruction(vm::Opcode::Add, 0),
+                instruction(vm::Opcode::Halt, 0),
+            ];
+            for (lhs, rhs) in [(19_i64, 23_i64), (-17, 4), (i64::MAX, 1)] {
+                assert_parameterized_program_parity(
+                    &format!("i64 arguments {lhs} + {rhs}"),
+                    &code,
+                    &[ir::ValueType::I64, ir::ValueType::I64],
+                    &[NativeArgument::I64(lhs), NativeArgument::I64(rhs)],
+                );
+            }
+        }
+
+        #[test]
+        fn typed_bool_argument_and_cfg_forwarding_match_vm() {
+            let not_code = [
+                instruction(vm::Opcode::LoadLocal, 0),
+                instruction(vm::Opcode::Not, 0),
+                instruction(vm::Opcode::Halt, 0),
+            ];
+            for value in [false, true] {
+                assert_parameterized_program_parity(
+                    &format!("bool argument not {value}"),
+                    &not_code,
+                    &[ir::ValueType::Bool],
+                    &[NativeArgument::Bool(value)],
+                );
+            }
+
+            let branch_code = [
+                instruction(vm::Opcode::LoadLocal, 0),
+                instruction(vm::Opcode::JumpIfFalse, 4),
+                instruction(vm::Opcode::ConstInt, 11),
+                instruction(vm::Opcode::Jump, 5),
+                instruction(vm::Opcode::ConstInt, 22),
+                instruction(vm::Opcode::Halt, 0),
+            ];
+            for value in [false, true] {
+                assert_parameterized_program_parity(
+                    &format!("bool argument through CFG {value}"),
+                    &branch_code,
+                    &[ir::ValueType::Bool],
+                    &[NativeArgument::Bool(value)],
+                );
+            }
+        }
+
+        #[test]
+        fn mixed_bool_and_i64_arguments_preserve_abi_order() {
+            let code = [
+                instruction(vm::Opcode::LoadLocal, 0),
+                instruction(vm::Opcode::JumpIfFalse, 6),
+                instruction(vm::Opcode::LoadLocal, 1),
+                instruction(vm::Opcode::ConstInt, 10),
+                instruction(vm::Opcode::Add, 0),
+                instruction(vm::Opcode::Jump, 9),
+                instruction(vm::Opcode::LoadLocal, 1),
+                instruction(vm::Opcode::ConstInt, 10),
+                instruction(vm::Opcode::Sub, 0),
+                instruction(vm::Opcode::Halt, 0),
+            ];
+            for enabled in [false, true] {
+                assert_parameterized_program_parity(
+                    &format!("mixed bool/i64 ABI arguments enabled={enabled}"),
+                    &code,
+                    &[ir::ValueType::Bool, ir::ValueType::I64],
+                    &[NativeArgument::Bool(enabled), NativeArgument::I64(32)],
+                );
             }
         }
 
