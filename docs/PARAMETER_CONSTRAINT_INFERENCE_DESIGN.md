@@ -44,7 +44,15 @@ Constraint attribution is binding-aware. A variable reference contributes eviden
 
 This rule prevents a shadowed local expression from causing the checker to reject a valid call to the outer function.
 
-## 5. Calls and signatures
+## 5. Return-value alias identity
+
+Mutable collection identity is tracked separately from the inferred value type. A function return may preserve an alias to a captured lexical binding or to one of its parameters. The summary uses stable binding identity rather than a variable name, so lexical shadowing cannot redirect an alias to an unrelated binding. Parameter summaries are substituted through call arguments, which permits identity helpers and direct helper forwarding to preserve the caller's collection identity.
+
+A function that returns a fresh collection does not inherit the identity of an unrelated collection. A return summary is retained only when every mutable return path resolves to the same proven source. Multiple distinct or unresolved mutable sources remain conservative and are not treated as one proven alias. Snapshot scopes preserve binding identities while keeping collection mutation tokens isolated.
+
+This initial slice supports direct variable returns and direct function-call forwarding. Nested collection paths, struct-field paths, arbitrary computed expressions, and recursive alias-summary fixed points remain outside this slice and must not be inferred optimistically.
+
+## 6. Calls and signatures
 
 Inferred parameter types are stored in the function signature and are used when checking known direct calls. A known incompatible argument produces the existing argument-type diagnostic (`E5104`). Parameters without reliable evidence remain permissive through `Unknown`.
 
