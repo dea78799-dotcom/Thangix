@@ -227,6 +227,17 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(result + 1)'
         )
 
+    def test_function_return_type_infers_later_captured_binding(self):
+        source = (
+            'fn read_value() { return value + 1 }\n'
+            'let value = 7\n'
+            'let result = read_value()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("read_value").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
     def test_function_return_type_uses_local_variable_inference(self):
         source = (
             'fn answer() { let value = 0\n value = 42\n return value }\n'
