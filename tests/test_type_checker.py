@@ -878,5 +878,62 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
 
 
+    def test_returned_parameter_alias_widens_original_binding(self):
+        source = (
+            'fn identity(value) { return value }\\n'
+            'let values = [1]\\n'
+            'let alias = identity(values)\\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_returned_parameter_alias_through_helper_widens_original_binding(self):
+        source = (
+            'fn identity(value) { return value }\\n'
+            'fn forward(value) { return identity(value) }\\n'
+            'let values = [1]\\n'
+            'let alias = forward(values)\\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_same_captured_alias_returned_from_branches_is_preserved(self):
+        source = (
+            'let values = [1]\\n'
+            'fn get_values(flag) {\\n'
+            '  if flag { return values } else { return values }\\n'
+            '}\\n'
+            'let alias = get_values(true)\\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+    def test_fresh_collection_return_does_not_alias_unrelated_binding(self):
+        source = (
+            'let values = [1]\\n'
+            'fn fresh() { return [2] }\\n'
+            'let alias = fresh()\\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
 if __name__ == "__main__":
     unittest.main()
