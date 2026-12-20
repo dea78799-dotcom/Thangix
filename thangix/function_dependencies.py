@@ -36,8 +36,6 @@ def _iter_nodes(root):
 
 
 def _scoped_dependencies(function, builtins, method_receiver):
-    assigned = set()
-
     def expression_dependencies(expression, shadowed):
         if expression is None:
             return
@@ -46,7 +44,6 @@ def _scoped_dependencies(function, builtins, method_receiver):
                 if (
                     node.name not in builtins
                     and node.name not in shadowed
-                    and node.name not in assigned
                 ):
                     yield node.name
             elif (
@@ -55,7 +52,6 @@ def _scoped_dependencies(function, builtins, method_receiver):
                 and isinstance(node.object, ast.Variable)
                 and node.object.name == method_receiver
                 and method_receiver not in shadowed
-                and method_receiver not in assigned
             ):
                 yield node.name
 
@@ -81,8 +77,6 @@ def _scoped_dependencies(function, builtins, method_receiver):
             shadowed.add(node.name)
         elif isinstance(node, ast.Assign):
             yield from expression_dependencies(node.value, shadowed)
-            if node.name not in shadowed:
-                assigned.add(node.name)
             shadowed.add(node.name)
         elif isinstance(node, ast.Import):
             shadowed.add(node.name)
