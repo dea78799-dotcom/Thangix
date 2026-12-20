@@ -182,6 +182,15 @@ class StandardLibrarySignatureContractTests(unittest.TestCase):
     def test_builtin_signature_names_match_runtime_dispatch(self):
         self.assertEqual(set(BUILTINS), set(BUILTIN_FUNCTION_NAMES))
 
+    def test_builtin_print_runtime_accepts_signature_maximum(self):
+        from thangix.cli import run_source
+
+        output = []
+        source = "print(" + ",".join("1" for _ in range(10000)) + ")"
+        run_source(source, output=output.append)
+        self.assertEqual(len(output), 1)
+        self.assertEqual(output[0].count(" "), 9999)
+
     def test_builtin_print_runtime_enforces_signature_maximum(self):
         source = "print(" + ",".join("1" for _ in range(10001)) + ")"
         from thangix.cli import run_source
@@ -190,6 +199,18 @@ class StandardLibrarySignatureContractTests(unittest.TestCase):
         with self.assertRaises(RuntimeErrorThangix) as caught:
             run_source(source, output=lambda _value: None)
         self.assertEqual(caught.exception.code, "E2005")
+
+    def test_io_print_runtime_accepts_signature_maximum(self):
+        output = []
+        module = StandardModule(
+            "io",
+            input_fn=lambda _prompt: "",
+            output=output.append,
+            stringify=str,
+        )
+        self.assertIsNone(module.call("print", [1] * 10000))
+        self.assertEqual(len(output), 1)
+        self.assertEqual(output[0].count(" "), 9999)
 
 
 if __name__ == "__main__":
