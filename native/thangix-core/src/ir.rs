@@ -1028,11 +1028,25 @@ mod tests {
             blocks: vec![block(
                 0,
                 vec![
-                    Instruction { result: ValueId(0), kind: InstructionKind::FunctionParam { index: 0 } },
-                    Instruction { result: ValueId(1), kind: InstructionKind::ConstI64(1) },
-                    Instruction { result: ValueId(2), kind: InstructionKind::AddChecked { lhs: ValueId(0), rhs: ValueId(1) } },
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::FunctionParam { index: 0 },
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstI64(1),
+                    },
+                    Instruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(1),
+                        },
+                    },
                 ],
-                Terminator::Return { value: Some(ValueId(2)) },
+                Terminator::Return {
+                    value: Some(ValueId(2)),
+                },
             )],
         };
         let signature = FunctionSignature {
@@ -1046,18 +1060,31 @@ mod tests {
             blocks: vec![block(
                 0,
                 vec![
-                    Instruction { result: ValueId(0), kind: InstructionKind::ConstI64(41) },
-                    Instruction { result: ValueId(1), kind: InstructionKind::ConstBool(true) },
-                    Instruction { result: ValueId(2), kind: InstructionKind::Call {
-                        function: FunctionId(1),
-                        args: vec![ValueId(0), ValueId(1)],
-                        signature: signature.clone(),
-                    }},
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(41),
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstBool(true),
+                    },
+                    Instruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: vec![ValueId(0), ValueId(1)],
+                            signature: signature.clone(),
+                        },
+                    },
                 ],
-                Terminator::Return { value: Some(ValueId(2)) },
+                Terminator::Return {
+                    value: Some(ValueId(2)),
+                },
             )],
         };
-        let module = Module { functions: vec![caller.clone(), callee] };
+        let module = Module {
+            functions: vec![caller.clone(), callee],
+        };
         assert_eq!(module.verify(), Ok(()));
         assert_eq!(module.signature(FunctionId(1)), Some(signature));
 
@@ -1068,7 +1095,10 @@ mod tests {
             signature.params[1] = ValueType::I64;
         }
         assert_eq!(
-            Module { functions: vec![wrong_signature, module.functions[1].clone()] }.verify(),
+            Module {
+                functions: vec![wrong_signature, module.functions[1].clone()],
+            }
+            .verify(),
             Err(ModuleVerifyError::CallSignatureMismatch {
                 caller: FunctionId(0),
                 target: FunctionId(1),
@@ -1085,40 +1115,63 @@ mod tests {
             blocks: vec![block(
                 0,
                 vec![
-                    Instruction { result: ValueId(0), kind: InstructionKind::ConstBool(false) },
-                    Instruction { result: ValueId(1), kind: InstructionKind::Call {
-                        function: FunctionId(7),
-                        args: vec![ValueId(0)],
-                        signature: FunctionSignature {
-                            params: vec![ValueType::I64],
-                            result_type: ValueType::I64,
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstBool(false),
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(7),
+                            args: vec![ValueId(0)],
+                            signature: FunctionSignature {
+                                params: vec![ValueType::I64],
+                                result_type: ValueType::I64,
+                            },
                         },
-                    }},
+                    },
                 ],
-                Terminator::Return { value: Some(ValueId(1)) },
+                Terminator::Return {
+                    value: Some(ValueId(1)),
+                },
             )],
         };
-        assert!(matches!(caller.verify(), Err(VerifyError::TypeMismatch { .. })));
+        assert!(matches!(
+            caller.verify(),
+            Err(VerifyError::TypeMismatch { .. })
+        ));
+
         let target_caller = Function {
             blocks: vec![block(
                 0,
                 vec![
-                    Instruction { result: ValueId(0), kind: InstructionKind::ConstI64(1) },
-                    Instruction { result: ValueId(1), kind: InstructionKind::Call {
-                        function: FunctionId(7),
-                        args: vec![ValueId(0)],
-                        signature: FunctionSignature {
-                            params: vec![ValueType::I64],
-                            result_type: ValueType::I64,
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(1),
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(7),
+                            args: vec![ValueId(0)],
+                            signature: FunctionSignature {
+                                params: vec![ValueType::I64],
+                                result_type: ValueType::I64,
+                            },
                         },
-                    }},
+                    },
                 ],
-                Terminator::Return { value: Some(ValueId(1)) },
+                Terminator::Return {
+                    value: Some(ValueId(1)),
+                },
             )],
             ..caller
         };
         assert_eq!(
-            Module { functions: vec![target_caller] }.verify(),
+            Module {
+                functions: vec![target_caller],
+            }
+            .verify(),
             Err(ModuleVerifyError::InvalidCallTarget {
                 caller: FunctionId(0),
                 target: FunctionId(7),
