@@ -102,6 +102,7 @@ class TypeChecker:
         self._recursive_method_names = set()
         self._recursive_method_struct = None
         self._active_parameter_constraints = None
+        self._active_parameter_scope = None
         self._parameter_constraint_conflicts = set()
 
     def analyze(self, program):
@@ -890,11 +891,22 @@ class TypeChecker:
                     candidates.append(required)
         return union_of(*candidates) if candidates else UNKNOWN
 
+    def _is_active_parameter_binding(self, name):
+        if self._active_parameter_scope is None:
+            return False
+        scope = self.scope
+        while scope is not None:
+            if name in scope.values:
+                return scope is self._active_parameter_scope
+            scope = scope.parent
+        return False
+
     def _record_parameter_constraint(self, node, expected):
         if (
             self._active_parameter_constraints is None
             or not isinstance(node, ast.Variable)
             or node.name not in self._active_parameter_constraints
+            or not self._is_active_parameter_binding(node.name)
             or expected in (ANY, UNKNOWN)
         ):
             return
@@ -951,10 +963,13 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
-                        self.scope.define(node.name, self._expression(node.initializer))
+                        value_type = self._expression(node.initializer)
+                        if node.name in self._active_parameter_constraints:
+                            self._parameter_constraint_conflicts.add(node.name)
+                        self.scope.define(node.name, value_type)
                     elif isinstance(node, ast.Assign):
                         self._expression(node.value)
-                        if node.name in self._active_parameter_constraints:
+                        if self._is_active_parameter_binding(node.name):
                             self._parameter_constraint_conflicts.add(node.name)
                         self.scope.assign(node.name, ANY)
                     elif isinstance(node, ast.Set):
@@ -1006,6 +1021,7 @@ class TypeChecker:
     def _infer_parameter_types(self, declaration, *, method=False, struct_name=None):
         previous_scope = self.scope
         previous_constraints = self._active_parameter_constraints
+        previous_parameter_scope = self._active_parameter_scope
         previous_conflicts = self._parameter_constraint_conflicts
         previous_fields = {
             name: dict(fields) for name, fields in self.struct_field_types.items()
@@ -1018,6 +1034,7 @@ class TypeChecker:
             self.scope.define("self", struct_type(struct_name))
         for name in declaration.parameters:
             self.scope.define(name, UNKNOWN)
+        self._active_parameter_scope = self.scope
         try:
             self._collect_parameter_constraint_expressions(declaration.body)
             return tuple(
@@ -1027,6 +1044,7 @@ class TypeChecker:
         finally:
             self.scope = previous_scope
             self._active_parameter_constraints = previous_constraints
+            self._active_parameter_scope = previous_parameter_scope
             self._parameter_constraint_conflicts = previous_conflicts
             self.struct_field_types = previous_fields
 
