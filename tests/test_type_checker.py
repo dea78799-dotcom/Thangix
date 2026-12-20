@@ -1086,9 +1086,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_deep_nested_parameter_return_survives_local_alias(self):
         source = (
-            'fn get_cell(matrix) { let row = matrix[0]\\n return row[0] }\\n'
-            'let matrix = [[[1]]]\\n'
-            'let cell = get_cell(matrix)\\n'
+            'fn get_cell(matrix) { let row = matrix[0]\n return row[0] }\n'
+            'let matrix = [[[1]]]\n'
+            'let cell = get_cell(matrix)\n'
             'push(cell, "text")'
         )
         checker = TypeChecker()
