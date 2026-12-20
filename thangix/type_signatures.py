@@ -31,7 +31,7 @@ def ranged(minimum, maximum, *parameters, returns, variadic=None):
 NUMERIC = union_of(INT, FLOAT)
 ARRAY_ANY = array_of(ANY)
 DICT_ANY = dict_of(ANY)
-DICT_STRING_ANY = dict_of(STRING, ANY)
+DICT_STRING_ANY = dict_of(ANY, STRING)
 
 
 BUILTINS = {
