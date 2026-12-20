@@ -175,6 +175,8 @@ class TypeScope:
         scope = self._binding_scope(name)
         if scope is not None:
             previous = scope.values[name]
+            if previous != value:
+                scope.function_return_aliases.pop(name, None)
             scope.values[name] = previous if previous == value else ANY
             if not self._is_mutable_collection(scope.values[name]):
                 scope.collection_ids.pop(name, None)
@@ -602,6 +604,17 @@ class TypeChecker:
     def _bind_collection_value(self, name, expression, value_type):
         if isinstance(expression, ast.Variable):
             alias_source = self._collection_alias_source(expression)
+            target_scope = self.scope._binding_scope(name)
+            source_scope = self.scope._binding_scope(expression.name)
+            if target_scope is not None:
+                function_alias = (
+                    source_scope.function_return_aliases.get(expression.name)
+                    if source_scope is not None else None
+                )
+                if function_alias is None:
+                    target_scope.function_return_aliases.pop(name, None)
+                else:
+                    target_scope.function_return_aliases[name] = function_alias
             self.scope.bind_alias(name, expression.name)
             if alias_source is not None:
                 self.scope.set_alias_source(name, alias_source)
@@ -736,6 +749,9 @@ class TypeChecker:
         elif isinstance(node, ast.Let):
             value_type = self._expression(node.initializer)
             if node.name in self.scope.values:
+                binding = self.scope._binding_scope(node.name)
+                if binding is not None:
+                    binding.function_return_aliases.pop(node.name, None)
                 self.scope.assign_exact(node.name, value_type)
             else:
                 self.scope.define(node.name, value_type)
