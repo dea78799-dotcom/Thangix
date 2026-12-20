@@ -300,6 +300,12 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertIs(checker.scope.get("values"), ANY)
 
+    def test_unsupported_ast_statement_has_type_diagnostic(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            analyze_types(ast.Block([object()]))
+        self.assertEqual(caught.exception.code, "E5199")
+        self.assertIn("Unsupported statement", str(caught.exception))
+
     def test_type_error_has_statement_location(self):
         program = Parser(Lexer('let value = 1\nprint(value + "x")').tokenize()).parse()
         with self.assertRaises(TypeAnalysisError) as caught:
