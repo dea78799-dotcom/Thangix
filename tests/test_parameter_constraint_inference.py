@@ -100,6 +100,21 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertEqual(checker.scope.get("is_ready").parameters, (INT,))
 
+    def test_index_position_infers_integer_parameter(self):
+        checker = self.analyze(
+            "fn item_at(values, index) { return values[index] }"
+        )
+        self.assertEqual(
+            checker.scope.get("item_at").parameters,
+            (UNKNOWN, INT),
+        )
+
+    def test_parameter_reassignment_disables_constraint_inference(self):
+        checker = self.analyze(
+            'fn change(value) { value = "text"\n return value + 1 }'
+        )
+        self.assertIs(checker.scope.get("change").parameters[0], UNKNOWN)
+
 
 if __name__ == "__main__":
     unittest.main()
