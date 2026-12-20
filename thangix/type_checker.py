@@ -96,6 +96,7 @@ class TypeChecker:
         self.location = None
         self.pending_functions = []
         self.struct_fields = {}
+        self.struct_field_types = {}
         self.struct_methods = {}
         self._recursive_function_names = set()
         self._recursive_method_names = set()
@@ -135,6 +136,9 @@ class TypeChecker:
                 elif isinstance(declaration, ast.Struct):
                     self.scope.define(declaration.name, struct_type(declaration.name))
                     self.struct_fields[declaration.name] = set(declaration.fields)
+                    self.struct_field_types[declaration.name] = {
+                        field: NULL for field in declaration.fields
+                    }
                     self.struct_methods[declaration.name] = {
                         method.name: function_type((UNKNOWN,) * len(method.parameters), UNKNOWN)
                         for method in declaration.methods
@@ -147,11 +151,12 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
-                        self.scope.define(node.name, self._expression(node.initializer))
+                        self.scope.define(node.name, self._scan_expression_type(node.initializer))
                     elif isinstance(node, ast.Assign):
-                        self.scope.assign(node.name, self._expression(node.value))
+                        self.scope.assign(node.name, self._scan_expression_type(node.value))
                 finally:
                     self.location = previous_location
+            self._collect_struct_field_writes(block)
             active_functions = [
                 (declaration.name, declaration)
                 for declaration in function_declarations
@@ -311,9 +316,22 @@ class TypeChecker:
                 self.scope = previous
         elif isinstance(node, ast.Set):
             object_type = self._expression(node.object)
-            if object_type.kind == "Struct" and node.name not in self.struct_fields.get(object_type.name, set()):
-                self._member_error(object_type.name, node.name)
-            self._expression(node.value)
+            if object_type.kind == "Struct":
+                if node.name not in self.struct_fields.get(object_type.name, set()):
+                    self._member_error(object_type.name, node.name)
+                value_type = self._expression(node.value)
+                if self._contains_member_access(node.value):
+                    value_type = UNKNOWN
+                self._record_struct_field_write(
+                    object_type.name,
+                    node.name,
+                    value_type,
+                )
+            elif object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
+                self._invalidate_struct_field(node.name)
+                self._expression(node.value)
+            else:
+                self._expression(node.value)
         elif isinstance(node, ast.IndexAssign):
             collection_type = self._expression(node.collection)
             index_type = self._expression(node.index)
@@ -403,6 +421,8 @@ class TypeChecker:
                     return argument_types[0].arguments[0]
                 return result
             callee_type = self.scope.get(node.name)
+            if callee_type in (ANY, UNKNOWN):
+                self._invalidate_all_struct_fields()
             if callee_type.kind == "Struct":
                 if node.arguments:
                     self._arity_error(node.name, 0, 0, len(node.arguments))
@@ -425,8 +445,10 @@ class TypeChecker:
                         "Call the standard-library function with parentheses.",
                     )
                 return value_type
-            if object_type.kind == "Struct" and node.name not in self.struct_fields.get(object_type.name, set()):
-                self._member_error(object_type.name, node.name)
+            if object_type.kind == "Struct":
+                if node.name not in self.struct_fields.get(object_type.name, set()):
+                    self._member_error(object_type.name, node.name)
+                return self.struct_field_types.get(object_type.name, {}).get(node.name, UNKNOWN)
             return UNKNOWN
         if isinstance(node, ast.MethodCall):
             object_type = self._expression(node.object)
@@ -447,6 +469,8 @@ class TypeChecker:
                 if node.name in ("copy", "sort", "reverse", "unique") and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0]
                 return result
+            if object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
+                self._invalidate_all_struct_fields()
             if object_type.kind == "Struct":
                 signature = self.struct_methods.get(object_type.name, {}).get(node.name)
                 if signature is None:
@@ -548,6 +572,190 @@ class TypeChecker:
         if actual.kind == "Dict" and expected.kind == "Dict":
             return actual.arguments[0] == expected.arguments[0] and self._assignable(actual.arguments[1], expected.arguments[1])
         return actual == expected
+
+
+    def _record_struct_field_write(self, struct_name, field_name, value_type):
+        fields = self.struct_field_types.get(struct_name)
+        if fields is None or field_name not in fields:
+            return
+        fields[field_name] = union_of(fields[field_name], value_type)
+
+    def _invalidate_struct_field(self, field_name):
+        for fields in self.struct_field_types.values():
+            if field_name in fields:
+                fields[field_name] = UNKNOWN
+
+    def _invalidate_all_struct_fields(self):
+        for fields in self.struct_field_types.values():
+            for field_name in fields:
+                fields[field_name] = UNKNOWN
+
+    @staticmethod
+    def _contains_member_access(node):
+        stack = [node]
+        while stack:
+            current = stack.pop()
+            if isinstance(current, (ast.Get, ast.MethodCall)):
+                return True
+            if isinstance(current, ast.Located):
+                stack.append(current.statement)
+            elif isinstance(current, (list, tuple)):
+                stack.extend(current)
+            elif (
+                hasattr(current, "__dict__")
+                and type(current).__module__ == ast.__name__
+            ):
+                stack.extend(vars(current).values())
+        return False
+
+    def _field_write_value_type(self, node):
+        if self._contains_member_access(node):
+            return UNKNOWN
+        return self._scan_expression_type(node)
+
+    def _scan_expression_type(self, node):
+        try:
+            return self._expression(node)
+        except TypeAnalysisError:
+            return UNKNOWN
+
+    def _scan_dynamic_calls(self, node):
+        stack = [node]
+        while stack:
+            current = stack.pop()
+            if isinstance(current, ast.Call):
+                if current.name not in BUILTINS:
+                    callee_type = self.scope.get(current.name)
+                    if callee_type in (ANY, UNKNOWN):
+                        self._invalidate_all_struct_fields()
+                stack.extend(current.arguments)
+            elif isinstance(current, ast.MethodCall):
+                receiver = current.object
+                if isinstance(receiver, ast.Variable):
+                    receiver_type = self.scope.get(receiver.name)
+                elif isinstance(receiver, ast.Call):
+                    if receiver.name in BUILTINS:
+                        receiver_type = UNKNOWN
+                    else:
+                        callee_type = self.scope.get(receiver.name)
+                        if callee_type.kind == "Function":
+                            receiver_type = callee_type.return_type
+                        else:
+                            receiver_type = callee_type
+                else:
+                    receiver_type = UNKNOWN
+                if receiver_type in (ANY, UNKNOWN) or receiver_type.kind == "Union":
+                    self._invalidate_all_struct_fields()
+                stack.append(current.object)
+                stack.extend(current.arguments)
+            elif isinstance(current, ast.Located):
+                stack.append(current.statement)
+            elif isinstance(current, (list, tuple)):
+                stack.extend(current)
+            elif (
+                hasattr(current, "__dict__")
+                and type(current).__module__ == ast.__name__
+            ):
+                stack.extend(vars(current).values())
+
+    def _collect_struct_field_writes(self, block):
+        previous = self.scope
+        self.scope = TypeScope(self._snapshot_scope(previous))
+        try:
+            self._scan_struct_field_writes(block)
+        finally:
+            self.scope = previous
+
+    def _scan_struct_field_writes(self, block, *, create_scope=False):
+        previous = self.scope
+        if create_scope:
+            self.scope = TypeScope(previous)
+        try:
+            for wrapped in block.statements:
+                node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+                previous_location = self.location
+                if isinstance(wrapped, ast.Located):
+                    self.location = (wrapped.line, wrapped.column)
+                try:
+                    if isinstance(node, ast.Let):
+                        self.scope.define(node.name, self._expression(node.initializer))
+                    elif isinstance(node, ast.Assign):
+                        self.scope.assign(node.name, self._expression(node.value))
+                    elif isinstance(node, ast.Set):
+                        object_type = self._scan_expression_type(node.object)
+                        if object_type.kind == "Struct":
+                            if node.name not in self.struct_fields.get(object_type.name, set()):
+                                self._member_error(object_type.name, node.name)
+                            self._record_struct_field_write(
+                                object_type.name,
+                                node.name,
+                                self._field_write_value_type(node.value),
+                            )
+                        elif object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
+                            self._invalidate_struct_field(node.name)
+                            self._scan_dynamic_calls(node.value)
+                        else:
+                            self._scan_dynamic_calls(node.value)
+                    elif isinstance(node, ast.Block):
+                        self._scan_struct_field_writes(node, create_scope=True)
+                    elif isinstance(node, ast.If):
+                        self._scan_dynamic_calls(node.condition)
+                        self._scan_struct_field_writes(node.then_branch, create_scope=True)
+                        if node.else_branch is not None:
+                            self._scan_struct_field_writes(node.else_branch, create_scope=True)
+                    elif isinstance(node, ast.While):
+                        self._scan_dynamic_calls(node.condition)
+                        self._scan_struct_field_writes(node.body, create_scope=True)
+                    elif isinstance(node, ast.For):
+                        iterable_type = self._scan_expression_type(node.iterable)
+                        outer_scope = self.scope
+                        self.scope = TypeScope(outer_scope)
+                        self.scope.define(node.name, self._iterable_item_type(iterable_type))
+                        try:
+                            self._scan_struct_field_writes(node.body)
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.TryCatch):
+                        self._scan_struct_field_writes(node.try_branch, create_scope=True)
+                        outer_scope = self.scope
+                        self.scope = TypeScope(outer_scope)
+                        self.scope.define(node.catch_name, ANY)
+                        try:
+                            self._scan_struct_field_writes(node.catch_branch)
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.Function):
+                        outer_scope = self.scope
+                        self.scope = TypeScope(self._snapshot_scope(outer_scope))
+                        for parameter in node.parameters:
+                            self.scope.define(parameter, UNKNOWN)
+                        try:
+                            self._scan_struct_field_writes(node.body)
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.Struct):
+                        for method in node.methods:
+                            outer_scope = self.scope
+                            self.scope = TypeScope(self._snapshot_scope(outer_scope))
+                            self.scope.define("self", struct_type(node.name))
+                            for parameter in method.parameters:
+                                self.scope.define(parameter, UNKNOWN)
+                            try:
+                                self._scan_struct_field_writes(method.body)
+                            finally:
+                                self.scope = outer_scope
+                    elif isinstance(node, ast.ExpressionStatement):
+                        self._scan_dynamic_calls(node.expression)
+                    elif isinstance(node, (ast.Return, ast.Throw)) and node.value is not None:
+                        self._scan_dynamic_calls(node.value)
+                    elif isinstance(node, ast.IndexAssign):
+                        self._scan_dynamic_calls(node.collection)
+                        self._scan_dynamic_calls(node.index)
+                        self._scan_dynamic_calls(node.value)
+                finally:
+                    self.location = previous_location
+        finally:
+            self.scope = previous
 
     @staticmethod
     def _snapshot_scope(scope):
