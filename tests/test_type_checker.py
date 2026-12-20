@@ -227,6 +227,28 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'print(result + 1)'
         )
 
+    def test_function_return_type_uses_local_variable_inference(self):
+        source = (
+            'fn answer() { let value = 0\n value = 42\n return value }\n'
+            'let result = answer()\n'
+            'print(result + 1)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("answer").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_function_return_type_unions_local_values_from_branches(self):
+        source = (
+            'fn choose(flag) {\n'
+            'if flag { let value = 1\n return value } else { let value = "x"\n return value }\n'
+            '}\n'
+            'let result = choose(true)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, STRING))
+
     def test_user_function_unknown_parameter_accepts_typed_arguments(self):
         self.analyze_source(
             'fn identity(value) { return value }\n'
