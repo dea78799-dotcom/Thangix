@@ -16,9 +16,9 @@ fn emit_probe_object() -> Result<Vec<u8>, Box<dyn Error>> {
     flag_builder.set("is_pic", "true")?;
     let flags = settings::Flags::new(flag_builder);
 
-    let target = Triple::from_str(TARGET)?;
+    let target = Triple::from_str(TARGET).expect("static target triple must parse");
     let isa_builder = isa::lookup(target)?;
-    let isa = isa_builder.finish(flags);
+    let isa = isa_builder.finish(flags)?;
 
     let object_builder = ObjectBuilder::new(
         isa,
@@ -46,13 +46,11 @@ fn emit_probe_object() -> Result<Vec<u8>, Box<dyn Error>> {
         let rhs = builder.ins().iconst(types::I64, 2);
         let result = builder.ins().iadd(lhs, rhs);
         builder.ins().return_(&[result]);
-        builder.finalize();
+        builder.finalize(module.target_config());
     }
 
     module.define_function(function_id, &mut context)?;
     module.clear_context(&mut context);
-    module.finalize_definitions()?;
-
     let product = module.finish();
     Ok(product.object.write()?)
 }
