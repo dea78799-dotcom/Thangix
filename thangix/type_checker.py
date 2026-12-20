@@ -97,6 +97,9 @@ class TypeChecker:
         self.pending_functions = []
         self.struct_fields = {}
         self.struct_methods = {}
+        self._recursive_function_names = set()
+        self._recursive_method_names = set()
+        self._recursive_method_struct = None
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -165,6 +168,11 @@ class TypeChecker:
                     self._infer_return_type(declaration),
                 )
                 self.scope.assign_exact(declaration.name, signature)
+            self._infer_recursive_functions(
+                active_functions,
+                inference_order,
+                recursive_functions,
+            )
             methods_by_struct = {}
             for entry in declarations:
                 declaration, method = entry[:2]
@@ -190,6 +198,12 @@ class TypeChecker:
                         ),
                     )
                     self.struct_methods[struct_name][declaration.name] = signature
+                self._infer_recursive_methods(
+                    active_methods,
+                    method_order,
+                    recursive_methods,
+                    struct_name,
+                )
             for statement in block.statements:
                 self._statement(statement)
             for declaration, method, location, struct_name in pending:
@@ -526,6 +540,94 @@ class TypeChecker:
             snapshot = copied
         return snapshot
 
+    def _infer_recursive_functions(self, functions, order, recursive):
+        if not recursive:
+            return
+        previous_names = self._recursive_function_names
+        self._recursive_function_names = {
+            functions[index][0] for index in recursive
+        }
+        try:
+            for _ in range(len(recursive) + 1):
+                changed = False
+                for index in order:
+                    if index not in recursive:
+                        continue
+                    name, declaration = functions[index]
+                    inferred = self._infer_return_type(declaration)
+                    current = self.scope.get(name)
+                    if inferred == UNKNOWN:
+                        continue
+                    result = (
+                        inferred
+                        if current.return_type == UNKNOWN
+                        else union_of(current.return_type, inferred)
+                    )
+                    if result != current.return_type:
+                        self.scope.assign_exact(
+                            name,
+                            function_type(current.parameters, result),
+                        )
+                        changed = True
+                if not changed:
+                    break
+        finally:
+            self._recursive_function_names = previous_names
+
+    def _infer_recursive_methods(self, methods, order, recursive, struct_name):
+        if not recursive:
+            return
+        previous_names = self._recursive_method_names
+        previous_struct = self._recursive_method_struct
+        self._recursive_method_names = {methods[index][0] for index in recursive}
+        self._recursive_method_struct = struct_name
+        try:
+            for _ in range(len(recursive) + 1):
+                changed = False
+                for index in order:
+                    if index not in recursive:
+                        continue
+                    name, declaration = methods[index]
+                    inferred = self._infer_return_type(
+                        declaration,
+                        method=True,
+                        struct_name=struct_name,
+                    )
+                    current = self.struct_methods[struct_name][name]
+                    if inferred == UNKNOWN:
+                        continue
+                    result = (
+                        inferred
+                        if current.return_type == UNKNOWN
+                        else union_of(current.return_type, inferred)
+                    )
+                    if result != current.return_type:
+                        self.struct_methods[struct_name][name] = function_type(
+                            current.parameters,
+                            result,
+                        )
+                        changed = True
+                if not changed:
+                    break
+        finally:
+            self._recursive_method_names = previous_names
+            self._recursive_method_struct = previous_struct
+
+    def _is_unresolved_recursive_return(self, value):
+        if isinstance(value, ast.Call) and value.name in self._recursive_function_names:
+            signature = self.scope.get(value.name)
+            return signature.kind == "Function" and signature.return_type == UNKNOWN
+        if (
+            isinstance(value, ast.MethodCall)
+            and isinstance(value.object, ast.Variable)
+            and value.object.name == "self"
+            and value.name in self._recursive_method_names
+            and self._recursive_method_struct is not None
+        ):
+            signature = self.struct_methods[self._recursive_method_struct].get(value.name)
+            return signature is not None and signature.return_type == UNKNOWN
+        return False
+
     def _infer_return_type(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
         self.scope = TypeScope(self._snapshot_scope(previous))
@@ -554,7 +656,10 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Return):
-                        results.append(NULL if node.value is None else self._expression(node.value))
+                        if node.value is None:
+                            results.append(NULL)
+                        elif not self._is_unresolved_recursive_return(node.value):
+                            results.append(self._expression(node.value))
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
