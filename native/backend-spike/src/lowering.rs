@@ -31,11 +31,16 @@ impl std::fmt::Display for LowerError {
 
 impl std::error::Error for LowerError {}
 
-fn value(values: &HashMap<ValueId, cranelift_codegen::ir::Value>, id: ValueId) -> Result<cranelift_codegen::ir::Value, LowerError> {
-    values.get(&id).copied().ok_or_else(|| LowerError::InvalidIr(format!("missing lowered value {}", id.0)))
+type ClifValue = cranelift_codegen::ir::Value;
+
+fn lookup(values: &HashMap<ValueId, ClifValue>, id: ValueId) -> Result<ClifValue, LowerError> {
+    values
+        .get(&id)
+        .copied()
+        .ok_or_else(|| LowerError::InvalidIr(format!("missing lowered value {}", id.0)))
 }
 
-fn bool_i8(builder: &mut FunctionBuilder<'_>, condition: cranelift_codegen::ir::Value) -> cranelift_codegen::ir::Value {
+fn bool_i8(builder: &mut FunctionBuilder<'_>, condition: ClifValue) -> ClifValue {
     let yes = builder.ins().iconst(types::I8, 1);
     let no = builder.ins().iconst(types::I8, 0);
     builder.ins().select(condition, yes, no)
@@ -50,15 +55,25 @@ fn compare_condition(op: IntCompare) -> IntCC {
     }
 }
 
-/// Lower the verified, single-block scalar IR subset to an isolated C-ABI object
-/// function: i32 fn(i64 *output). The output buffer receives the scalar result;
-/// status 13 preserves the existing arithmetic-overflow status.
+fn clif_type(ty: ValueType) -> Result<cranelift_codegen::ir::Type, LowerError> {
+    match ty {
+        ValueType::I64 => Ok(types::I64),
+        ValueType::Bool => Ok(types::I8),
+        ValueType::Unit => Err(LowerError::UnsupportedResultType),
+    }
+}
+
+/// Lower the verified, single-block scalar IR subset to an isolated C-ABI
+/// function: i32 fn(i64 *output). Status 13 preserves the VM overflow status.
 pub fn define_function(
     module: &mut ObjectModule,
     source: &ThangixFunction,
     symbol: &str,
 ) -> Result<(), LowerError> {
-    source.verify().map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+    source
+        .verify()
+        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
+
     if source.blocks.len() != 1 {
         return Err(LowerError::UnsupportedControlFlow);
     }
@@ -70,8 +85,9 @@ pub fn define_function(
         Some(Terminator::Return { value }) => *value,
         _ => return Err(LowerError::UnsupportedControlFlow),
     };
-    if !matches!(source.result_type, ValueType::I64 | ValueType::Bool | ValueType::Unit) {
-        return Err(LowerError::UnsupportedResultType);
+    match (source.result_type, return_value) {
+        (ValueType::Unit, None) | (ValueType::I64 | ValueType::Bool, Some(_)) => {}
+        _ => return Err(LowerError::UnsupportedResultType),
     }
 
     let signature = Signature {
@@ -97,76 +113,140 @@ pub fn define_function(
         builder.append_block_params_for_function_params(entry);
 
         builder.switch_to_block(overflow_block);
-        let overflow_status = builder.ins().iconst(types::I32, EXEC_STATUS_ARITHMETIC_OVERFLOW);
+        let overflow_status =
+            builder
+                .ins()
+                .iconst(types::I32, EXEC_STATUS_ARITHMETIC_OVERFLOW);
         builder.ins().return_(&[overflow_status]);
 
         builder.switch_to_block(entry);
         let mut output_ptr = builder.block_params(entry)[0];
-        let mut values = HashMap::new();
-        let mut value_types = HashMap::new();
-        let mut ordered_values = Vec::new();
+        let mut values: HashMap<ValueId, ClifValue> = HashMap::new();
+        let mut value_types: HashMap<ValueId, ValueType> = HashMap::new();
+        let mut ordered_values: Vec<ValueId> = Vec::new();
 
         for instruction in &block.instructions {
-            let (result, overflow) = match &instruction.kind {
+            let checked = match &instruction.kind {
+                InstructionKind::AddChecked { lhs, rhs } => {
+                    Some(builder.ins().sadd_overflow(
+                        lookup(&values, *lhs)?,
+                        lookup(&values, *rhs)?,
+                    ))
+                }
+                InstructionKind::SubChecked { lhs, rhs } => {
+                    Some(builder.ins().ssub_overflow(
+                        lookup(&values, *lhs)?,
+                        lookup(&values, *rhs)?,
+                    ))
+                }
+                InstructionKind::MulChecked { lhs, rhs } => {
+                    Some(builder.ins().smul_overflow(
+                        lookup(&values, *lhs)?,
+                        lookup(&values, *rhs)?,
+                    ))
+                }
+                InstructionKind::NegChecked { value } => {
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    Some(builder.ins().ssub_overflow(zero, lookup(&values, *value)?))
+                }
+                _ => None,
+            };
+
+            if let Some((result, overflow)) = checked {
+                values.insert(instruction.result, result);
+                value_types.insert(instruction.result, ValueType::I64);
+                ordered_values.push(instruction.result);
+
+                let continuation = builder.create_block();
+                let continuation_ptr = builder.append_block_param(continuation, types::I64);
+                let mut continuation_values = HashMap::new();
+                let mut branch_args = Vec::with_capacity(ordered_values.len() + 1);
+                branch_args.push(output_ptr);
+
+                for id in &ordered_values {
+                    let ty = clif_type(value_types[id])?;
+                    let param = builder.append_block_param(continuation, ty);
+                    continuation_values.insert(*id, param);
+                    branch_args.push(lookup(&values, *id)?);
+                }
+
+                builder.ins().brif(
+                    overflow,
+                    overflow_block,
+                    &[],
+                    continuation,
+                    &branch_args,
+                );
+                builder.switch_to_block(continuation);
+                output_ptr = continuation_ptr;
+                values = continuation_values;
+                continue;
+            }
+
+            let (result, result_type) = match &instruction.kind {
                 InstructionKind::ConstI64(value) => (
                     builder.ins().iconst(types::I64, *value),
-                    None,
+                    ValueType::I64,
                 ),
                 InstructionKind::ConstBool(value) => (
                     builder.ins().iconst(types::I8, i64::from(*value)),
-                    None,
+                    ValueType::Bool,
                 ),
-                InstructionKind::AddChecked { lhs, rhs } => (
-                    {
-                        let lhs = value(&values, *lhs)?;
-                        let rhs = value(&values, *rhs)?;
-                        let (result, overflow) = builder.ins().sadd_overflow(lhs, rhs);
-                        values.insert(instruction.result, result);
-                        value_types.insert(instruction.result, ValueType::I64);
-                        ordered_values.push(instruction.result);
-                        if overflow != cranelift_codegen::ir::Value::from_u32(0) {
-                            // The actual overflow value is carried below; this branch is unreachable.
-                        }
-                        result
-                    },
-                    None,
-                ),
-                _ => (cranelift_codegen::ir::Value::from_u32(0), None),
+                InstructionKind::EqI64 { lhs, rhs } => {
+                    let condition = builder.ins().icmp(
+                        IntCC::Equal,
+                        lookup(&values, *lhs)?,
+                        lookup(&values, *rhs)?,
+                    );
+                    (bool_i8(&mut builder, condition), ValueType::Bool)
+                }
+                InstructionKind::EqBool { lhs, rhs } => {
+                    let condition = builder.ins().icmp(
+                        IntCC::Equal,
+                        lookup(&values, *lhs)?,
+                        lookup(&values, *rhs)?,
+                    );
+                    (bool_i8(&mut builder, condition), ValueType::Bool)
+                }
+                InstructionKind::CompareI64 { op, lhs, rhs } => {
+                    let condition = builder.ins().icmp(
+                        compare_condition(*op),
+                        lookup(&values, *lhs)?,
+                        lookup(&values, *rhs)?,
+                    );
+                    (bool_i8(&mut builder, condition), ValueType::Bool)
+                }
+                InstructionKind::NotBool { value } => {
+                    let condition =
+                        builder
+                            .ins()
+                            .icmp_imm(IntCC::Equal, lookup(&values, *value)?, 0);
+                    (bool_i8(&mut builder, condition), ValueType::Bool)
+                }
+                InstructionKind::AddChecked { .. }
+                | InstructionKind::SubChecked { .. }
+                | InstructionKind::MulChecked { .. }
+                | InstructionKind::NegChecked { .. } => unreachable!(),
             };
 
-            if let Some(overflow) = overflow {
-                let _ = overflow;
-            }
-            if !matches!(instruction.kind, InstructionKind::AddChecked { .. }) {
-                values.insert(instruction.result, result);
-                let ty = match instruction.kind {
-                    InstructionKind::ConstI64(_) => ValueType::I64,
-                    InstructionKind::ConstBool(_) => ValueType::Bool,
-                    InstructionKind::SubChecked { .. }
-                    | InstructionKind::MulChecked { .. }
-                    | InstructionKind::NegChecked { .. } => ValueType::I64,
-                    InstructionKind::EqI64 { .. }
-                    | InstructionKind::EqBool { .. }
-                    | InstructionKind::CompareI64 { .. }
-                    | InstructionKind::NotBool { .. } => ValueType::Bool,
-                    InstructionKind::AddChecked { .. } => ValueType::I64,
-                };
-                value_types.insert(instruction.result, ty);
-                ordered_values.push(instruction.result);
+            values.insert(instruction.result, result);
+            value_types.insert(instruction.result, result_type);
+            ordered_values.push(instruction.result);
+        }
+
+        if let Some(result_id) = return_value {
+            let result = lookup(&values, result_id)?;
+            match source.result_type {
+                ValueType::I64 => {
+                    builder.ins().store(MemFlags::new(), result, output_ptr, 0);
+                }
+                ValueType::Bool => {
+                    builder.ins().store(MemFlags::new(), result, output_ptr, 0);
+                }
+                ValueType::Unit => return Err(LowerError::UnsupportedResultType),
             }
         }
 
-        let result_id = return_value.ok_or(LowerError::UnsupportedResultType)?;
-        let result = value(&values, result_id)?;
-        match source.result_type {
-            ValueType::I64 => {
-                builder.ins().store(MemFlags::new(), result, output_ptr, 0);
-            }
-            ValueType::Bool => {
-                builder.ins().store(MemFlags::new(), result, output_ptr, 0);
-            }
-            ValueType::Unit => {}
-        }
         let success_status = builder.ins().iconst(types::I32, EXEC_STATUS_OK);
         builder.ins().return_(&[success_status]);
         builder.seal_all_blocks();
