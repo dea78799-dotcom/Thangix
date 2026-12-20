@@ -143,10 +143,10 @@ class CLIDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "static_only.thx"
             path.write_text(
-                'print("must not execute")\\n'
-                'import io\\nio.print("must not execute")\\n'
-                'import file\\nfile.write_text("marker", "not executed")\\n'
-                'import language\\nlanguage.translate("hello", "vi")',
+                'print("must not execute")\n'
+                'import io\nio.print("must not execute")\n'
+                'import file\nfile.write_text("marker", "not executed")\n'
+                'import language\nlanguage.translate("hello", "vi")',
                 encoding="utf-8",
             )
             with patch("thangix.cli.run_source", side_effect=AssertionError("runtime path invoked")):
