@@ -109,6 +109,19 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
             (UNKNOWN, INT),
         )
 
+    def test_shadowed_local_does_not_constrain_parameter(self):
+        checker = self.analyze(
+            'fn passthrough(value, other) { '
+            'if true { let value = other\\n let adjusted = value + 1 } '
+            'return value'
+            '}\\n'
+            'let result = passthrough("text", 5)'
+        )
+        self.assertEqual(
+            checker.scope.get("passthrough").parameters,
+            (UNKNOWN, UNKNOWN),
+        )
+
     def test_parameter_reassignment_disables_constraint_inference(self):
         checker = self.analyze(
             'fn change(value) { value = "text"\n return value + 1 }'
