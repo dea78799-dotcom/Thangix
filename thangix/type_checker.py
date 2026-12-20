@@ -189,10 +189,7 @@ class TypeChecker:
                 if index in recursive_functions:
                     continue
                 declaration = active_functions[index][1]
-                signature = function_type(
-                    (UNKNOWN,) * len(declaration.parameters),
-                    self._infer_return_type(declaration),
-                )
+                signature = self._infer_function_signature(declaration)
                 self.scope.assign_exact(declaration.name, signature)
             methods_by_struct = {}
             for entry in declarations:
@@ -233,13 +230,8 @@ class TypeChecker:
                     if index in recursive_methods:
                         continue
                     declaration = active_methods[index][1]
-                    signature = function_type(
-                        (UNKNOWN,) * len(declaration.parameters),
-                        self._infer_return_type(
-                            declaration,
-                            method=True,
-                            struct_name=struct_name,
-                        ),
+                    signature = self._infer_function_signature(
+                        declaration, method=True, struct_name=struct_name
                     )
                     self.struct_methods[struct_name][declaration.name] = signature
             for statement in block.statements:
