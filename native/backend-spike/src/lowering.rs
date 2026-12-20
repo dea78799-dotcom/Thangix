@@ -237,7 +237,12 @@ pub fn define_function(
                     builder.ins().store(MemFlagsData::new(), result, output_ptr, 0);
                 }
                 ValueType::Bool => {
-                    builder.ins().store(MemFlagsData::new(), result, output_ptr, 0);
+                    // The private ABI exposes an i64 output slot; widen the
+                    // canonical i8 boolean before storing the full slot.
+                    let widened = builder.ins().uextend(types::I64, result);
+                    builder
+                        .ins()
+                        .store(MemFlagsData::new(), widened, output_ptr, 0);
                 }
                 ValueType::Unit => return Err(LowerError::UnsupportedResultType),
             }
