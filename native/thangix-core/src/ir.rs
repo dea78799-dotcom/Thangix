@@ -1089,6 +1089,7 @@ mod tests {
         assert_eq!(module.signature(FunctionId(1)), Some(signature));
 
         let mut wrong_signature = caller;
+        wrong_signature.blocks[0].instructions[1].kind = InstructionKind::ConstI64(7);
         if let InstructionKind::Call { signature, .. } =
             &mut wrong_signature.blocks[0].instructions[2].kind
         {
