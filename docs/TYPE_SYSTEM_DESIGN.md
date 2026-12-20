@@ -3,7 +3,7 @@
 **Status:** Implementation candidate; exact-head CI green; Android/Termux and final acceptance pending  
 **Target:** Thangix language v0.11 development  
 **Prerequisite:** Semantic Core v1  
-**Compatibility rule:** Existing runtime behavior and source syntax remain unchanged in the first implementation slice.
+**Compatibility rule:** Source syntax and the normal execution pipeline remain unchanged. One explicit runtime-contract alignment sets a 10,000-argument ceiling for built-in `print` and `io.print`, matching their static signatures; calls above that ceiling now fail with `E2005` and `E3002`, respectively.
 
 ## 1. Purpose
 
@@ -163,7 +163,7 @@ The intended static-check pipeline is:
 4. Type checker (inference and compatible-operation checks)
 5. Success result
 
-The normal program execution path remains unchanged in the first type-system release. The explicit check command gains type analysis after Semantic Core. The checker must not execute code or mutate the runtime environment.
+The normal program execution path remains separate from the static-check pipeline. The explicit `check` command gains type analysis after Semantic Core and must not execute code or mutate the runtime environment. The only intentional runtime-contract change in this implementation slice is the 10,000-argument ceiling for built-in `print` and `io.print`; all other runtime behavior is subject to compatibility review.
 
 No new type annotation syntax, generic syntax, casts, nullable operators, user-defined module imports, package manager, IR, VM, or runtime enforcement is part of this first slice.
 
