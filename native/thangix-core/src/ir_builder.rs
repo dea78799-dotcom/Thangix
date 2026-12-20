@@ -662,10 +662,7 @@ mod tests {
     #[test]
     fn rejects_invalid_boolean_and_simple_opcode_operands() {
         assert_eq!(
-            build_ir(&program(&[
-                (Opcode::ConstBool, 2),
-                (Opcode::Halt, 0),
-            ])),
+            build_ir(&program(&[(Opcode::ConstBool, 2), (Opcode::Halt, 0),])),
             Err(BuildError::InvalidOperand { instruction: 0 })
         );
         assert_eq!(
