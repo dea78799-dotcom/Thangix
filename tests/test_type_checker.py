@@ -1110,10 +1110,10 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_scalar_index_return_does_not_invalidate_unrelated_collections(self):
         source = (
-            'let values = [1]\\n'
-            'let text = "abc"\\n'
-            'fn first_char() { return text[0] }\\n'
-            'let character = first_char()\\n'
+            'let values = [1]\n'
+            'let text = "abc"\n'
+            'fn first_char() { return text[0] }\n'
+            'let character = first_char()\n'
             'push(values, "text")'
         )
         checker = TypeChecker()
