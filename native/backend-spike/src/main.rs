@@ -527,17 +527,17 @@ mod tests {
             validate_x86_64_elf(&object).expect("validate module object");
             fs::write(&object_path, object).expect("write module object");
             let runner = concat!(
-                "#include <stdint.h>\\n",
-                "#include <stdio.h>\\n",
-                "#include <unistd.h>\\n",
-                "extern int32_t thangix_spike_answer(int64_t *);\\n",
-                "int main(void) {\\n",
-                "  alarm(2);\\n",
-                "  int64_t output = INT64_C(-1234567890123456789);\\n",
-                "  int32_t status = thangix_spike_answer(&output);\\n",
-                "  printf(\"%d %lld\\n\", status, (long long)output);\\n",
-                "  return 0;\\n",
-                "}\\n"
+                "#include <stdint.h>\n",
+                "#include <stdio.h>\n",
+                "#include <unistd.h>\n",
+                "extern int32_t thangix_spike_answer(int64_t *);\n",
+                "int main(void) {\n",
+                "  alarm(2);\n",
+                "  int64_t output = INT64_C(-1234567890123456789);\n",
+                "  int32_t status = thangix_spike_answer(&output);\n",
+                "  printf(\"%d %lld\n\", status, (long long)output);\n",
+                "  return 0;\n",
+                "}\n"
             );
             fs::write(&runner_path, runner).expect("write module runner");
             let compile = Command::new("cc")
