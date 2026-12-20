@@ -1,7 +1,7 @@
 //! Converts verified THXB v1 stack bytecode into typed SSA-style IR.
 //!
-//! IR v1 intentionally excludes locals and integer division/remainder. The
-//! builder rejects those operations rather than approximating their semantics.
+//! The parameterized builder treats read-only local slots as function inputs.
+//! Mutable locals and integer division/remainder remain unsupported.
 
 use crate::bytecode::{decode_program, DecodeError, DecodedProgram};
 use crate::ir::{
