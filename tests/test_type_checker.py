@@ -373,9 +373,13 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
 
-    def test_function_return_type_excludes_returns_after_nested_terminating_block(self):
+    def test_function_return_type_excludes_returns_after_nested_terminating_if(self):
         source = (
-            'fn choose() { { return 1 } return "unreachable" }'
+            'fn choose() { '
+            'if true { if true { return 1 } else { return 2 } } '
+            'else { return 3 } '
+            'return "unreachable"'
+            '}'
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
