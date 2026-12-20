@@ -989,11 +989,13 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         source = (
             'let first = [1]\n'
             'let second = [2]\n'
+            'let local_result = [3]\n'
             'fn choose(flag) { if flag { return first } else { return second } }\n'
             'if true {\n'
             '  let first = [3]\n'
             '  let alias = choose(true)\n'
             '  push(alias, "text")\n'
+            '  local_result = first\n'
             '}'
         )
         checker = TypeChecker()
@@ -1001,6 +1003,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("first"), ANY)
         self.assertIs(checker.scope.get("second"), ANY)
 
+        self.assertEqual(checker.scope.get("local_result"), array_of(INT))
 
 if __name__ == "__main__":
     unittest.main()
