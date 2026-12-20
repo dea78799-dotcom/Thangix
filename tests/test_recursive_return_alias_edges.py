@@ -41,6 +41,36 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
         self.assertIs(checker.scope.get("first_values"), ANY, diagnostic)
         self.assertIs(checker.scope.get("second_values"), ANY, diagnostic)
 
+
+    def test_mutually_recursive_functions_preserve_parameter_alias(self):
+        source = (
+            "let values = [1]\\n"
+            "let sibling = values\\n"
+            "fn first(items, flag) { if flag { return items } else { return second(items, false) } }\\n"
+            "fn second(items, flag) { if flag { return items } else { return first(items, true) } }\\n"
+            "let alias = first(values, false)\\n"
+            'push(alias, "text")'
+        )
+        checker = analyze(source)
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+
+    def test_three_function_recursive_cycle_preserves_parameter_alias(self):
+        source = (
+            "let values = [1]\\n"
+            "let sibling = values\\n"
+            "fn first(items, flag) { if flag { return items } else { return second(items, false) } }\\n"
+            "fn second(items, flag) { if flag { return items } else { return third(items, false) } }\\n"
+            "fn third(items, flag) { if flag { return items } else { return first(items, true) } }\\n"
+            "let alias = first(values, false)\\n"
+            'push(alias, "text")'
+        )
+        checker = analyze(source)
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+
     def test_recursive_function_without_concrete_base_return_stays_unknown(self):
         source = (
             "fn loop_forever(flag) { if flag { return loop_forever(false) } else { return loop_forever(true) } }"
