@@ -280,3 +280,19 @@ User-defined modules, classes, static types, a debugger, and native compilation 
 ## Diagnostics
 
 The command-line interface reports structured diagnostics for lexical, syntax, and runtime errors. Each diagnostic includes a stable error code, an explanation, source file and line/column when available, a source excerpt with a caret, and a corrective hint. Runtime locations identify the statement where evaluation failed; nested function errors report the failing statement inside the function. The Python API preserves the original exception classes and message text while exposing diagnostic metadata.
+
+## Semantic analysis
+
+Run a static check with:
+
+```sh
+thangix check program.thx
+```
+
+A successful check prints the source path and exits with status 0. A diagnostic exits with status 1. The check command never invokes the interpreter or standard-library operations.
+
+The `thangix check program.thx` command tokenizes, parses, and performs static lexical-name and control-flow checks without executing the program. Semantic analysis validates visible variable and callable names, imported standard modules, function parameters, struct method context, and the placement of `return`, `break`, and `continue`.
+
+This first semantic pass does not infer or enforce value types, validate dynamic object members, guarantee runtime initialization order, or replace runtime checks. The normal `thangix program.thx` command retains its existing execution behavior.
+
+Semantic diagnostics use `E5001` (undefined name), `E5002` (invalid control-flow context), `E5003` (unknown standard module), and `E5099` (unsupported analyzer node).

@@ -7,6 +7,7 @@ from .diagnostics import DiagnosticError, format_diagnostic
 from .lexer import Lexer, MAX_SOURCE_SIZE
 from .parser import Parser
 from .runtime import Interpreter
+from .semantic import analyze
 
 
 class CLIDiagnosticError(DiagnosticError):
@@ -70,9 +71,15 @@ def main(argv=None):
         action="version",
         version=f"%(prog)s {__version__}",
     )
-    cli.add_argument("file", help="Path to a .thx source file")
+    cli.add_argument("file", help="A .thx source file, or 'check' to run semantic analysis only")
+    cli.add_argument("check_file", nargs="?", help="Source file used with the check command")
     args = cli.parse_args(argv)
-    path = Path(args.file)
+    check_only = args.file == "check"
+    if check_only and not args.check_file:
+        cli.error("the check command requires a .thx source file")
+    if not check_only and args.check_file:
+        cli.error("unexpected second argument; use: thangix check program.thx")
+    path = Path(args.check_file if check_only else args.file)
 
     if path.suffix != ".thx":
         return _report_error(
@@ -99,7 +106,12 @@ def main(argv=None):
         return _report_error(error, "", str(path))
 
     try:
-        run_source(source, file_root=resolved_path.parent)
+        if check_only:
+            program = Parser(Lexer(source).tokenize()).parse()
+            analyze(program)
+            print(f"OK: {path}")
+        else:
+            run_source(source, file_root=resolved_path.parent)
         return 0
     except DiagnosticError as error:
         return _report_error(error, source, str(path))

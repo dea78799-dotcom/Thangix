@@ -1,0 +1,133 @@
+import unittest
+
+from thangix.lexer import Lexer
+from thangix.parser import Parser, Variable, Let, Block
+from thangix.semantic import SemanticAnalyzer, SemanticError, analyze
+
+
+class SemanticAnalyzerTests(unittest.TestCase):
+    def check(self, source):
+        return analyze(Parser(Lexer(source).tokenize()).parse())
+
+    def test_valid_program_with_functions_structs_and_modules(self):
+        source = (
+            "import math\n"
+            "fn add(a, b) { return a + b }\n"
+            "struct Counter { value fn increment() { self.value = self.value + 1 } }\n"
+            "let counter = Counter()\n"
+            "counter.increment()\n"
+            "print(add(math.pi, 2))"
+        )
+        self.check(source)
+
+
+    def test_builtin_name_is_not_a_variable(self):
+        program = Block([Let("f", Variable("print"))])
+
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'print'"):
+            SemanticAnalyzer().analyze(program)
+
+    def test_reusing_analyzer_does_not_leak_names_between_programs(self):
+        analyzer = SemanticAnalyzer()
+        analyzer.analyze(
+            Parser(Lexer("let leaked = 1").tokenize()).parse()
+        )
+
+        program = Parser(Lexer("print(leaked)").tokenize()).parse()
+
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'leaked'"):
+            analyzer.analyze(program)
+
+    def test_undefined_variable_is_rejected_with_location(self):
+        with self.assertRaises(SemanticError) as caught:
+            self.check("print(missing)")
+        self.assertEqual(caught.exception.code, "E5001")
+        self.assertEqual((caught.exception.line, caught.exception.column), (1, 1))
+
+    def test_builtin_function_cannot_be_assignment_target(self):
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'len'"):
+            self.check("len = 1")
+
+    def test_undefined_assignment_target_is_rejected(self):
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'missing'"):
+            self.check("missing = 1")
+
+    def test_unknown_standard_module_is_rejected(self):
+        with self.assertRaises(SemanticError) as caught:
+            self.check("import not_a_module")
+        self.assertEqual(caught.exception.code, "E5003")
+
+    def test_return_outside_function_is_rejected(self):
+        with self.assertRaises(SemanticError) as caught:
+            self.check("return 1")
+        self.assertEqual(caught.exception.code, "E5002")
+
+    def test_break_and_continue_outside_loop_are_rejected(self):
+        for source in ("break", "continue"):
+            with self.subTest(source=source):
+                with self.assertRaises(SemanticError):
+                    self.check(source)
+
+    def test_loop_control_does_not_cross_function_boundary(self):
+        with self.assertRaises(SemanticError):
+            self.check("while true { fn invalid() { break } }")
+
+    def test_loop_variable_is_scoped_to_loop(self):
+        source = "for item in [1] { print(item) }\nprint(item)"
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'item'"):
+            self.check(source)
+
+    def test_branch_local_variable_does_not_escape(self):
+        source = "if true { let local = 1 }\nprint(local)"
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'local'"):
+            self.check(source)
+
+    def test_function_parameters_and_recursive_name_resolve(self):
+        self.check("fn factorial(n) { if n <= 1 { return 1 } return n * factorial(n - 1) }")
+
+    def test_function_can_capture_a_later_outer_binding(self):
+        self.check("fn read_value() { return value }\nlet value = 7\nprint(read_value())")
+
+    def test_function_can_reference_a_later_function_declaration(self):
+        self.check("fn first() { return second() }\nfn second() { return 2 }")
+
+    def test_function_local_name_is_not_visible_outside(self):
+        source = "fn build() { let local = 1 }\nprint(local)"
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'local'"):
+            self.check(source)
+
+    def test_catch_binding_is_scoped_to_catch_block(self):
+        source = 'try { throw "x" } catch (error) { print(error) }\nprint(error)'
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'error'"):
+            self.check(source)
+
+    def test_builtin_functions_are_known(self):
+        self.check('print(len(range(3)))')
+
+    def test_semantic_analysis_does_not_execute_program(self):
+        self.check('import file\nfile.write_text("marker", "not executed")')
+
+
+    def test_builtin_names_cannot_be_redeclared(self):
+        for source in (
+            "let len = 1",
+            "fn len(value) { return value }",
+            "struct len {}",
+        ):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(
+                    SemanticError, "Cannot redefine builtin function"
+                ) as caught:
+                    self.check(source)
+                self.assertEqual(caught.exception.code, "E5004")
+
+    def test_builtin_names_can_be_shadowed_by_parameters(self):
+        self.check("fn test(len) { print(len) }")
+
+    def test_builtin_functions_still_work(self):
+        self.check("print(len([1, 2, 3]))")
+
+
+
+if __name__ == "__main__":
+    unittest.main()
