@@ -23,15 +23,16 @@ References:
 
 ## Compatibility finding: MSRV
 
-The existing `native/thangix-core/Cargo.toml` declares Rust 1.74. Current Cranelift release lines have moved substantially beyond that baseline. For example, the published `cranelift-object 0.136.1` manifest declares edition 2024 and Rust 1.96.0.
+The existing `native/thangix-core/Cargo.toml` declares Rust 1.74. Current Cranelift release lines have moved substantially beyond that baseline. The isolated prototype pins Cranelift 0.138.1; its `cranelift-codegen` manifest declares edition 2024 and Rust 1.97.0.
 
-Reference:
-- https://docs.rs/crate/cranelift-object/0.136.1/source/Cargo.toml
+References:
+- https://docs.rs/crate/cranelift-codegen/0.138.1/source/Cargo.toml
+- https://docs.rs/crate/cranelift-object/0.136.1/source/Cargo.toml (prior release line)
 
 Therefore:
 1. Do not add current Cranelift crates directly to `thangix-core`.
 2. Do not silently raise the core crate's MSRV.
-3. Keep the spike in an isolated crate with its own toolchain declaration and lockfile if/when the executable prototype is added.
+3. Keep the spike in `native/backend-spike`, with a separate Rust 1.97 requirement and exact Cranelift 0.138.1 pins. CI generates a lockfile per run and uploads it; committing a reviewed lockfile remains open.
 4. Before production adoption, compare an older Cranelift line compatible with the existing MSRV against the maintenance and security cost of raising MSRV in a separately approved change.
 
 ## Cross-target requirement
@@ -87,4 +88,10 @@ Do not execute generated machine code in this spike. Do not add JIT, executable 
 
 **Cranelift remains the preferred candidate, not yet the selected production backend.** The next implementation step is an isolated object-emission prototype with CI coverage for x86-64 and AArch64 build hosts. If the Rust-version or Termux constraints cannot be met without destabilizing the core, retain the backend abstraction and reassess LLVM or a later Cranelift release line.
 
-NB-3 is not complete until the executable spike and architecture checks pass.
+## Prototype status
+
+An isolated executable prototype now exists at `native/backend-spike`. It emits a deterministic exported function returning 42 and validates ELF64, little-endian encoding, relocatable object type, and x86-64 machine ID from the object header. The CI workflow runs this on x86-64 Linux and AArch64 Linux hosts, then independently checks the artifact with `readelf`.
+
+The first CI run is still required to establish whether the current dependency graph and runner matrix work. Android/Termux remains untested. The per-run generated lockfile is uploaded as an artifact but is not committed yet.
+
+NB-3 is not complete until both architecture jobs pass, the resolved lockfile is reviewed and committed, and the separate Termux device acceptance test is completed.
