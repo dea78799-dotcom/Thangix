@@ -3,7 +3,7 @@ import unittest
 from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.type_checker import TypeAnalysisError, TypeChecker
-from thangix.types import INT, FLOAT, STRING, UNKNOWN, union_of
+from thangix.types import INT, FLOAT, STRING, UNKNOWN, array_of, union_of
 
 
 class ParameterConstraintInferenceTests(unittest.TestCase):
@@ -45,6 +45,35 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
                 'increment("wrong")'
             )
         self.assertEqual(caught.exception.code, "E5104")
+
+    def test_broad_collection_constraint_narrows_to_specific_array_type(self):
+        checker = self.analyze(
+            'import string\\n'
+            'fn process(values) { len(values)\\n return string.join("", values) }'
+        )
+        self.assertEqual(
+            checker.scope.get("process").parameters,
+            (array_of(STRING),),
+        )
+
+    def test_broad_collection_constraint_rejects_incompatible_array_argument(self):
+        with self.assertRaises(TypeAnalysisError) as caught:
+            self.analyze(
+                'import string\\n'
+                'fn process(values) { len(values)\\n return string.join("", values) }\\n'
+                'process([1])'
+            )
+        self.assertEqual(caught.exception.code, "E5104")
+
+    def test_specific_collection_constraint_is_order_independent(self):
+        checker = self.analyze(
+            'import string\\n'
+            'fn process(values) { string.join("", values)\\n len(values) }'
+        )
+        self.assertEqual(
+            checker.scope.get("process").parameters,
+            (array_of(STRING),),
+        )
 
     def test_conflicting_constraints_remain_unknown(self):
         checker = self.analyze(
