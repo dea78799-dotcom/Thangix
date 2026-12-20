@@ -50,7 +50,7 @@ Mutable collection identity is tracked separately from the inferred value type. 
 
 A function that returns a fresh collection does not inherit the identity of an unrelated collection. A single proven source is tracked precisely. If return paths may refer to different sources, every known possible source is invalidated to `Any` rather than incorrectly merging unrelated identities. Nested collection returns invalidate the known parent binding; struct-field returns invalidate the corresponding field conservatively. An unresolved computed return invalidates visible mutable collection bindings. Snapshot scopes preserve binding identities while keeping collection mutation tokens isolated.
 
-This initial slice supports direct variable returns and direct function-call forwarding. Nested collection paths, struct-field paths, arbitrary computed expressions, and recursive alias-summary fixed points remain outside this slice and must not be inferred optimistically.
+This initial slice tracks direct variable returns, parameter returns, local aliases, and direct function-call forwarding. Nested collection and struct-field return paths are not tracked precisely; their parent collection or field is invalidated. Struct-method returns, unresolved computed returns, and recursive alias-summary cycles use conservative invalidation rather than optimistic identity propagation.
 
 ## 6. Calls and signatures
 
