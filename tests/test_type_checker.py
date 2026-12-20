@@ -222,6 +222,18 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("matrix"), ANY)
         self.assertIs(checker.scope.get("row"), ANY)
 
+    def test_struct_field_collection_alias_invalidates_field_type(self):
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(
+            'struct Box { items }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'let alias = box.items\n'
+            'push(alias, "text")'
+        ).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
     def test_collection_alias_widening_is_isolated_in_function_snapshot(self):
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(
