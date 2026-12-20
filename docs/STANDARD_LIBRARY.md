@@ -73,15 +73,15 @@ with normal dictionary indexing, including nested objects and arrays.
 
 The `language` module provides offline language utilities and a host-configured translation interface.
 
-- `language.detect(text)`: returns a dictionary containing `language`, `code`, `confidence`, and `alternatives`. Detection is heuristic and best-effort; ambiguous or short text may return `Unknown`.
+- `language.detect(text)`: returns a dictionary containing `language`, `code`, `confidence`, and `alternatives`. Detection is heuristic and best-effort; ambiguous or short text may return `Unknown`. Script-based guesses require at least two distinctive letters and at least 80% dominance among letters, reducing false positives from mixed-script text.
 - `language.languages()`: returns the bundled language catalog with `code`, `name`, and `native_name`.
 - `language.normalize(text[, form])`: applies Unicode NFC by default. Supported forms are `NFC`, `NFD`, `NFKC`, and `NFKD`.
 - `language.locale()`: returns the detected system locale tag, language code, region code, and source.
 - `language.timezone()`: returns the system IANA time-zone name when available, current UTC offset in minutes, daylight-saving status, and source.
-- `language.country()`: returns a country only when a recognized region is present in the system locale. Otherwise its name and code are `null`. A locale is not proof of residence or nationality.
+- `language.country()`: returns a country only when a recognized region is present in the system locale. Otherwise its name and code are `null`. Locale-derived results have `confidence: 0.0`: the configured region is reported as configuration context, not as geographic evidence or a probability of residence.
 - `language.translate(text, target_code)`: calls a translation provider explicitly injected by the embedding Python host. The command-line interpreter has no provider configured by default and returns `E3010`; it never silently sends text over the network.
 
-The built-in detector is offline and currently supports a bounded catalog. Its confidence is an estimate, not a guarantee. It must not be used to infer a user's country. Translation providers receive the source text, detected source code (or `None`), and target language code. Providers must be trusted host code; Thangix programs cannot import or register arbitrary Python modules. The current `language.country()` implementation only maps a recognized region in the system locale; it does not use GPS, IP geolocation, or a country provider. No concrete translation service adapter is bundled yet. A host-injected provider must enforce its own finite timeout because the synchronous interpreter cannot safely interrupt arbitrary host code.
+The built-in detector is offline and currently supports a bounded catalog. Its confidence is an estimate, not a guarantee. It must not be used to infer a user's country. Translation providers receive the source text, detected source code (or `None`), and target language code. Providers must be trusted host code; Thangix programs cannot import or register arbitrary Python modules. A provider that does not support the requested language should raise `UnsupportedLanguageError` from `thangix.stdlib`; this is reported as `E3013`, distinct from provider availability failures (`E3011`). The current `language.country()` implementation only maps a recognized region in the system locale; it does not use GPS, IP geolocation, or a country provider. No concrete translation service adapter is bundled yet. A host-injected provider must enforce its own finite timeout because the synchronous interpreter cannot safely interrupt arbitrary host code.
 
 Example:
 
@@ -133,7 +133,7 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3010`: translation provider is not configured.
 - `E3011`: translation provider timed out or is unavailable.
 - `E3012`: translation provider returned an invalid or oversized response.
-- `E3013`: requested translation language is unsupported.
+- `E3013`: requested translation language is unsupported by the built-in catalog or configured provider.
 - `E3014`: invalid language tag or Unicode normalization option.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
