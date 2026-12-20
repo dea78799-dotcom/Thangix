@@ -1,6 +1,6 @@
 # Type System v1 — Acceptance Matrix
 
-**Candidate revision:** `b4ed5ab49bb1b59eaabf03bd844fc9397e06cbf1`  
+**Candidate revision:** `829f399dbd1292e69a7e2952f91cde0cea48bc8d`  
 **Status:** Implementation candidate; not accepted for release.  
 **Scope:** Static analysis only. Runtime compatibility and Android/Termux validation remain release gates.
 
@@ -22,21 +22,24 @@ This matrix separates implemented behavior from release acceptance. A passing un
 | Standard-library contracts | Module/member inventory, arity, constants and sampled return categories match runtime | `tests/test_stdlib_signature_contract.py` | Covered |
 | Diagnostics | Stable type errors include source locations; recursion exhaustion becomes E5198 | `tests/test_type_checker.py` | Covered |
 | Semantic Core ordering | CLI check pipeline runs Semantic Core before TypeChecker and preserves semantic diagnostics | Existing Semantic Core and CLI tests; final cross-pass audit still required | Pending final audit |
-| Non-execution guarantee | Type analysis never invokes runtime built-ins, filesystem, input, network or provider callbacks | Design requirement; needs explicit adversarial instrumentation coverage across all call paths | Pending |
+| Non-execution guarantee | Type analysis never enters the interpreter execution path | `tests/test_cli.py`: `test_check_command_validates_without_executing`, `test_check_command_never_enters_runtime_execution_path`; `tests/test_semantic.py`: `test_semantic_analysis_does_not_execute_program` | Covered by focused regression tests; broader callback instrumentation remains pending |
 | Runtime compatibility | Normal execution behavior and existing examples remain unchanged by opt-in checking | Full regression suite and examples; broader before/after behavior review remains required | Pending final review |
 | Platform validation | Full suite and examples execute on Android/Termux using the supported device/runtime configuration | No physical-device run recorded for this candidate | Pending |
 | Release integration | Stacked changes are reviewed together and accepted on the intended base branch | PR #40 prerequisite and PR #65 Draft | Pending; do not merge |
 
 ## Required release gates
 
-1. Complete the Semantic Core → TypeChecker pipeline audit, including error ordering and unsupported AST-node handling.
+1. Complete the Semantic Core → TypeChecker pipeline audit, including unsupported AST-node handling. CLI ordering now has a regression test proving Semantic Core diagnostics take precedence over type diagnostics.
 2. Add explicit instrumentation tests proving type analysis does not execute built-ins or external side effects.
 3. Review all mutable alias invalidation paths for stale provenance after scope exit, rebinding, and dynamic dispatch.
-4. Run GitHub Actions on the exact final head across supported Python/OS targets.
+4. Run GitHub Actions on the exact final head across supported Python/OS targets. The new CLI regression tests have been committed but are not yet CI-validated.
 5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
 6. Review compatibility and diagnostics documentation against the implemented behavior.
 7. Obtain explicit approval before merging. This PR must remain Draft until the user authorizes the merge.
 
 ## Current CI evidence
 
-The candidate revision `b4ed5ab49bb1b59eaabf03bd844fc9397e06cbf1` passed GitHub Actions Run #222 (ID `50598397231`): Python 3.10/Ubuntu, Python 3.12/Ubuntu, and Python 3.12/Windows; each environment ran 495 unit tests and all 11 `.thx` examples. This is CI evidence only, not Android/Termux validation.
+The previous code revision `b4ed5ab49bb1b59eaabf03bd844fc9397e06cbf1` passed GitHub Actions Run #222 (ID `50598397231`): Python 3.10/Ubuntu, Python 3.12/Ubuntu, and Python 3.12/Windows; each environment ran 495 unit tests and all 11 `.thx` examples. This is CI evidence only, not Android/Termux validation.
+
+
+The current candidate adds CLI regressions for Semantic Core-before-TypeChecker diagnostic ordering and for never entering the runtime execution path during `check`. These tests are committed but have not yet been executed by GitHub Actions; do not treat Run #222 as validation of the current candidate.
