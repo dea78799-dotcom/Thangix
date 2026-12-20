@@ -111,7 +111,7 @@ class SemanticAnalyzerTests(unittest.TestCase):
         self.check(source)
 
     def test_nested_function_does_not_escape_its_block_scope(self):
-        source = "if true { fn inner() { return 1 } }\\nprint(inner())"
+        source = "if true { fn inner() { return 1 } }\nprint(inner())"
         with self.assertRaisesRegex(SemanticError, "Undefined name 'inner'"):
             self.check(source)
 
