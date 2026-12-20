@@ -122,6 +122,7 @@ class TypeScope:
         if token is None:
             target_scope.values[target_name] = ANY
             target_scope.collection_ids.pop(target_name, None)
+            target_scope.binding_alias_sources.pop(target_name, None)
             return
         scope = self
         while scope is not None:
@@ -129,6 +130,7 @@ class TypeScope:
                 if candidate_token is token:
                     scope.values[name] = ANY
                     scope.collection_ids.pop(name, None)
+                    scope.binding_alias_sources.pop(name, None)
             scope = scope.parent
 
     def invalidate_all_collections(self):
@@ -138,6 +140,7 @@ class TypeScope:
                 if self._is_mutable_collection(value) or name in scope.collection_ids:
                     scope.values[name] = ANY
                     scope.collection_ids.pop(name, None)
+                    scope.binding_alias_sources.pop(name, None)
             scope = scope.parent
 
     def detach_alias(self, name):
@@ -214,6 +217,7 @@ class TypeScope:
         for scope, binding_name in self._collection_bindings(name):
             scope.values[binding_name] = ANY
             scope.collection_ids.pop(binding_name, None)
+            scope.binding_alias_sources.pop(binding_name, None)
 
 
 class _FunctionSignature:
