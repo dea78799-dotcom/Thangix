@@ -6,7 +6,7 @@
 use crate::bytecode::{decode_program, DecodeError, DecodedProgram};
 use crate::ir::{
     BasicBlock, BlockId, BlockParam, Function, Instruction as IrInstruction, InstructionKind,
-    IntCompare, Terminator, ValueId, ValueType, VerifyError, MAX_IR_BLOCK_PARAMS, MAX_IR_BLOCKS,
+    IntCompare, Terminator, ValueId, ValueType, VerifyError, MAX_IR_BLOCKS, MAX_IR_BLOCK_PARAMS,
     MAX_IR_INSTRUCTIONS, MAX_IR_VALUES,
 };
 use crate::vm::{Instruction, Opcode, MAX_INSTRUCTIONS, MAX_STACK};
@@ -88,9 +88,7 @@ fn merge_stack(
         return Err(BuildError::StackShapeMismatch { block });
     }
     match &incoming[target] {
-        Some(existing) if existing != stack => {
-            Err(BuildError::StackShapeMismatch { block })
-        }
+        Some(existing) if existing != stack => Err(BuildError::StackShapeMismatch { block }),
         Some(_) => Ok(()),
         None => {
             if target != 0 {
@@ -175,13 +173,7 @@ fn transfer_types(
                 if fallthrough >= code.len() {
                     return Err(BuildError::InvalidControlFlow { instruction: pc });
                 }
-                merge_stack(
-                    incoming,
-                    queue,
-                    instruction_to_block[fallthrough],
-                    &stack,
-                    total_params,
-                )?;
+                merge_stack(incoming, queue, instruction_to_block[fallthrough], &stack, total_params)?;
                 return Ok(());
             }
             Opcode::Halt => return Ok(()),
@@ -197,13 +189,7 @@ fn transfer_types(
     if range.end >= code.len() {
         return Err(BuildError::InvalidControlFlow { instruction: last });
     }
-    merge_stack(
-        incoming,
-        queue,
-        instruction_to_block[range.end],
-        &stack,
-        total_params,
-    )
+    merge_stack(incoming, queue, instruction_to_block[range.end], &stack, total_params)
 }
 
 fn next_value(next: &mut u32) -> Result<ValueId, BuildError> {
@@ -244,9 +230,7 @@ fn build_blocks(
     let mut function_result = None;
 
     for (block_index, range) in ranges.iter().copied().enumerate() {
-        let block_id = BlockId(
-            u32::try_from(block_index).map_err(|_| BuildError::TooManyBlocks)?,
-        );
+        let block_id = BlockId(u32::try_from(block_index).map_err(|_| BuildError::TooManyBlocks)?);
         let stack_types = incoming[block_index]
             .as_ref()
             .ok_or(BuildError::UnreachableBlock(block_id))?;
@@ -511,10 +495,20 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
     for (pc, instruction) in program.instructions.iter().enumerate() {
         let requires_zero_operand = matches!(
             instruction.opcode,
-            Opcode::Add | Opcode::Sub | Opcode::Mul | Opcode::Div | Opcode::Mod
-                | Opcode::Neg | Opcode::Not | Opcode::Equal | Opcode::Less
-                | Opcode::LessEqual | Opcode::Greater | Opcode::GreaterEqual
-                | Opcode::Pop | Opcode::Halt
+            Opcode::Add
+                | Opcode::Sub
+                | Opcode::Mul
+                | Opcode::Div
+                | Opcode::Mod
+                | Opcode::Neg
+                | Opcode::Not
+                | Opcode::Equal
+                | Opcode::Less
+                | Opcode::LessEqual
+                | Opcode::Greater
+                | Opcode::GreaterEqual
+                | Opcode::Pop
+                | Opcode::Halt
         );
         if requires_zero_operand && instruction.operand != 0 {
             return Err(BuildError::InvalidOperand { instruction: pc });
@@ -703,10 +697,7 @@ mod tests {
             (Opcode::ConstBool, 1),
             (Opcode::Halt, 0),
         ]));
-        assert!(matches!(
-            error,
-            Err(BuildError::StackShapeMismatch { .. })
-        ));
+        assert!(matches!(error, Err(BuildError::StackShapeMismatch { .. })));
     }
 
     #[test]
