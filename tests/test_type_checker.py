@@ -1255,5 +1255,59 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
 
+
+    def test_union_normalization_flattens_deduplicates_and_orders(self):
+        self.assertEqual(
+            union_of(INT, union_of(STRING, INT), STRING),
+            union_of(INT, STRING),
+        )
+
+    def test_union_dynamic_precedence_is_explicit(self):
+        self.assertIs(union_of(INT, UNKNOWN), UNKNOWN)
+        self.assertIs(union_of(UNKNOWN, ANY), ANY)
+        self.assertIs(union_of(ANY, UNKNOWN), ANY)
+
+    def test_union_overflow_falls_back_to_any(self):
+        from thangix.types import MAX_UNION_MEMBERS, Type
+        values = tuple(Type(f"Custom{i}") for i in range(MAX_UNION_MEMBERS + 1))
+        self.assertIs(union_of(*values), ANY)
+
+    def test_mutable_collection_assignability_is_covariant(self):
+        checker = TypeChecker()
+        self.assertTrue(
+            checker._assignable(
+                array_of(INT),
+                array_of(union_of(INT, STRING)),
+            )
+        )
+        self.assertFalse(
+            checker._assignable(
+                array_of(union_of(INT, STRING)),
+                array_of(INT),
+            )
+        )
+        self.assertTrue(
+            checker._assignable(
+                dict_of(INT),
+                dict_of(union_of(INT, STRING)),
+            )
+        )
+
+    def test_dynamic_types_are_assignable_but_not_equivalent(self):
+        checker = TypeChecker()
+        self.assertTrue(checker._assignable(ANY, array_of(INT)))
+        self.assertTrue(checker._assignable(UNKNOWN, array_of(INT)))
+        self.assertNotEqual(ANY, UNKNOWN)
+
+    def test_function_mutating_covariant_collection_invalidates_caller(self):
+        source = (
+            'fn replace_first(values) { values[0] = "text" }\\n'
+            'let values = [1]\\n'
+            'replace_first(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+
 if __name__ == "__main__":
     unittest.main()
