@@ -599,6 +599,18 @@ class TypeChecker:
                         for source_kind, source_value in sources:
                             if source_kind in ("binding", "nested_binding"):
                                 self.scope.invalidate_collection_by_id(source_value)
+                            elif source_kind == "parameter":
+                                parameter_ids = self._active_return_parameter_ids or {}
+                                parameter_binding_id = next(
+                                    (
+                                        binding_id
+                                        for binding_id, index in parameter_ids.items()
+                                        if index == source_value
+                                    ),
+                                    None,
+                                )
+                                if parameter_binding_id is not None:
+                                    self.scope.invalidate_collection_by_id(parameter_binding_id)
                             elif source_kind == "nested_field":
                                 self._invalidate_struct_field(source_value)
                             elif source_kind == "unknown":
