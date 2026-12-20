@@ -163,8 +163,26 @@ def _list(name, args):
         if not values: raise StandardLibraryError("list.pop() cannot pop an empty array", code="E3004", hint="Check that the array contains at least one item before calling pop().")
         return values.pop()
     if name == "sort":
-        try: values.sort()
-        except TypeError: raise StandardLibraryError("list.sort() requires comparable items", code="E3004", hint="Use an array whose items can be compared with each other.") from None
+        if any(type(item) not in (int, float, str) for item in values):
+            raise StandardLibraryError(
+                "list.sort() requires items of one comparable type",
+                code="E3004",
+                hint="Use an array containing only integers, floating-point numbers, or strings of one exact type.",
+            )
+        if values and any(type(item) is not type(values[0]) for item in values[1:]):
+            raise StandardLibraryError(
+                "list.sort() requires items of one comparable type",
+                code="E3004",
+                hint="Use an array containing only integers, floating-point numbers, or strings of one exact type.",
+            )
+        try:
+            values.sort()
+        except TypeError:
+            raise StandardLibraryError(
+                "list.sort() requires comparable items",
+                code="E3004",
+                hint="Use an array whose items can be compared with each other.",
+            ) from None
         return values
     if name == "reverse":
         values.reverse()
