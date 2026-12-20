@@ -825,11 +825,19 @@ class TypeChecker:
             self._mark_parameter_mutation(node)
             return
         if isinstance(node, ast.Variable):
-            self.scope.invalidate_collection(node.name)
-        elif isinstance(node, ast.Index):
+            value_type = self.scope.get(node.name)
+            if value_type.kind == "Struct":
+                self._invalidate_struct_fields_for_type(value_type.name)
+            elif value_type in (ANY, UNKNOWN) or value_type.kind == "Union":
+                self._invalidate_all_struct_fields()
+                self.scope.invalidate_collection(node.name)
+            else:
+                self.scope.invalidate_collection(node.name)
+        elif isinstance(node, (ast.Index, ast.Get)):
             self._widen_nested_collection(node)
         else:
             self.scope.invalidate_all_collections()
+            self._invalidate_all_struct_fields()
 
     def _iterable_item_type(self, value_type):
         if value_type in (ANY, UNKNOWN):
@@ -1091,6 +1099,10 @@ class TypeChecker:
         for fields in self.struct_field_types.values():
             if field_name in fields:
                 fields[field_name] = UNKNOWN
+
+    def _invalidate_struct_fields_for_type(self, struct_name):
+        for field_name in self.struct_field_types.get(struct_name, {}):
+            self.struct_field_types[struct_name][field_name] = UNKNOWN
 
     def _invalidate_all_struct_fields(self):
         for fields in self.struct_field_types.values():
@@ -1448,6 +1460,8 @@ class TypeChecker:
                 scope = scope.parent
         if isinstance(node, ast.Index):
             return self._parameter_aliases(node.collection)
+        if isinstance(node, ast.Get):
+            return self._parameter_aliases(node.object)
         return set()
 
     def _mark_parameter_mutation(self, node):
