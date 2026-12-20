@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
 use cranelift_codegen::ir::{
-    types, AbiParam, Function, InstBuilder, IntCC, MemFlags, Signature, UserFuncName,
+    types, AbiParam, Function, InstBuilder, MemFlagsData, Signature, UserFuncName, BlockArg,
 };
 use cranelift_codegen::Context;
+use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -161,13 +162,13 @@ pub fn define_function(
                 let continuation_ptr = builder.append_block_param(continuation, types::I64);
                 let mut continuation_values = HashMap::new();
                 let mut branch_args = Vec::with_capacity(ordered_values.len() + 1);
-                branch_args.push(output_ptr);
+                branch_args.push(BlockArg::Value(output_ptr));
 
                 for id in &ordered_values {
                     let ty = clif_type(value_types[id])?;
                     let param = builder.append_block_param(continuation, ty);
                     continuation_values.insert(*id, param);
-                    branch_args.push(lookup(&values, *id)?);
+                    branch_args.push(BlockArg::Value(lookup(&values, *id)?));
                 }
 
                 builder.ins().brif(
@@ -220,7 +221,7 @@ pub fn define_function(
                     let condition =
                         builder
                             .ins()
-                            .icmp_imm(IntCC::Equal, lookup(&values, *value)?, 0);
+                            .icmp_imm_s(IntCC::Equal, lookup(&values, *value)?, 0);
                     (bool_i8(&mut builder, condition), ValueType::Bool)
                 }
                 InstructionKind::AddChecked { .. }
@@ -238,7 +239,7 @@ pub fn define_function(
             let result = lookup(&values, result_id)?;
             match source.result_type {
                 ValueType::I64 => {
-                    builder.ins().store(MemFlags::new(), result, output_ptr, 0);
+                    builder.ins().store(MemFlagsData::new(), result, output_ptr, 0);
                 }
                 ValueType::Bool => {
                     builder.ins().store(MemFlags::new(), result, output_ptr, 0);
