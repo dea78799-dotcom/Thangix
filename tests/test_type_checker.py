@@ -247,6 +247,25 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             array_of(union_of(INT, STRING)),
         )
 
+    def test_function_mutation_effect_invalidates_caller_aliases(self):
+        checker = self.analyze_source(
+            'fn append_text(items) { push(items, "text") }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'append_text(values)'
+        )
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
+    def test_forwarded_function_mutation_effect_invalidates_caller_aliases(self):
+        checker = self.analyze_source(
+            'fn append_text(items) { push(items, "text") }\n'
+            'fn forward(items) { append_text(items) }\n'
+            'let values = [1]\n'
+            'forward(values)'
+        )
+        self.assertIs(checker.scope.get("values"), ANY)
+
     def test_type_error_has_statement_location(self):
         program = Parser(Lexer('let value = 1\nprint(value + "x")').tokenize()).parse()
         with self.assertRaises(TypeAnalysisError) as caught:
