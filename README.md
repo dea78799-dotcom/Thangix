@@ -145,7 +145,7 @@ Use `python -m thangix path/to/program.thx` to execute a source file. Run `pytho
 python -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the unit tests and example programs on pushes to `main` and pull requests.
+GitHub Actions runs the unit tests and example programs on pushes to `main` and `feature/**` branches when source, test, example, or workflow files change, and on pull requests targeting `main`.
 
 See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default change-review, verification, performance-testing, and pull-request process. It minimizes repeated device-side testing while preserving CI and security checks.
 
