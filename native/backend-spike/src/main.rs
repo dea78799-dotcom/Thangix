@@ -535,7 +535,7 @@ mod tests {
                 "  alarm(2);\n",
                 "  int64_t output = INT64_C(-1234567890123456789);\n",
                 "  int32_t status = thangix_spike_answer(&output);\n",
-                "  printf(\"%d %lld\\\\n\", status, (long long)output);\n",
+                "  printf(\"%d %lld\\n\", status, (long long)output);\n",
                 "  return 0;\n",
                 "}\n"
             );
