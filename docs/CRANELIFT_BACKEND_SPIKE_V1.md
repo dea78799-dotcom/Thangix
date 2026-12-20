@@ -115,3 +115,13 @@ The isolated prototype lives at `native/backend-spike`. It lowers verified scala
 The committed lockfile was recovered from the successful CI artifact and compared byte-for-byte between the two host jobs. Both copies were identical (SHA-256: `9db0c48c273ac7673620677da7012745feb341b1652833bb784812b117c795e1`). The workflow uses `cargo test --locked` and `cargo run --locked`.
 
 Android/Termux remains untested. NB-3 is not complete until a separate Termux device acceptance test is completed, the remaining production dependency/MSRV decision is made, and full CFG lowering is validated.
+
+## ELF symbol, relocation, and cross-host artifact gate
+
+The Cranelift workflow now performs additional independent ELF checks on both Linux build hosts:
+- The symbol table must contain `thangix_spike_answer` as a globally bound, default-visible function.
+- Undefined global symbols are rejected, preventing this standalone spike object from silently depending on an unresolved external global.
+- `readelf -rW` records the relocation table for inspection alongside the ELF header and symbol table.
+- A downstream CI job downloads both host artifacts and requires the emitted x86-64 ELF object and committed `Cargo.lock` to be byte-identical using `cmp`; SHA-256 values are printed in the job log.
+
+This is a deterministic comparison for the pinned source, lockfile, and CI toolchain environment. It is not a universal reproducible-build guarantee, a complete x86-64 ABI conformance suite, or evidence of Android/Termux support. The AArch64 Linux job still emits and inspects an x86-64 object without executing it.

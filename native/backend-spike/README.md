@@ -27,3 +27,7 @@ An AArch64 Linux CI pass is not proof of Android/Termux support. A separate on-d
 ## Non-goals
 
 No JIT, runtime executable-memory loader, runtime machine-code execution, runtime integration, Python fallback changes, default backend switch, or public language semantic changes. Test-only execution is restricted to the x86-64 Linux CI parity harness.
+
+## ELF integrity and reproducibility checks
+
+CI independently inspects the ELF header and symbol table, requires `thangix_spike_answer` to be a globally visible function with default visibility, rejects undefined global symbols, and records the relocation table with `readelf -rW`. A separate comparison job downloads artifacts from both build hosts and requires the emitted object and committed lockfile to be byte-identical with `cmp` (SHA-256 values are printed for auditability). These checks validate this fixed spike artifact and build configuration; they are not a general ABI conformance suite or a reproducible-build guarantee for arbitrary toolchain versions and environments.

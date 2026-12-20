@@ -49,12 +49,18 @@ jobs:
         run: cargo test --manifest-path native/backend-spike/Cargo.toml --locked
       - name: Emit x86-64 ELF object with locked dependencies
         run: cargo run --manifest-path native/backend-spike/Cargo.toml --locked -- native/backend-spike/target/thangix-x86_64-linux.o
-      - name: Independently inspect ELF header
+      - name: Inspect ELF header, exported ABI symbol, and relocations
+        shell: bash
         run: |
-          readelf -h native/backend-spike/target/thangix-x86_64-linux.o
-          readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "REL"
-          readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "Advanced Micro Devices X86-64"
-          readelf -s native/backend-spike/target/thangix-x86_64-linux.o | grep -F "thangix_spike_answer"
+          object=native/backend-spike/target/thangix-x86_64-linux.o
+          readelf -h "$object"
+          readelf -h "$object" | grep -F "REL"
+          readelf -h "$object" | grep -F "Advanced Micro Devices X86-64"
+          symbols="$(readelf -Ws "$object")"
+          printf '%s\n' "$symbols"
+          printf '%s\n' "$symbols" | awk '$4 == "FUNC" && $5 == "GLOBAL" && $6 == "DEFAULT" && $8 == "thangix_spike_answer" { found=1 } END { exit !found }'
+          printf '%s\n' "$symbols" | awk '$7 == "UND" && $5 == "GLOBAL" { print "unexpected undefined global symbol:", $0; found=1 } END { exit found }'
+          readelf -rW "$object"
       - name: Upload object and committed lockfile
         uses: actions/upload-artifact@v4
         with:
@@ -63,3 +69,32 @@ jobs:
             native/backend-spike/target/thangix-x86_64-linux.o
             native/backend-spike/Cargo.lock
           if-no-files-found: error
+
+  compare-cross-host-artifacts:
+    name: Compare cross-host artifacts
+    needs: emit-x86-64-elf
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download x86-64 host artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cranelift-spike-x86_64-host
+          path: artifacts/x86_64-host
+      - name: Download AArch64 host artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cranelift-spike-aarch64-host
+          path: artifacts/aarch64-host
+      - name: Require byte-identical object and lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          x86_object="$(find artifacts/x86_64-host -name thangix-x86_64-linux.o -print -quit)"
+          arm_object="$(find artifacts/aarch64-host -name thangix-x86_64-linux.o -print -quit)"
+          x86_lock="$(find artifacts/x86_64-host -name Cargo.lock -print -quit)"
+          arm_lock="$(find artifacts/aarch64-host -name Cargo.lock -print -quit)"
+          test -n "$x86_object" && test -n "$arm_object"
+          test -n "$x86_lock" && test -n "$arm_lock"
+          sha256sum "$x86_object" "$arm_object" "$x86_lock" "$arm_lock"
+          cmp "$x86_object" "$arm_object"
+          cmp "$x86_lock" "$arm_lock"
