@@ -154,7 +154,6 @@ class TypeChecker:
                 for declaration in function_declarations
                 if self.scope.values.get(declaration.name) is not None
                 and self.scope.values[declaration.name].kind == "Function"
-                and declaration.name not in BUILTINS
             ]
             inference_order, recursive_functions = function_dependency_plan(active_functions, BUILTINS)
             for index in inference_order:

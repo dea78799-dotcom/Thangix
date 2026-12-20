@@ -101,7 +101,7 @@ The checker must not report division-by-zero as a type error; that is a value/ru
 - A known user function call checks argument count. Argument type checking is deferred until parameter types are declared or inferred soundly.
 - A known struct constructor accepts zero arguments in the current language.
 - Inside a struct method, `self` has the enclosing `Struct<Name>` type. Declared field and method names are validated; field values remain Unknown until a sound field-type inference rule is implemented.
-- A known function call returns its inferred return type; unresolved or recursive cases may return Any. In v1, return inference is single-pass in declaration order, so a call to a later function may remain Unknown even when that later function has a known return type.
+- A known function call returns its inferred return type. Same-block acyclic direct calls are inferred in dependency-first order, independent of declaration order. Direct and mutual recursive dependency components remain Unknown; calls through aliases or unresolved dynamic references remain conservative.
 - Return inference can use typed bindings captured from the enclosing lexical block, including later declarations in that same block. Conflicting assignments widen the captured binding conservatively.
 - A closure may reference a later declaration in the same lexical block, but the binding becomes available only when its declaration executes. Calling the closure before initialization can still raise a runtime undefined-name error.
 - Function return inference follows reachable statements in source order. Statements after an unconditional return or throw, or after an exhaustive if/else or try/catch whose branches both terminate, do not contribute return types.
