@@ -200,6 +200,13 @@ impl Function {
                 return Err(VerifyError::TooManyBlockParams);
             }
 
+            instruction_count = instruction_count
+                .checked_add(block.instructions.len())
+                .ok_or(VerifyError::TooManyInstructions)?;
+            if instruction_count > MAX_IR_INSTRUCTIONS {
+                return Err(VerifyError::TooManyInstructions);
+            }
+
             let mut local_values = HashMap::with_capacity(
                 block.params.len().saturating_add(block.instructions.len()),
             );
@@ -215,13 +222,6 @@ impl Function {
                     &mut global_values,
                     &mut value_count,
                 )?;
-            }
-
-            instruction_count = instruction_count
-                .checked_add(block.instructions.len())
-                .ok_or(VerifyError::TooManyInstructions)?;
-            if instruction_count > MAX_IR_INSTRUCTIONS {
-                return Err(VerifyError::TooManyInstructions);
             }
 
             for instruction in &block.instructions {
@@ -283,7 +283,8 @@ impl Function {
         }
 
         let mut reachable = HashSet::with_capacity(self.blocks.len());
-        let mut pending = VecDeque::from([self.entry]);
+        let mut pending = VecDeque::new();
+        pending.push_back(self.entry);
         while let Some(block_id) = pending.pop_front() {
             if !reachable.insert(block_id) {
                 continue;
