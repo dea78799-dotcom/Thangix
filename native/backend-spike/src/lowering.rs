@@ -296,7 +296,9 @@ fn lower_block(
             )?;
             values.insert(instruction.result, result);
             value_types.insert(instruction.result, result_type);
-            ordered_values.push(instruction.result);
+            if result_type != ValueType::Unit {
+                ordered_values.push(instruction.result);
+            }
             continue;
         }
 
