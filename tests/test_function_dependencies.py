@@ -30,7 +30,7 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         checker = self.analyze(
             "fn caller(flag) {\n"
             "    if flag { let helper = 1 } else { return helper() }\n"
-            "    return null\n"
+            "    return helper()\n"
             "}\n"
             "fn helper() { return \"ready\" }\n"
         )
