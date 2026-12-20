@@ -43,6 +43,62 @@ class RuntimeContractTests(unittest.TestCase):
         )
         self.assertEqual(self.execute(source), ["7", "9"])
 
+
+    def test_deeply_nested_closure_captures_later_outer_binding(self):
+        source = (
+            "fn outer() {\\n"
+            "  if true {\\n"
+            "    fn middle() {\\n"
+            "      if true {\\n"
+            "        fn inner() { return later }\\n"
+            "        return inner()\\n"
+            "      }\\n"
+            "    }\\n"
+            "  }\\n"
+            "  let later = 11\\n"
+            "  return middle()\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.assertEqual(self.execute(source), ["11"])
+
+    def test_nested_closure_captures_for_loop_and_body_bindings(self):
+        source = (
+            "fn outer() {\\n"
+            "  for item in [3] {\\n"
+            "    fn read() { return item + later }\\n"
+            "    let later = 4\\n"
+            "    return read()\\n"
+            "  }\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.assertEqual(self.execute(source), ["7"])
+
+    def test_nested_closure_captures_catch_binding(self):
+        source = (
+            "fn outer() {\\n"
+            '  try { throw "caught" } catch (error) {\\n'
+            "    fn read() { return error }\\n"
+            "    return read()\\n"
+            "  }\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.assertEqual(self.execute(source), ["caught"])
+
+    def test_struct_method_captures_later_enclosing_binding(self):
+        source = (
+            "fn outer() {\\n"
+            "  struct Box { fn read() { return later } }\\n"
+            "  let later = 13\\n"
+            "  let box = Box()\\n"
+            "  return box.read()\\n"
+            "}\\n"
+            "print(outer())"
+        )
+        self.assertEqual(self.execute(source), ["13"])
+
     def test_empty_while_loop_respects_execution_step_limit(self):
         program = Parser(Lexer("while true {}").tokenize()).parse()
         interpreter = Interpreter(output=lambda value: None, max_steps=20)
