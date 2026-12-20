@@ -63,21 +63,20 @@ This is a qualitative comparison, not a benchmark. No performance or binary-size
 The next implementation stage is deliberately bounded. It consumes the existing target-independent `native/thangix-core/src/ir.rs` model by source inclusion, without adding Cranelift to the core crate's dependency graph.
 
 Current supported lowering:
-- Single basic block with no block parameters.
+- The complete current verified IR control-flow model: multiple basic blocks, unconditional jumps, boolean branches, block parameters, and loop backedges.
 - `ConstI64` and `ConstBool`.
 - Signed checked add, subtract, multiply, and negate.
 - Integer equality, boolean equality, signed integer comparisons, and boolean negation.
 - Scalar return values and unit return.
 - A private object-function ABI of `i32 fn(i64 *output)`: zero means success; status 13 preserves the current VM arithmetic-overflow status.
 
-Checked arithmetic uses Cranelift's signed overflow-result instructions and branches to a status-return block. It must never silently wrap. Values needed after an overflow check are explicitly passed through the continuation block's parameters.
+Every non-entry IR block receives the private output pointer followed by its declared block parameters. Jump and branch edges explicitly forward those values. Checked arithmetic uses Cranelift's signed overflow-result instructions and branches to a status-return block; continuation block parameters preserve the current block-local SSA values. Arithmetic must never silently wrap.
 
-Explicitly rejected for this slice:
-- Multi-block CFGs, branches, jumps, and block parameters.
+Still out of scope:
 - Locals, division, remainder, calls, memory access, and host capabilities.
 - Runtime loading or execution of emitted machine code.
 
-The next lowering stage must implement CFG edges and block arguments, then prove parity against the VM before any runtime integration.
+Object-emission tests validate that the supported CFG shapes lower and produce valid target objects. They do not execute generated code or establish semantic parity with the VM; parity remains a required gate before runtime integration.
 
 ## Required executable spike
 
