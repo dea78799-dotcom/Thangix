@@ -737,6 +737,9 @@ class TypeChecker:
                     return
             self.scope.detach_alias(name)
             return
+        target_scope = self.scope._binding_scope(name)
+        if target_scope is not None:
+            target_scope.function_return_aliases.pop(name, None)
         if isinstance(expression, ast.MethodCall):
             if TypeScope._is_mutable_collection(value_type):
                 self.scope.invalidate_all_collections()
