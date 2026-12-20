@@ -431,7 +431,8 @@ mod tests {
                 decoded.local_count,
                 vm::DEFAULT_MAX_STEPS,
             );
-            let source = ir_builder::build_ir(&decoded).expect("build verified IR from THXB");
+            let source = ir_builder::build_ir(&decoded)
+                .unwrap_or_else(|error| panic!("{name}: build verified IR from THXB: {error:?}"));
             let (native_status, native_value) = run_native(&source);
 
             match vm_result {
@@ -510,14 +511,12 @@ mod tests {
                 (
                     "loop backedge and block parameters",
                     vec![
-                        instruction(vm::Opcode::ConstInt, 0),
-                        instruction(vm::Opcode::Jump, 2),
-                        instruction(vm::Opcode::ConstInt, 1),
-                        instruction(vm::Opcode::Add, 0),
-                        instruction(vm::Opcode::ConstInt, 3),
-                        instruction(vm::Opcode::Less, 0),
-                        instruction(vm::Opcode::JumpIfFalse, 8),
-                        instruction(vm::Opcode::Jump, 2),
+                        instruction(vm::Opcode::ConstInt, 42),
+                        instruction(vm::Opcode::ConstBool, 1),
+                        instruction(vm::Opcode::Jump, 3),
+                        instruction(vm::Opcode::JumpIfFalse, 6),
+                        instruction(vm::Opcode::ConstBool, 0),
+                        instruction(vm::Opcode::Jump, 3),
                         instruction(vm::Opcode::Halt, 0),
                     ],
                 ),
