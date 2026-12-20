@@ -65,6 +65,21 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "E5104")
 
+    def test_unknown_function_call_disables_parameter_collection_inference(self):
+        checker = self.analyze(
+            'import string\\n'
+            'fn process(values) { mystery(values)\\n return string.join("", values) }'
+        )
+        self.assertIs(checker.scope.get("process").parameters[0], UNKNOWN)
+
+    def test_unknown_method_call_disables_parameter_collection_inference(self):
+        checker = self.analyze(
+            'import string\\n'
+            'fn process(values, worker) { worker.mutate(values)\\n'
+            'return string.join("", values) }'
+        )
+        self.assertIs(checker.scope.get("process").parameters[0], UNKNOWN)
+
     def test_specific_collection_constraint_is_order_independent(self):
         checker = self.analyze(
             'import string\n'
