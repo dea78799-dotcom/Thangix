@@ -707,9 +707,21 @@ mod tests {
         let mut function = add_function();
         function.blocks.push(block(
             1,
-            Vec::new(),
-            Terminator::Return { value: None },
+            vec![Instruction {
+                result: ValueId(3),
+                kind: InstructionKind::ConstI64(0),
+            }],
+            Terminator::Return {
+                value: Some(ValueId(3)),
+            },
         ));
+        assert_eq!(
+            function.verify(),
+            Err(VerifyError::UnreachableBlock(BlockId(1)))
+        );
+
+        let mut function = add_function();
+        function.blocks[0].terminator = Some(Terminator::Return { value: None });
         assert_eq!(
             function.verify(),
             Err(VerifyError::InvalidReturnType {
