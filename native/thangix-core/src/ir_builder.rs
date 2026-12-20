@@ -637,6 +637,44 @@ mod tests {
     }
 
     #[test]
+    fn decodes_thxb_bytes_and_builds_verified_ir() {
+        let code = [
+            (Opcode::ConstInt, 19_i64),
+            (Opcode::ConstInt, 23_i64),
+            (Opcode::Add, 0_i64),
+            (Opcode::Halt, 0_i64),
+        ];
+        let mut bytes = Vec::from(*crate::bytecode::MAGIC);
+        bytes.extend_from_slice(&crate::bytecode::FORMAT_MAJOR.to_le_bytes());
+        bytes.extend_from_slice(&crate::bytecode::FORMAT_MINOR.to_le_bytes());
+        bytes.extend_from_slice(&(code.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        for (opcode, operand) in code {
+            bytes.push(opcode as u8);
+            bytes.extend_from_slice(&operand.to_le_bytes());
+        }
+
+        let function = decode_and_build_ir(&bytes).unwrap();
+        assert_eq!(function.result_type, ValueType::I64);
+        assert_eq!(function.verify(), Ok(()));
+    }
+
+    #[test]
+    fn rejects_invalid_boolean_and_simple_opcode_operands() {
+        assert_eq!(
+            build_ir(&program(&[
+                (Opcode::ConstBool, 2),
+                (Opcode::Halt, 0),
+            ])),
+            Err(BuildError::InvalidOperand { instruction: 0 })
+        );
+        assert_eq!(
+            build_ir(&program(&[(Opcode::Halt, 1)])),
+            Err(BuildError::InvalidOperand { instruction: 0 })
+        );
+    }
+
+    #[test]
     fn builds_checked_integer_expression() {
         let function = build_ir(&program(&[
             (Opcode::ConstInt, 20),
