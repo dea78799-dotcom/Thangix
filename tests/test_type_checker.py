@@ -1021,5 +1021,21 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second"), ANY)
 
 
+    def test_parameter_alias_through_local_identity_binding_is_preserved(self):
+        source = (
+            'fn identity(value) { return value }\n'
+            'fn forward(value) { let alias = identity(value)\n return alias }\n'
+            'let values = [1]\n'
+            'let alias = forward(values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, STRING)),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
