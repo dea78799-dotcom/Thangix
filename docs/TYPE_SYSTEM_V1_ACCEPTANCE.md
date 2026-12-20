@@ -1,6 +1,6 @@
 # Type System v1 — Acceptance Matrix
 
-**Candidate revision:** `e196d91e8a5aba08d61d289e1781864a187de0da`  
+**Candidate revision:** `c669509d708e6dc1d5049abf56e2ba5a901fd685`  
 **Status:** Implementation candidate; not accepted for release.  
 **Scope:** Static analysis only. Runtime compatibility and Android/Termux validation remain release gates.
 
@@ -31,7 +31,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 
 1. Complete the Semantic Core → TypeChecker pipeline audit, including unsupported AST-node handling. CLI ordering now has a regression test proving Semantic Core diagnostics take precedence over type diagnostics.
 2. Add explicit instrumentation tests proving type analysis does not execute built-ins or external side effects.
-3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, and removal of function return summaries that reference a replaced binding identity.
+3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, and removal of function return summaries that reference a replaced binding identity. The latest cleanup test is committed but awaits exact-head CI.
 4. Run GitHub Actions on the exact final head across supported Python/OS targets. The new CLI regression tests have been committed but are not yet CI-validated.
 5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
 6. Review compatibility and diagnostics documentation against the implemented behavior.
