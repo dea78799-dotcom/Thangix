@@ -212,8 +212,14 @@ class TypeChecker:
                 try:
                     if isinstance(node, ast.Let):
                         self.scope.define(node.name, self._scan_expression_type(node.initializer))
+                        if isinstance(node.initializer, ast.Variable):
+                            self.scope.bind_alias(node.name, node.initializer.name)
                     elif isinstance(node, ast.Assign):
                         self.scope.assign(node.name, self._scan_expression_type(node.value))
+                        if isinstance(node.value, ast.Variable):
+                            self.scope.bind_alias(node.name, node.value.name)
+                        else:
+                            self.scope.detach_alias(node.name)
                 finally:
                     self.location = previous_location
             self._collect_struct_field_writes(block)
@@ -435,9 +441,15 @@ class TypeChecker:
             self.scope.define(node.name, module_type(node.name))
         elif isinstance(node, ast.Let):
             self.scope.define(node.name, self._expression(node.initializer))
+            if isinstance(node.initializer, ast.Variable):
+                self.scope.bind_alias(node.name, node.initializer.name)
         elif isinstance(node, ast.Assign):
             value_type = self._expression(node.value)
             self.scope.assign(node.name, value_type)
+            if isinstance(node.value, ast.Variable):
+                self.scope.bind_alias(node.name, node.value.name)
+            else:
+                self.scope.detach_alias(node.name)
         elif isinstance(node, ast.Function):
             self.pending_functions[-1].append((node, False, self.location, None))
         elif isinstance(node, ast.Struct):
@@ -877,8 +889,14 @@ class TypeChecker:
                 try:
                     if isinstance(node, ast.Let):
                         self.scope.define(node.name, self._expression(node.initializer))
+                        if isinstance(node.initializer, ast.Variable):
+                            self.scope.bind_alias(node.name, node.initializer.name)
                     elif isinstance(node, ast.Assign):
                         self.scope.assign(node.name, self._expression(node.value))
+                        if isinstance(node.value, ast.Variable):
+                            self.scope.bind_alias(node.name, node.value.name)
+                        else:
+                            self.scope.detach_alias(node.name)
                     elif isinstance(node, ast.Set):
                         object_type = self._scan_expression_type(node.object)
                         if object_type.kind == "Struct":
@@ -962,10 +980,15 @@ class TypeChecker:
             chain.append(scope)
             scope = scope.parent
         snapshot = None
+        token_map = {}
         for original in reversed(chain):
             copied = TypeScope(snapshot)
             copied.values = dict(original.values)
             copied.function_mutations = dict(original.function_mutations)
+            copied.collection_ids = {
+                name: token_map.setdefault(token, object())
+                for name, token in original.collection_ids.items()
+            }
             snapshot = copied
         return snapshot
 
