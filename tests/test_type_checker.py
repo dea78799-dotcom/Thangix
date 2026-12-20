@@ -241,7 +241,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
     def test_function_return_type_does_not_add_null_when_try_and_catch_return(self):
         source = (
             'fn choose() {\n'
-            'try { return 1 } catch error { return "x" }\n'
+            'try { return 1 } catch (error) { return "x" }\n'
             '}\n'
             'let result = choose()'
         )
@@ -253,7 +253,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
     def test_function_return_type_includes_null_when_only_try_branch_returns(self):
         source = (
             'fn choose() {\n'
-            'try { return 1 } catch error { print(error) }\n'
+            'try { return 1 } catch (error) { print(error) }\n'
             '}'
         )
         checker = TypeChecker()
