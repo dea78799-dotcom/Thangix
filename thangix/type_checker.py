@@ -801,7 +801,7 @@ class TypeChecker:
                 self.scope.assign_dict_key(node.collection.name, key, value_type)
             elif isinstance(node.collection, ast.Variable):
                 self.scope.widen_collection(node.collection.name, value_type)
-            elif isinstance(node.collection, ast.Index):
+            elif isinstance(node.collection, (ast.Index, ast.Get)):
                 self._widen_nested_collection(node.collection)
         elif isinstance(node, (ast.Break, ast.Continue)):
             return
@@ -813,9 +813,11 @@ class TypeChecker:
             )
 
     def _widen_nested_collection(self, node):
-        if isinstance(node.collection, ast.Variable):
-            self.scope.invalidate_collection(node.collection.name)
-        elif isinstance(node.collection, ast.Index):
+        if isinstance(node, ast.Variable):
+            self.scope.invalidate_collection(node.name)
+        elif isinstance(node, ast.Get):
+            self._invalidate_struct_field(node.name)
+        elif isinstance(node, ast.Index):
             self._widen_nested_collection(node.collection)
 
     def _apply_mutation_effect(self, node):
@@ -892,7 +894,7 @@ class TypeChecker:
                     target = node.arguments[0]
                     if isinstance(target, ast.Variable):
                         self.scope.widen_collection(target.name, argument_types[1])
-                    elif isinstance(target, ast.Index):
+                    else:
                         self._widen_nested_collection(target)
                 if node.name == "pop" and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
@@ -960,7 +962,7 @@ class TypeChecker:
                     target = node.arguments[0]
                     if isinstance(target, ast.Variable):
                         self.scope.widen_collection(target.name, argument_types[1])
-                    elif isinstance(target, ast.Index):
+                    else:
                         self._widen_nested_collection(target)
                 if node.name in ("pop", "choice") and argument_types and argument_types[0].kind == "Array":
                     return argument_types[0].arguments[0]
