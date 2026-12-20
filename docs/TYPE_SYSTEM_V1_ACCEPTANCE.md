@@ -31,7 +31,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 
 1. Complete the Semantic Core → TypeChecker pipeline audit, including unsupported AST-node handling. CLI ordering now has a regression test proving Semantic Core diagnostics take precedence over type diagnostics.
 2. Add explicit instrumentation tests proving type analysis does not execute built-ins or external side effects.
-3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. A function-rebinding regression now checks that a replacement function's return-alias summary supersedes the previous function's summary.
+3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries and clearing captured-alias provenance when its source binding is rebound.
 4. Run GitHub Actions on the exact final head across supported Python/OS targets. The new CLI regression tests have been committed but are not yet CI-validated.
 5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
 6. Review compatibility and diagnostics documentation against the implemented behavior.
