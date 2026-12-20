@@ -291,8 +291,10 @@ thangix check program.thx
 
 A successful check prints the source path and exits with status 0. A diagnostic exits with status 1. The check command never invokes the interpreter or standard-library operations.
 
-The `thangix check program.thx` command tokenizes, parses, and performs static lexical-name and control-flow checks without executing the program. Semantic analysis validates visible variable and callable names, imported standard modules, function parameters, struct method context, and the placement of `return`, `break`, and `continue`.
+The `thangix check program.thx` command tokenizes and parses the source, then runs Semantic Core followed by TypeChecker. Neither pass invokes the interpreter or executes built-ins, standard-library operations, file APIs, input providers, or network providers.
 
-This first semantic pass does not infer or enforce value types, validate dynamic object members, guarantee runtime initialization order, or replace runtime checks. The normal `thangix program.thx` command retains its existing execution behavior.
+Semantic Core validates visible variable and callable names, imported standard modules, function parameters, struct method context, and the placement of `return`, `break`, and `continue`. TypeChecker performs conservative value-type inference for literals, collections, operators, indexing, functions, and struct fields. It reports only incompatibilities that can be established from known types; `Any` and `Unknown` remain permissive, and uncertain mutation or alias relationships are widened or invalidated conservatively.
 
-Semantic diagnostics use `E5001` (undefined name), `E5002` (invalid control-flow context), `E5003` (unknown standard module), and `E5099` (unsupported analyzer node).
+Static checking does not prove that a program will execute successfully. Value-dependent failures, dynamic behavior, and runtime initialization remain subject to the normal runtime checks. The normal `thangix program.thx` command retains its existing execution behavior.
+
+Semantic diagnostics use `E5001` (undefined name), `E5002` (invalid control-flow context), `E5003` (unknown standard module), and `E5099` (unsupported Semantic Core node). Type diagnostics use `E5101`–`E5105` for known type, index, call, and member errors, `E5198` for analysis recursion exhaustion, and `E5199` for unsupported TypeChecker nodes.
