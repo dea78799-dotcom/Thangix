@@ -55,6 +55,75 @@ fn sample_ir() -> ir::Function {
     }
 }
 
+fn sample_module() -> ir::Module {
+    let signature = ir::FunctionSignature {
+        params: vec![ir::ValueType::I64, ir::ValueType::I64],
+        result_type: ir::ValueType::I64,
+    };
+    let caller = ir::Function {
+        params: Vec::new(),
+        entry: ir::BlockId(0),
+        result_type: ir::ValueType::I64,
+        blocks: vec![ir::BasicBlock {
+            id: ir::BlockId(0),
+            params: Vec::new(),
+            instructions: vec![
+                ir::Instruction {
+                    result: ir::ValueId(0),
+                    kind: ir::InstructionKind::ConstI64(20),
+                },
+                ir::Instruction {
+                    result: ir::ValueId(1),
+                    kind: ir::InstructionKind::ConstI64(22),
+                },
+                ir::Instruction {
+                    result: ir::ValueId(2),
+                    kind: ir::InstructionKind::Call {
+                        function: ir::FunctionId(1),
+                        args: vec![ir::ValueId(0), ir::ValueId(1)],
+                        signature,
+                    },
+                },
+            ],
+            terminator: Some(ir::Terminator::Return {
+                value: Some(ir::ValueId(2)),
+            }),
+        }],
+    };
+    let callee = ir::Function {
+        params: vec![ir::ValueType::I64, ir::ValueType::I64],
+        entry: ir::BlockId(0),
+        result_type: ir::ValueType::I64,
+        blocks: vec![ir::BasicBlock {
+            id: ir::BlockId(0),
+            params: Vec::new(),
+            instructions: vec![
+                ir::Instruction {
+                    result: ir::ValueId(0),
+                    kind: ir::InstructionKind::FunctionParam { index: 0 },
+                },
+                ir::Instruction {
+                    result: ir::ValueId(1),
+                    kind: ir::InstructionKind::FunctionParam { index: 1 },
+                },
+                ir::Instruction {
+                    result: ir::ValueId(2),
+                    kind: ir::InstructionKind::AddChecked {
+                        lhs: ir::ValueId(0),
+                        rhs: ir::ValueId(1),
+                    },
+                },
+            ],
+            terminator: Some(ir::Terminator::Return {
+                value: Some(ir::ValueId(2)),
+            }),
+        }],
+    };
+    ir::Module {
+        functions: vec![caller, callee],
+    }
+}
+
 fn emit_object_for(source: &ir::Function) -> Result<Vec<u8>, Box<dyn Error>> {
     let isa_builder = isa::lookup_by_name(TARGET_TRIPLE)?;
     let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
@@ -76,7 +145,7 @@ fn emit_object_for_module(source: &ir::Module) -> Result<Vec<u8>, Box<dyn Error>
 }
 
 fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
-    emit_object_for(&sample_ir())
+    emit_object_for_module(&sample_module())
 }
 
 fn validate_x86_64_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
@@ -116,7 +185,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn emits_x86_64_elf_from_verified_checked_ir() {
+    fn emits_x86_64_elf_from_verified_direct_call_module() {
         let bytes = emit_object().expect("verified IR lowers and emits an object");
         validate_x86_64_elf(&bytes).expect("object header matches requested target");
         assert!(bytes.len() > 64);
