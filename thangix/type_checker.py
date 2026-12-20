@@ -541,6 +541,8 @@ class TypeChecker:
                 return result
             callee_type = self.scope.get(node.name)
             if callee_type in (ANY, UNKNOWN):
+                for argument in node.arguments:
+                    self._mark_parameter_mutation(argument)
                 self._invalidate_all_struct_fields()
             if callee_type.kind == "Struct":
                 if node.arguments:
@@ -601,6 +603,8 @@ class TypeChecker:
                     return argument_types[0]
                 return result
             if object_type in (ANY, UNKNOWN) or object_type.kind == "Union":
+                for argument in node.arguments:
+                    self._mark_parameter_mutation(argument)
                 self._invalidate_all_struct_fields()
             if object_type.kind == "Struct":
                 signature = self.struct_methods.get(object_type.name, {}).get(node.name)
