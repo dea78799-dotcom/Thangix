@@ -493,7 +493,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_forward_call_to_later_function_remains_unknown_in_v1(self):
         source = (
-            'fn caller() { return callee() }\\n'
+            'fn caller() { return callee() }\n'
             'fn callee() { return 7 }'
         )
         checker = TypeChecker()
@@ -503,7 +503,7 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_call_to_previously_declared_function_infers_return_type(self):
         source = (
-            'fn callee() { return 7 }\\n'
+            'fn callee() { return 7 }\n'
             'fn caller() { return callee() }'
         )
         checker = TypeChecker()
