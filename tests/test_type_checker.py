@@ -1157,5 +1157,29 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("sibling"), expected)
 
 
+
+    def test_index_assignment_mutation_effect_invalidates_caller_aliases(self):
+        source = (
+            'fn replace_first(items) { items[0] = "text" }\\n'
+            'let values = [1]\\n'
+            'let sibling = values\\n'
+            'replace_first(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
+    def test_forwarded_dictionary_index_assignment_invalidates_caller(self):
+        source = (
+            'fn replace_value(items) { items["key"] = "text" }\\n'
+            'fn forward(items) { replace_value(items) }\\n'
+            'let values = {"key": 1}\\n'
+            'forward(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+
 if __name__ == "__main__":
     unittest.main()
