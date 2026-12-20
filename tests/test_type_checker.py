@@ -650,5 +650,37 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("result"), UNKNOWN)
 
 
+    def test_struct_method_chain_infers_independent_of_declaration_order(self):
+        source = (
+            'struct Pipeline {\n'
+            'fn first() { return self.second() }\n'
+            'fn second() { return self.third() }\n'
+            'fn third() { return "done" }\n'
+            '}\n'
+            'let pipeline = Pipeline()\n'
+            'let result = pipeline.first()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("first", "second", "third"):
+            self.assertIs(checker.struct_methods["Pipeline"][name].return_type, STRING)
+        self.assertIs(checker.scope.get("result"), STRING)
+
+    def test_struct_method_caller_of_recursive_method_remains_unknown(self):
+        source = (
+            'struct Counter {\n'
+            'fn caller() { return self.recursive() }\n'
+            'fn recursive() { return self.recursive() }\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.caller()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["recursive"].return_type, UNKNOWN)
+        self.assertIs(checker.struct_methods["Counter"]["caller"].return_type, UNKNOWN)
+        self.assertIs(checker.scope.get("result"), UNKNOWN)
+
+
 if __name__ == "__main__":
     unittest.main()
