@@ -104,6 +104,7 @@ class TypeChecker:
         self._active_parameter_constraints = None
         self._active_parameter_scope = None
         self._parameter_constraint_conflicts = set()
+        self._active_parameter_aliases = None
 
     def analyze(self, program):
         if not isinstance(program, ast.Block):
@@ -418,6 +419,8 @@ class TypeChecker:
             key = node.index.value if isinstance(node.index, ast.Literal) and isinstance(node.index.value, str) else None
             return self._check_index(collection_type, index_type, key=key)
         if isinstance(node, ast.Call):
+            if node.name == "push" and node.arguments:
+                self._mark_parameter_mutation(node.arguments[0])
             argument_types = [self._expression(argument) for argument in node.arguments]
             signature = BUILTINS.get(node.name)
             if signature is not None:
@@ -467,6 +470,8 @@ class TypeChecker:
             return UNKNOWN
         if isinstance(node, ast.MethodCall):
             object_type = self._expression(node.object)
+            if object_type.kind == "Module" and object_type.name == "list" and node.name == "push" and node.arguments:
+                self._mark_parameter_mutation(node.arguments[0])
             argument_types = [self._expression(argument) for argument in node.arguments]
             if object_type.kind == "Module":
                 signature = MODULE_SIGNATURES.get(object_type.name, {}).get(node.name)
@@ -903,6 +908,37 @@ class TypeChecker:
             scope = scope.parent
         return False
 
+    def _parameter_aliases(self, node):
+        if isinstance(node, ast.Variable):
+            scope = self.scope
+            while scope is not None:
+                if node.name in scope.values:
+                    if (
+                        scope is self._active_parameter_scope
+                        and node.name in self._active_parameter_constraints
+                    ):
+                        return {node.name}
+                    if self._active_parameter_aliases is not None:
+                        return self._active_parameter_aliases.get((scope, node.name), set())
+                    return set()
+                scope = scope.parent
+        if isinstance(node, ast.Index):
+            return self._parameter_aliases(node.collection)
+        return set()
+
+    def _mark_parameter_mutation(self, node):
+        if self._active_parameter_aliases is None:
+            return
+        self._parameter_constraint_conflicts.update(self._parameter_aliases(node))
+
+    def _binding_scope(self, name):
+        scope = self.scope
+        while scope is not None:
+            if name in scope.values:
+                return scope
+            scope = scope.parent
+        return None
+
     def _record_parameter_constraint(self, node, expected):
         if (
             self._active_parameter_constraints is None
@@ -978,6 +1014,7 @@ class TypeChecker:
                     self.location = (wrapped.line, wrapped.column)
                 try:
                     if isinstance(node, ast.Let):
+                        aliases = self._parameter_aliases(node.initializer)
                         value_type = self._expression(node.initializer)
                         if (
                             node.name in self._active_parameter_constraints
@@ -985,15 +1022,26 @@ class TypeChecker:
                         ):
                             self._parameter_constraint_conflicts.add(node.name)
                         self.scope.define(node.name, value_type)
+                        if aliases:
+                            self._active_parameter_aliases[(self.scope, node.name)] = aliases
                     elif isinstance(node, ast.Assign):
-                        self._expression(node.value)
+                        aliases = self._parameter_aliases(node.value)
                         if self._is_active_parameter_binding(node.name):
                             self._parameter_constraint_conflicts.add(node.name)
+                        target_scope = self._binding_scope(node.name)
+                        self._expression(node.value)
                         self.scope.assign(node.name, ANY)
+                        if target_scope is not None:
+                            key = (target_scope, node.name)
+                            if aliases:
+                                self._active_parameter_aliases[key] = aliases
+                            else:
+                                self._active_parameter_aliases.pop(key, None)
                     elif isinstance(node, ast.Set):
                         self._expression(node.object)
                         self._expression(node.value)
                     elif isinstance(node, ast.IndexAssign):
+                        self._mark_parameter_mutation(node.collection)
                         collection_type = self._expression(node.collection)
                         self._expression(node.index)
                         expected_index = self._index_parameter_type(collection_type)
@@ -1044,6 +1092,7 @@ class TypeChecker:
         previous_constraints = self._active_parameter_constraints
         previous_parameter_scope = self._active_parameter_scope
         previous_conflicts = self._parameter_constraint_conflicts
+        previous_aliases = self._active_parameter_aliases
         previous_fields = {
             name: dict(fields) for name, fields in self.struct_field_types.items()
         }
@@ -1051,6 +1100,7 @@ class TypeChecker:
         self.scope = TypeScope(self._snapshot_scope(previous_scope))
         self._active_parameter_constraints = constraints
         self._parameter_constraint_conflicts = set()
+        self._active_parameter_aliases = {}
         if method:
             self.scope.define("self", struct_type(struct_name))
         for name in declaration.parameters:
@@ -1067,6 +1117,7 @@ class TypeChecker:
             self._active_parameter_constraints = previous_constraints
             self._active_parameter_scope = previous_parameter_scope
             self._parameter_constraint_conflicts = previous_conflicts
+            self._active_parameter_aliases = previous_aliases
             self.struct_field_types = previous_fields
 
     def _infer_function_signature(self, declaration, *, method=False, struct_name=None):
