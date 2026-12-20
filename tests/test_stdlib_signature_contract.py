@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from thangix.runtime import BUILTIN_FUNCTION_NAMES
 from thangix.stdlib import MODULES as RUNTIME_MODULES, StandardLibraryError, StandardModule
@@ -80,6 +82,102 @@ class StandardLibrarySignatureContractTests(unittest.TestCase):
                     with self.assertRaises(StandardLibraryError) as caught:
                         module.call(member_name, [None] * (signature.maximum + 1))
                     self.assertEqual(caught.exception.code, "E3002")
+
+    @staticmethod
+    def _matches_type(value, value_type):
+        if value_type.kind in ("Any", "Unknown"):
+            return True
+        if value_type.kind == "Union":
+            return any(
+                StandardLibrarySignatureContractTests._matches_type(value, member)
+                for member in value_type.arguments
+            )
+        if value_type.kind == "Null":
+            return value is None
+        if value_type.kind == "Bool":
+            return type(value) is bool
+        if value_type.kind == "Int":
+            return type(value) is int
+        if value_type.kind == "Float":
+            return type(value) is float
+        if value_type.kind == "String":
+            return type(value) is str
+        if value_type.kind == "Array":
+            return isinstance(value, list) and all(
+                StandardLibrarySignatureContractTests._matches_type(item, value_type.arguments[0])
+                for item in value
+            )
+        if value_type.kind == "Dict":
+            return isinstance(value, dict) and all(
+                StandardLibrarySignatureContractTests._matches_type(key, value_type.arguments[0])
+                and StandardLibrarySignatureContractTests._matches_type(item, value_type.arguments[1])
+                for key, item in value.items()
+            )
+        return False
+
+    def test_runtime_return_values_match_standard_library_signatures(self):
+        samples = {
+            "math": {
+                "sqrt": [4], "floor": [4.2], "ceil": [4.2], "abs": [-2],
+                "round": [2.5, 1], "min": [1, 2], "max": [1, 2], "pow": [2, 3],
+            },
+            "string": {
+                "upper": ["a"], "lower": ["A"], "trim": [" a "],
+                "split": ["a,b", ","], "contains": ["abc", "b"],
+                "starts_with": ["abc", "a"], "ends_with": ["abc", "c"],
+                "replace": ["aba", "a", "b"], "join": ["-", ["a", "b"]],
+            },
+            "list": {
+                "len": [[1]], "push": [[1], 2], "pop": [[1]], "sort": [[2, 1]],
+                "reverse": [[1, 2]], "contains": [[1], 1], "index_of": [[1], 1],
+                "copy": [[1]],
+            },
+            "random": {"randint": [1, 1], "choice": [[1]]},
+            "json": {"stringify": [[1]], "parse": ["[1]"]},
+            "time": {"unix": [], "unix_ms": [], "iso": []},
+            "collections": {"unique": [[1, 1]], "count": [[1, 1], 1]},
+            "language": {
+                "detect": ["hello world"],
+                "translate": ["hello", "vi"],
+                "country": [], "locale": [], "timezone": [],
+                "normalize": ["text"], "languages": [],
+            },
+            "io": {"print": ["sample"], "read_line": [], "read_number": []},
+            "file": {
+                "exists": ["seed.txt"], "read_text": ["seed.txt"],
+                "write_text": ["written.txt", "ok"],
+                "append_text": ["seed.txt", "more"],
+            },
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            data_directory = Path(directory) / ".thangix_data"
+            data_directory.mkdir()
+            (data_directory / "seed.txt").write_text("seed", encoding="utf-8")
+
+            for module_name, calls in samples.items():
+                module = StandardModule(
+                    module_name,
+                    input_fn=lambda _prompt: "2.5",
+                    output=lambda _value: None,
+                    stringify=str,
+                    file_root=directory,
+                    language_provider=lambda _text, _source, _target: "translated",
+                )
+                for member_name, arguments in calls.items():
+                    with self.subTest(module=module_name, member=member_name):
+                        result = module.call(member_name, arguments)
+                        expected = MODULE_SIGNATURES[module_name][member_name].returns
+                        self.assertTrue(
+                            self._matches_type(result, expected),
+                            f"{module_name}.{member_name} returned {type(result).__name__}, expected {expected}",
+                        )
+
+            for module_name, (_, constants) in RUNTIME_MODULES.items():
+                for constant_name, value in constants.items():
+                    with self.subTest(module=module_name, constant=constant_name):
+                        expected = MODULE_SIGNATURES[module_name][constant_name]
+                        self.assertTrue(self._matches_type(value, expected))
 
     def test_builtin_signature_names_match_runtime_dispatch(self):
         self.assertEqual(set(BUILTINS), set(BUILTIN_FUNCTION_NAMES))
