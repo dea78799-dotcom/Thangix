@@ -1,6 +1,6 @@
 # Type System v1 — Acceptance Matrix
 
-**Candidate revision:** `9962b9b8c77d6331248a4aeaab97b04adc5529a1`  
+**Candidate revision:** `4c4470a6f0ff21a3c8ee86e707d848e177cf666c`  
 **Status:** Implementation candidate; not accepted for release.  
 **Scope:** Static analysis only. Runtime compatibility and Android/Termux validation remain release gates.
 
@@ -21,7 +21,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 | Built-in contracts | Runtime registry and static signatures agree on names, arity and sampled return categories | `tests/test_stdlib_signature_contract.py` | Covered |
 | Standard-library contracts | Module/member inventory, arity, constants and sampled return categories match runtime | `tests/test_stdlib_signature_contract.py` | Covered |
 | Diagnostics | Stable type errors include source locations; recursion exhaustion becomes E5198 | `tests/test_type_checker.py` | Covered |
-| Semantic Core ordering | CLI check pipeline runs Semantic Core before TypeChecker and preserves semantic diagnostics; unsupported AST statements fail closed | `tests/test_cli.py`, `tests/test_semantic.py` (`E5099`), `tests/test_type_checker.py` (`E5199`) | Focused regressions added; exact-head CI pending |
+| Semantic Core ordering | CLI check pipeline runs Semantic Core before TypeChecker and preserves semantic diagnostics; unsupported AST statements and expressions fail closed | `tests/test_cli.py`, `tests/test_semantic.py` (`E5099` for statements/expressions), `tests/test_type_checker.py` (`E5199` for statements/expressions) | Focused regressions added; exact-head CI pending |
 | Non-execution guarantee | Type analysis never enters the interpreter execution path | `tests/test_cli.py`: `test_check_command_validates_without_executing`, `test_check_command_never_enters_runtime_execution_path`; `tests/test_semantic.py`: `test_semantic_analysis_does_not_execute_program` | Covered by focused regression tests; broader callback instrumentation remains pending |
 | Runtime compatibility | Normal execution behavior and existing examples remain unchanged by opt-in checking | Full regression suite and examples; broader before/after behavior review remains required | Pending final review |
 | Platform validation | Full suite and examples execute on Android/Termux using the supported device/runtime configuration | No physical-device run recorded for this candidate | Pending |
@@ -29,7 +29,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 
 ## Required release gates
 
-1. Complete the Semantic Core → TypeChecker pipeline audit. CLI ordering has a regression proving Semantic Core diagnostics take precedence over type diagnostics; unsupported statement nodes now have explicit fail-closed diagnostic regressions in both analyzers.
+1. Complete the Semantic Core → TypeChecker pipeline audit. CLI ordering has a regression proving Semantic Core diagnostics take precedence over type diagnostics; unsupported statement and expression nodes now have explicit fail-closed diagnostic regressions in both analyzers.
 2. Strengthen instrumentation tests proving type analysis does not execute built-ins or external side effects; current CLI tests guard both the runtime entry point and interpreter execution path.
 3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, removal of function return summaries that reference a replaced binding identity, clearing stale summaries when a function variable is rebound from a factory call/struct field/method call, and nested collection returns through direct parameters, helper forwarding, local aliases, ambiguous parameter paths, and fresh local collections. The latest cleanup test is committed but awaits exact-head CI.
 4. Run GitHub Actions on the exact final head across supported Python/OS targets. The new CLI regression tests have been committed but are not yet CI-validated.
