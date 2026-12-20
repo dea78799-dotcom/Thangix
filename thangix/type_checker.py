@@ -1217,6 +1217,7 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Let):
                         value_type = self._expression(node.initializer)
@@ -1581,6 +1582,7 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Let):
                         aliases = self._parameter_aliases(node.initializer)
@@ -1779,6 +1781,7 @@ class TypeChecker:
                 previous_location = self.location
                 if isinstance(wrapped, ast.Located):
                     self.location = (wrapped.line, wrapped.column)
+                    self._last_location = self.location
                 try:
                     if isinstance(node, ast.Return):
                         if node.value is None:
