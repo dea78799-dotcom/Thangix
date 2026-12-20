@@ -1,6 +1,6 @@
 # Function Return Inference v2 — Design
 
-**Status:** Design proposal; implementation not included  
+**Status:** Implemented in the Type System v1 follow-up; validation pending  
 **Target:** Thangix Type System v1 follow-up  
 **Base:** Type System v1 behavior on `feature/type-system-v1-completion`  
 **Compatibility:** Static-analysis precision only; no parser, syntax, interpreter, or runtime semantic changes
@@ -139,7 +139,7 @@ The implementation must not share mutable `TypeScope.values` dictionaries betwee
 
 ## 9. Acceptance gates
 
-Implementation may begin only when the dependency collector's AST coverage and name-resolution rules are reviewed against the current parser and Semantic Core.
+The implementation follows the dependency collector's AST coverage and conservative name-resolution rules above. The following acceptance gates remain required before the change is considered complete.
 
 The implementation PR must include:
 1. Unit tests for graph components and deterministic dependency ordering.
@@ -153,4 +153,4 @@ A missing workflow run for the exact head is not a pass. A previous successful r
 
 ## 10. Rollout
 
-Implement this as one focused follow-up change after Type System v1 is validated. Keep it separate from recursive fixed-point inference and method-call inference so that any regression can be isolated and reviewed.
+The dependency graph and captured-scope snapshot implementation is kept separate from recursive fixed-point inference and method-call inference. Recursive components intentionally remain Unknown in this version.

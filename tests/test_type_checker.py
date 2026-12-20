@@ -511,5 +511,94 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("caller").return_type, INT)
 
 
+    def test_forward_call_to_later_function_infers_return_type(self):
+        source = (
+            'fn caller() { return callee() }\n'
+            'fn callee() { return 7 }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, INT)
+        self.assertIs(checker.scope.get("callee").return_type, INT)
+
+    def test_reverse_declared_acyclic_chain_infers_all_return_types(self):
+        source = (
+            'fn first() { return second() }\n'
+            'fn second() { return third() }\n'
+            'fn third() { return "ready" }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("first", "second", "third"):
+            self.assertIs(checker.scope.get(name).return_type, STRING)
+
+    def test_diamond_dependencies_infer_consistently(self):
+        source = (
+            'fn left() { return shared() }\n'
+            'fn right() { return shared() }\n'
+            'fn combine() { return left() + right() }\n'
+            'fn shared() { return 3 }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("left", "right", "combine", "shared"):
+            self.assertIs(checker.scope.get(name).return_type, INT)
+
+    def test_recursive_dependency_component_remains_unknown(self):
+        source = (
+            'fn first() { return second() }\n'
+            'fn second() { return third() }\n'
+            'fn third() { return first() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        for name in ("first", "second", "third"):
+            self.assertIs(checker.scope.get(name).return_type, UNKNOWN)
+
+    def test_parameter_shadowing_does_not_create_dependency(self):
+        source = (
+            'fn target() { return 7 }\n'
+            'fn caller(target) { return target() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, UNKNOWN)
+
+    def test_local_shadowing_does_not_create_dependency(self):
+        source = (
+            'fn target() { return 7 }\n'
+            'fn caller() { let target = 1\n return target() }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("caller").return_type, UNKNOWN)
+
+    def test_function_inference_snapshots_captured_scope(self):
+        source = (
+            'let shared = 1\n'
+            'fn mutate() { shared = "changed"\n return shared }\n'
+            'fn read() { return shared }\n'
+            'let result = read()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("mutate").return_type, ANY)
+        self.assertIs(checker.scope.get("read").return_type, INT)
+        self.assertIs(checker.scope.get("shared"), INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_collection_widening_is_isolated_between_function_snapshots(self):
+        source = (
+            'let values = [1]\n'
+            'fn mutate() { push(values, "x")\n return values }\n'
+            'fn read() { return values }'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("mutate").return_type, array_of(union_of(INT, STRING)))
+        self.assertEqual(checker.scope.get("read").return_type, array_of(INT))
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
 if __name__ == "__main__":
     unittest.main()

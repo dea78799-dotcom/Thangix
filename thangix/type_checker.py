@@ -1,5 +1,6 @@
 from . import parser as ast
 from .diagnostics import DiagnosticError
+from .function_dependencies import function_dependency_plan
 from .types import (
     ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN,
     array_of, dict_of, function_type, literal_type, module_type, record_of, struct_type, union_of,
@@ -119,6 +120,7 @@ class TypeChecker:
             self.scope = TypeScope(previous)
         try:
             declarations = []
+            function_declarations = []
             for wrapped in block.statements:
                 declaration = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
                 if isinstance(declaration, ast.Import):
@@ -126,6 +128,7 @@ class TypeChecker:
                 elif isinstance(declaration, ast.Function):
                     self.scope.define(declaration.name, function_type((UNKNOWN,) * len(declaration.parameters), UNKNOWN))
                     declarations.append((declaration, False))
+                    function_declarations.append(declaration)
                 elif isinstance(declaration, ast.Struct):
                     self.scope.define(declaration.name, struct_type(declaration.name))
                     self.struct_fields[declaration.name] = set(declaration.fields)
@@ -146,17 +149,32 @@ class TypeChecker:
                         self.scope.assign(node.name, self._expression(node.value))
                 finally:
                     self.location = previous_location
-            for entry in declarations:
-                declaration, method = entry[:2]
-                struct_name = entry[2] if method else None
+            active_functions = [
+                (declaration.name, declaration)
+                for declaration in function_declarations
+                if self.scope.values.get(declaration.name) is not None
+                and self.scope.values[declaration.name].kind == "Function"
+                and declaration.name not in BUILTINS
+            ]
+            inference_order, recursive_functions = function_dependency_plan(active_functions, BUILTINS)
+            for index in inference_order:
+                if index in recursive_functions:
+                    continue
+                declaration = active_functions[index][1]
                 signature = function_type(
                     (UNKNOWN,) * len(declaration.parameters),
-                    self._infer_return_type(declaration, method=method, struct_name=struct_name),
+                    self._infer_return_type(declaration),
                 )
-                if method:
-                    self.struct_methods[entry[2]][declaration.name] = signature
-                else:
-                    self.scope.assign_exact(declaration.name, signature)
+                self.scope.assign_exact(declaration.name, signature)
+            for entry in declarations:
+                declaration, method = entry[:2]
+                if not method:
+                    continue
+                signature = function_type(
+                    (UNKNOWN,) * len(declaration.parameters),
+                    self._infer_return_type(declaration, method=True, struct_name=entry[2]),
+                )
+                self.struct_methods[entry[2]][declaration.name] = signature
             for statement in block.statements:
                 self._statement(statement)
             for declaration, method, location, struct_name in pending:
@@ -480,9 +498,22 @@ class TypeChecker:
             return actual.arguments[0] == expected.arguments[0] and self._assignable(actual.arguments[1], expected.arguments[1])
         return actual == expected
 
+    @staticmethod
+    def _snapshot_scope(scope):
+        chain = []
+        while scope is not None:
+            chain.append(scope)
+            scope = scope.parent
+        snapshot = None
+        for original in reversed(chain):
+            copied = TypeScope(snapshot)
+            copied.values = dict(original.values)
+            snapshot = copied
+        return snapshot
+
     def _infer_return_type(self, declaration, *, method=False, struct_name=None):
         previous = self.scope
-        self.scope = TypeScope(previous)
+        self.scope = TypeScope(self._snapshot_scope(previous))
         if method:
             self.scope.define("self", struct_type(struct_name))
         for parameter in declaration.parameters:
