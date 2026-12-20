@@ -1301,8 +1301,8 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_function_mutating_covariant_collection_invalidates_caller(self):
         source = (
-            'fn replace_first(values) { values[0] = "text" }\\n'
-            'let values = [1]\\n'
+            'fn replace_first(values) { values[0] = "text" }\n'
+            'let values = [1]\n'
             'replace_first(values)'
         )
         checker = TypeChecker()
