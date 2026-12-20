@@ -9,6 +9,15 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 
 #[path = "../../thangix-core/src/ir.rs"]
 mod ir;
+#[cfg(test)]
+#[path = "../../thangix-core/src/vm.rs"]
+mod vm;
+#[cfg(test)]
+#[path = "../../thangix-core/src/bytecode.rs"]
+mod bytecode;
+#[cfg(test)]
+#[path = "../../thangix-core/src/ir_builder.rs"]
+mod ir_builder;
 mod lowering;
 
 const TARGET_TRIPLE: &str = "x86_64-unknown-linux-gnu";
@@ -303,4 +312,236 @@ mod tests {
         let bytes = emit_object_for(&source).expect("boolean comparison lowers to an object");
         validate_x86_64_elf(&bytes).expect("object header matches requested target");
     }
+
+    #[cfg(target_arch = "x86_64")]
+    mod vm_parity {
+        use super::*;
+        use std::process::Command;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+        struct TestDirectory(PathBuf);
+
+        impl TestDirectory {
+            fn new() -> Self {
+                let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+                let path = std::env::temp_dir().join(format!(
+                    "thangix-native-parity-{}-{id}",
+                    std::process::id()
+                ));
+                fs::create_dir(&path).expect("create isolated parity test directory");
+                Self(path)
+            }
+        }
+
+        impl Drop for TestDirectory {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        fn encode_thxb(code: &[vm::Instruction]) -> Vec<u8> {
+            let mut bytes = Vec::with_capacity(
+                bytecode::HEADER_SIZE + code.len() * bytecode::INSTRUCTION_SIZE,
+            );
+            bytes.extend_from_slice(bytecode::MAGIC);
+            bytes.extend_from_slice(&bytecode::FORMAT_MAJOR.to_le_bytes());
+            bytes.extend_from_slice(&bytecode::FORMAT_MINOR.to_le_bytes());
+            bytes.extend_from_slice(&(code.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&0_u32.to_le_bytes());
+            for instruction in code {
+                bytes.push(instruction.opcode as u8);
+                bytes.extend_from_slice(&instruction.operand.to_le_bytes());
+            }
+            bytes
+        }
+
+        fn run_native(source: &ir::Function) -> (i32, i64) {
+            let directory = TestDirectory::new();
+            let object_path = directory.0.join("generated.o");
+            let runner_path = directory.0.join("runner.c");
+            let executable_path = directory.0.join("runner");
+
+            let object = emit_object_for(source).expect("lower verified IR to x86-64 ELF");
+            validate_x86_64_elf(&object).expect("validate generated object before execution");
+            fs::write(&object_path, object).expect("write generated object");
+
+            fs::write(
+                &runner_path,
+                "#include <stdint.h>\n#include <stdio.h>\n\
+                 extern int32_t thangix_spike_answer(int64_t *output);\n\
+                 int main(void) {\n\
+                 int64_t output = 0;\n\
+                 int32_t status = thangix_spike_answer(&output);\n\
+                 printf(\"%d %lld\\n\", status, (long long)output);\n\
+                 return 0;\n\
+                 }\n",
+            )
+            .expect("write native parity runner");
+
+            let compile = Command::new("cc")
+                .arg("-std=c11")
+                .arg("-O0")
+                .arg(&object_path)
+                .arg(&runner_path)
+                .arg("-o")
+                .arg(&executable_path)
+                .output()
+                .expect("invoke system C linker for native parity test");
+            assert!(
+                compile.status.success(),
+                "native parity link failed: {}",
+                String::from_utf8_lossy(&compile.stderr)
+            );
+
+            let execution = Command::new(&executable_path)
+                .output()
+                .expect("execute generated x86-64 test function");
+            assert!(
+                execution.status.success(),
+                "native parity runner failed: {}",
+                String::from_utf8_lossy(&execution.stderr)
+            );
+            let output = String::from_utf8(execution.stdout)
+                .expect("native runner output is UTF-8");
+            let mut fields = output.split_whitespace();
+            let status = fields
+                .next()
+                .expect("native runner emits status")
+                .parse::<i32>()
+                .expect("native status is an integer");
+            let value = fields
+                .next()
+                .expect("native runner emits result")
+                .parse::<i64>()
+                .expect("native result is an integer");
+            assert!(fields.next().is_none(), "native runner emits exactly two fields");
+            (status, value)
+        }
+
+        fn assert_program_parity(name: &str, code: &[vm::Instruction]) {
+            let bytes = encode_thxb(code);
+            let decoded = bytecode::decode_program(&bytes).expect("decode THXB test program");
+            let vm_result = vm::execute(
+                &decoded.instructions,
+                decoded.local_count,
+                vm::DEFAULT_MAX_STEPS,
+            );
+            let source = ir_builder::build_ir(&decoded).expect("build verified IR from THXB");
+            let (native_status, native_value) = run_native(&source);
+
+            match vm_result {
+                Ok(result) => {
+                    assert_eq!(native_status, 0, "{name}: native status");
+                    let expected = match result.value {
+                        Some(vm::Value::Int(value)) => value,
+                        Some(vm::Value::Bool(value)) => if value { 1 } else { 0 },
+                        None => 0,
+                    };
+                    assert_eq!(native_value, expected, "{name}: native result");
+                }
+                Err(vm::VmError::ArithmeticOverflow) => {
+                    assert_eq!(native_status, 13, "{name}: overflow status");
+                }
+                other => panic!("{name}: unexpected VM result: {other:?}"),
+            }
+        }
+
+        fn instruction(opcode: vm::Opcode, operand: i64) -> vm::Instruction {
+            vm::Instruction::new(opcode, operand)
+        }
+
+        #[test]
+        fn generated_x86_64_code_matches_vm_for_supported_thxb_programs() {
+            let cases: Vec<(&str, Vec<vm::Instruction>)> = vec![
+                (
+                    "checked addition",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, 19),
+                        instruction(vm::Opcode::ConstInt, 23),
+                        instruction(vm::Opcode::Add, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                (
+                    "checked subtraction and multiplication",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, 9),
+                        instruction(vm::Opcode::ConstInt, 3),
+                        instruction(vm::Opcode::Sub, 0),
+                        instruction(vm::Opcode::ConstInt, 4),
+                        instruction(vm::Opcode::Mul, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                (
+                    "integer comparison",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, 7),
+                        instruction(vm::Opcode::ConstInt, 9),
+                        instruction(vm::Opcode::Less, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                (
+                    "boolean equality",
+                    vec![
+                        instruction(vm::Opcode::ConstBool, 1),
+                        instruction(vm::Opcode::ConstBool, 0),
+                        instruction(vm::Opcode::Equal, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                (
+                    "conditional branch and block arguments",
+                    vec![
+                        instruction(vm::Opcode::ConstBool, 0),
+                        instruction(vm::Opcode::JumpIfFalse, 4),
+                        instruction(vm::Opcode::ConstBool, 1),
+                        instruction(vm::Opcode::Jump, 5),
+                        instruction(vm::Opcode::ConstBool, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                (
+                    "loop backedge and block parameters",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, 0),
+                        instruction(vm::Opcode::Jump, 2),
+                        instruction(vm::Opcode::ConstInt, 1),
+                        instruction(vm::Opcode::Add, 0),
+                        instruction(vm::Opcode::ConstInt, 3),
+                        instruction(vm::Opcode::Less, 0),
+                        instruction(vm::Opcode::JumpIfFalse, 8),
+                        instruction(vm::Opcode::Jump, 2),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                (
+                    "checked addition overflow",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, i64::MAX),
+                        instruction(vm::Opcode::ConstInt, 1),
+                        instruction(vm::Opcode::Add, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                (
+                    "checked negation overflow",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, i64::MIN),
+                        instruction(vm::Opcode::Neg, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                ),
+                ("unit return", vec![instruction(vm::Opcode::Halt, 0)]),
+            ];
+
+            for (name, code) in cases {
+                assert_program_parity(name, &code);
+            }
+        }
+    }
+
 }
