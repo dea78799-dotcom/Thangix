@@ -52,6 +52,7 @@ jobs:
           readelf -h native/backend-spike/target/thangix-x86_64-linux.o
           readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "REL"
           readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "Advanced Micro Devices X86-64"
+          readelf -s native/backend-spike/target/thangix-x86_64-linux.o | grep -F "thangix_spike_answer"
       - name: Upload object and resolved lockfile
         uses: actions/upload-artifact@v4
         with:
