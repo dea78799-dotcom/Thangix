@@ -9,7 +9,7 @@ use crate::ir::{
     IntCompare, Terminator, ValueId, ValueType, VerifyError, MAX_IR_BLOCK_PARAMS, MAX_IR_BLOCKS,
     MAX_IR_INSTRUCTIONS, MAX_IR_VALUES,
 };
-use crate::vm::{Instruction, Opcode, MAX_INSTRUCTIONS};
+use crate::vm::{Instruction, Opcode, MAX_INSTRUCTIONS, MAX_STACK};
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +21,8 @@ pub enum BuildError {
     TypeMismatch { instruction: usize },
     StackShapeMismatch { block: BlockId },
     InvalidControlFlow { instruction: usize },
+    InvalidOperand { instruction: usize },
+    StackLimitExceeded { instruction: usize },
     TooManyBlocks,
     TooManyBlockParams,
     TooManyInstructions,
@@ -166,6 +168,9 @@ fn transfer_types(
             Opcode::Div | Opcode::Mod | Opcode::LoadLocal | Opcode::StoreLocal => {
                 return Err(BuildError::UnsupportedOpcode(instruction.opcode));
             }
+        }
+        if stack.len() > MAX_STACK {
+            return Err(BuildError::StackLimitExceeded { instruction: pc });
         }
     }
 
@@ -483,6 +488,22 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
     let mut leaders = vec![false; count];
     leaders[0] = true;
     for (pc, instruction) in program.instructions.iter().enumerate() {
+        let requires_zero_operand = matches!(
+            instruction.opcode,
+            Opcode::Add | Opcode::Sub | Opcode::Mul | Opcode::Div | Opcode::Mod
+                | Opcode::Neg | Opcode::Not | Opcode::Equal | Opcode::Less
+                | Opcode::LessEqual | Opcode::Greater | Opcode::GreaterEqual
+                | Opcode::Pop | Opcode::Halt
+        );
+        if requires_zero_operand && instruction.operand != 0 {
+            return Err(BuildError::InvalidOperand { instruction: pc });
+        }
+        if instruction.opcode == Opcode::ConstBool
+            && instruction.operand != 0
+            && instruction.operand != 1
+        {
+            return Err(BuildError::InvalidOperand { instruction: pc });
+        }
         match instruction.opcode {
             Opcode::Jump | Opcode::JumpIfFalse => {
                 let target = usize::try_from(instruction.operand)
