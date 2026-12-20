@@ -1,6 +1,6 @@
 # Thangix Type System v1 — Design
 
-**Status:** Proposed; design-only  
+**Status:** Partially implemented; full Type System v1 acceptance pending  
 **Target:** Thangix language v0.11 development  
 **Prerequisite:** Semantic Core v1  
 **Compatibility rule:** Existing runtime behavior and source syntax remain unchanged in the first implementation slice.
