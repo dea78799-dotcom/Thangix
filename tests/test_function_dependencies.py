@@ -137,5 +137,27 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         self.assertEqual(order, [1, 0])
         self.assertEqual(recursive, set())
 
+    def test_for_loop_variable_shadows_outer_function(self):
+        order, recursive = self.plan(
+            "fn caller(items) {\n"
+            "    for helper in items { return helper() }\n"
+            "}\n"
+            "fn helper() { return \"outer\" }\n"
+        )
+
+        self.assertEqual(order, [0, 1])
+        self.assertEqual(recursive, set())
+
+    def test_catch_variable_shadows_outer_function(self):
+        order, recursive = self.plan(
+            "fn caller() {\n"
+            "    try { throw 1 } catch (helper) { return helper() }\n"
+            "}\n"
+            "fn helper() { return \"outer\" }\n"
+        )
+
+        self.assertEqual(order, [0, 1])
+        self.assertEqual(recursive, set())
+
 if __name__ == "__main__":
     unittest.main()
