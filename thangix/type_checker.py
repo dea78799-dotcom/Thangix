@@ -804,7 +804,10 @@ class TypeChecker:
             else:
                 self.scope.detach_alias(name)
             return
-        if not TypeScope._is_mutable_collection(value_type):
+        if (
+            not TypeScope._is_mutable_collection(value_type)
+            and value_type not in (ANY, UNKNOWN)
+        ):
             self.scope.detach_alias(name)
             return
         if isinstance(expression, ast.Index):
