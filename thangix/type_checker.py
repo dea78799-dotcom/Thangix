@@ -1000,15 +1000,42 @@ class TypeChecker:
     def _constraint_members(value_type):
         return value_type.arguments if value_type.kind == "Union" else (value_type,)
 
+    def _is_constraint_subtype(self, actual, expected):
+        if actual == expected or expected == ANY:
+            return True
+        if actual in (ANY, UNKNOWN) or expected == UNKNOWN:
+            return False
+        if expected.kind == "Union":
+            return all(
+                any(
+                    self._is_constraint_subtype(member, option)
+                    for option in expected.arguments
+                )
+                for member in self._constraint_members(actual)
+            )
+        if actual.kind == "Union":
+            return all(
+                self._is_constraint_subtype(member, expected)
+                for member in actual.arguments
+            )
+        if actual.kind == "Array" and expected.kind == "Array":
+            return self._is_constraint_subtype(actual.arguments[0], expected.arguments[0])
+        if actual.kind == "Dict" and expected.kind == "Dict":
+            return (
+                actual.arguments[0] == expected.arguments[0]
+                and self._is_constraint_subtype(actual.arguments[1], expected.arguments[1])
+            )
+        return False
+
     def _intersect_parameter_constraints(self, current, expected):
         if current == UNKNOWN:
             return expected
         candidates = []
         for existing in self._constraint_members(current):
             for required in self._constraint_members(expected):
-                if self._assignable(existing, required):
+                if self._is_constraint_subtype(existing, required):
                     candidates.append(existing)
-                elif self._assignable(required, existing):
+                elif self._is_constraint_subtype(required, existing):
                     candidates.append(required)
         return union_of(*candidates) if candidates else UNKNOWN
 
