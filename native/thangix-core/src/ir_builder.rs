@@ -17,6 +17,8 @@ pub enum BuildError {
     Decode(DecodeError),
     UnsupportedOpcode(Opcode),
     UnsupportedLocals,
+    FunctionParameterCountMismatch { expected: usize, actual: usize },
+    UnsupportedFunctionParameterType { index: usize },
     StackUnderflow { instruction: usize },
     TypeMismatch { instruction: usize },
     StackShapeMismatch { block: BlockId },
@@ -110,6 +112,7 @@ fn transfer_types(
     code: &[Instruction],
     range: BlockRange,
     initial: &[ValueType],
+    function_params: &[ValueType],
     instruction_to_block: &[usize],
     incoming: &mut [Option<Vec<ValueType>>],
     queue: &mut VecDeque<usize>,
@@ -193,8 +196,16 @@ fn transfer_types(
                 )?;
                 return Ok(());
             }
+            Opcode::LoadLocal => {
+                let index = usize::try_from(instruction.operand)
+                    .map_err(|_| BuildError::InvalidOperand { instruction: pc })?;
+                let ty = *function_params
+                    .get(index)
+                    .ok_or(BuildError::InvalidOperand { instruction: pc })?;
+                stack.push(ty);
+            }
             Opcode::Halt => return Ok(()),
-            Opcode::Div | Opcode::Mod | Opcode::LoadLocal | Opcode::StoreLocal => {
+            Opcode::Div | Opcode::Mod | Opcode::StoreLocal => {
                 return Err(BuildError::UnsupportedOpcode(instruction.opcode));
             }
         }
@@ -245,6 +256,7 @@ fn build_blocks(
     ranges: &[BlockRange],
     instruction_to_block: &[usize],
     incoming: &[Option<Vec<ValueType>>],
+    function_params: &[ValueType],
 ) -> Result<Function, BuildError> {
     let mut next = 0_u32;
     let mut blocks = Vec::with_capacity(ranges.len());
@@ -301,6 +313,24 @@ fn build_blocks(
                         &mut value_types,
                         InstructionKind::ConstI64(instruction.operand),
                         ValueType::I64,
+                    )?;
+                    stack.push(value);
+                }
+                Opcode::LoadLocal => {
+                    let index = usize::try_from(instruction.operand)
+                        .map_err(|_| BuildError::InvalidOperand { instruction: pc })?;
+                    let ty = *function_params
+                        .get(index)
+                        .ok_or(BuildError::InvalidOperand { instruction: pc })?;
+                    let value = emit(
+                        &mut output,
+                        &mut next,
+                        &mut value_types,
+                        InstructionKind::FunctionParam {
+                            index: u32::try_from(index)
+                                .map_err(|_| BuildError::InvalidOperand { instruction: pc })?,
+                        },
+                        ty,
                     )?;
                     stack.push(value);
                 }
@@ -459,7 +489,7 @@ fn build_blocks(
                         value: stack.last().copied(),
                     });
                 }
-                Opcode::Div | Opcode::Mod | Opcode::LoadLocal | Opcode::StoreLocal => {
+                Opcode::Div | Opcode::Mod | Opcode::StoreLocal => {
                     return Err(BuildError::UnsupportedOpcode(instruction.opcode));
                 }
             }
@@ -492,6 +522,7 @@ fn build_blocks(
     }
 
     let function = Function {
+        params: function_params.to_vec(),
         entry: BlockId(0),
         result_type: function_result.unwrap_or(ValueType::Unit),
         blocks,
@@ -502,14 +533,35 @@ fn build_blocks(
 
 /// Build verified IR from a decoded THXB v1 program.
 pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
+    if program.local_count != 0 {
+        return Err(BuildError::UnsupportedLocals);
+    }
+    build_ir_with_params(program, &[])
+}
+
+/// Build verified IR from THXB v1 bytecode whose local slots are read-only
+/// function arguments. StoreLocal remains unsupported in this lowering path.
+pub fn build_ir_with_params(
+    program: &DecodedProgram,
+    function_params: &[ValueType],
+) -> Result<Function, BuildError> {
+    if program.local_count != function_params.len() {
+        return Err(BuildError::FunctionParameterCountMismatch {
+            expected: program.local_count,
+            actual: function_params.len(),
+        });
+    }
+    if let Some(index) = function_params.iter().position(|ty| *ty == ValueType::Unit) {
+        return Err(BuildError::UnsupportedFunctionParameterType { index });
+    }
+    if function_params.len() > crate::ir::MAX_IR_FUNCTION_PARAMS {
+        return Err(BuildError::TooManyFunctionParams);
+    }
     if program.instructions.is_empty()
         || program.instructions.len() > MAX_INSTRUCTIONS
         || program.instructions.last().map(|item| item.opcode) != Some(Opcode::Halt)
     {
         return Err(BuildError::InvalidControlFlow { instruction: 0 });
-    }
-    if program.local_count != 0 {
-        return Err(BuildError::UnsupportedLocals);
     }
     if program.instructions[..program.instructions.len() - 1]
         .iter()
@@ -560,7 +612,7 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
                     leaders[pc + 1] = true;
                 }
             }
-            Opcode::LoadLocal | Opcode::StoreLocal | Opcode::Div | Opcode::Mod => {
+            Opcode::StoreLocal | Opcode::Div | Opcode::Mod => {
                 return Err(BuildError::UnsupportedOpcode(instruction.opcode));
             }
             _ => {}
@@ -598,6 +650,7 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
             &program.instructions,
             ranges[block_index],
             &initial,
+            function_params,
             &instruction_to_block,
             &mut incoming,
             &mut queue,
@@ -613,7 +666,7 @@ pub fn build_ir(program: &DecodedProgram) -> Result<Function, BuildError> {
         }
     }
 
-    build_blocks(program, &ranges, &instruction_to_block, &incoming)
+    build_blocks(program, &ranges, &instruction_to_block, &incoming, function_params)
 }
 
 /// Decode THXB bytes and build verified IR in one operation.
@@ -778,6 +831,63 @@ mod tests {
                 (Opcode::Halt, 0),
             ])),
             Err(BuildError::UnsupportedOpcode(Opcode::Div))
+        );
+    }
+
+    #[test]
+    fn builds_typed_i64_and_bool_function_parameters() {
+        let mut integer_program = program(&[
+            (Opcode::LoadLocal, 0),
+            (Opcode::LoadLocal, 1),
+            (Opcode::Add, 0),
+            (Opcode::Halt, 0),
+        ]);
+        integer_program.local_count = 2;
+        let integer = build_ir_with_params(
+            &integer_program,
+            &[ValueType::I64, ValueType::I64],
+        )
+        .unwrap();
+        assert_eq!(integer.params, vec![ValueType::I64, ValueType::I64]);
+        assert!(matches!(
+            integer.blocks[0].instructions[0].kind,
+            InstructionKind::FunctionParam { index: 0 }
+        ));
+        assert!(matches!(
+            integer.blocks[0].instructions[1].kind,
+            InstructionKind::FunctionParam { index: 1 }
+        ));
+        assert_eq!(integer.verify(), Ok(()));
+
+        let mut boolean_program = program(&[
+            (Opcode::LoadLocal, 0),
+            (Opcode::Not, 0),
+            (Opcode::Halt, 0),
+        ]);
+        boolean_program.local_count = 1;
+        let boolean =
+            build_ir_with_params(&boolean_program, &[ValueType::Bool]).unwrap();
+        assert_eq!(boolean.result_type, ValueType::Bool);
+        assert_eq!(boolean.verify(), Ok(()));
+    }
+
+    #[test]
+    fn rejects_function_parameter_signature_mismatches() {
+        let mut input = program(&[
+            (Opcode::LoadLocal, 0),
+            (Opcode::Halt, 0),
+        ]);
+        input.local_count = 1;
+        assert_eq!(
+            build_ir_with_params(&input, &[]),
+            Err(BuildError::FunctionParameterCountMismatch {
+                expected: 1,
+                actual: 0,
+            })
+        );
+        assert_eq!(
+            build_ir_with_params(&input, &[ValueType::Unit]),
+            Err(BuildError::UnsupportedFunctionParameterType { index: 0 })
         );
     }
 
