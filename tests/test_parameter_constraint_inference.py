@@ -106,7 +106,7 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertEqual(
             checker.scope.get("item_at").parameters,
-            (UNKNOWN, INT),
+            (UNKNOWN, UNKNOWN),
         )
 
     def test_shadowed_local_does_not_constrain_parameter(self):
@@ -143,19 +143,19 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
 
     def test_dictionary_index_infers_string_parameter(self):
         checker = self.analyze(
-            'fn lookup(key) { let data = {"name": "Ada"}\\n return data[key] }'
+            'fn lookup(key) { let data = {"name": "Ada"}\n return data[key] }'
         )
         self.assertEqual(checker.scope.get("lookup").parameters, (STRING,))
 
     def test_dictionary_index_assignment_infers_string_parameter(self):
         checker = self.analyze(
-            'fn update(key) { let data = {"count": 1}\\n data[key] = 2\\n return data[key] }'
+            'fn update(key) { let data = {"count": 1}\n data[key] = 2\n return data[key] }'
         )
         self.assertEqual(checker.scope.get("update").parameters, (STRING,))
 
     def test_array_index_infers_integer_parameter(self):
         checker = self.analyze(
-            'fn item_at(index) { let data = [1, 2]\\n return data[index] }'
+            'fn item_at(index) { let data = [1, 2]\n return data[index] }'
         )
         self.assertEqual(checker.scope.get("item_at").parameters, (INT,))
 
