@@ -1470,10 +1470,14 @@ class TypeChecker:
                     inferred = self._infer_return_type(declaration)
                     binding = self.scope._binding_scope(name)
                     if binding is not None:
+                        previous_alias_summary = binding.function_return_aliases.get(name)
                         if self._last_return_alias_summary is None:
-                            binding.function_return_aliases.pop(name, None)
-                        else:
+                            if name in binding.function_return_aliases:
+                                binding.function_return_aliases.pop(name, None)
+                                changed = True
+                        elif previous_alias_summary != self._last_return_alias_summary:
                             binding.function_return_aliases[name] = self._last_return_alias_summary
+                            changed = True
                     current = self.scope.get(name)
                     if inferred == UNKNOWN:
                         continue
@@ -1896,19 +1900,38 @@ class TypeChecker:
                 if not (isinstance(item, tuple) and item[0] == "recursive")
             ]
             known_aliases = []
-            for item in resolved_aliases:
-                if item is not None and item not in known_aliases:
+            has_ambiguous_alias = False
+
+            def collect_alias_sources(item):
+                nonlocal has_ambiguous_alias
+                if item is None:
+                    return
+                if (
+                    isinstance(item, tuple)
+                    and len(item) == 2
+                    and item[0] == "ambiguous"
+                ):
+                    has_ambiguous_alias = True
+                    for source in item[1]:
+                        collect_alias_sources(source)
+                    return
+                if item not in known_aliases:
                     known_aliases.append(item)
+
+            for item in resolved_aliases:
+                collect_alias_sources(item)
             if recursive_aliases and not resolved_aliases:
                 self._last_return_alias_summary = None
+            elif not known_aliases:
+                self._last_return_alias_summary = None
+            elif (
+                not has_ambiguous_alias
+                and len(known_aliases) == 1
+                and all(item == known_aliases[0] for item in resolved_aliases)
+            ):
+                self._last_return_alias_summary = known_aliases[0]
             else:
-                self._last_return_alias_summary = (
-                    resolved_aliases[0]
-                    if resolved_aliases and resolved_aliases[0] is not None
-                    and all(item == resolved_aliases[0] for item in resolved_aliases)
-                    else ("ambiguous", tuple(known_aliases)) if known_aliases
-                    else None
-                )
+                self._last_return_alias_summary = ("ambiguous", tuple(known_aliases))
             return union_of(*results)
         finally:
             self._active_return_captured_binding_ids = previous_captured
