@@ -382,7 +382,7 @@ mod tests {
             bytes
         }
 
-        fn run_native(source: &ir::Function) -> (i32, i64) {
+        fn run_native_with_optimization(source: &ir::Function, optimization: &str) -> (i32, i64) {
             const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
             const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
 
@@ -405,11 +405,18 @@ mod tests {
                     "struct guarded_output { uint64_t before; int64_t value; uint64_t after; };\n",
                     "_Static_assert(offsetof(struct guarded_output, value) == 8, \"output offset\");\n",
                     "_Static_assert(offsetof(struct guarded_output, after) == 16, \"after guard offset\");\n",
-                    "extern int32_t thangix_spike_answer(int64_t *output);\n",
-                    "int main(void) {\n",
+                    "extern int32_t thangix_spike_answer(int64_t *output);\\n",
+                    "typedef int32_t (*thangix_entry_fn)(int64_t *);\\n",
+                    "_Static_assert(sizeof(int32_t) == 4, \"status width\");\\n",
+                    "_Static_assert(sizeof(int64_t) == 8, \"value width\");\\n",
+                    "_Static_assert(_Alignof(int64_t) == 8, \"value alignment\");\\n",
+                    "_Static_assert(offsetof(struct guarded_output, value) % _Alignof(int64_t) == 0, \"output alignment\");\\n",
+                    "_Static_assert(_Generic(&thangix_spike_answer, thangix_entry_fn: 1, default: 0), \"C ABI function type\");\\n",
+                    "int main(void) {\\n",
                     "    alarm(2);\n",
                     "    struct guarded_output output = { UINT64_C(0x1122334455667788), -INT64_C(1234567890123456789), UINT64_C(0x8877665544332211) };\n",
-                    "    int32_t status = thangix_spike_answer(&output.value);\n",
+                    "    thangix_entry_fn entry = &thangix_spike_answer;\\n",
+                    "    int32_t status = entry(&output.value);\\n",
                     "    printf(\"%d %lld %llu %llu\\n\", status, (long long)output.value, (unsigned long long)output.before, (unsigned long long)output.after);\n",
                     "    return 0;\n",
                     "}\n",
@@ -419,7 +426,7 @@ mod tests {
 
             let compile = Command::new("cc")
                 .arg("-std=c11")
-                .arg("-O0")
+                .arg(optimization)
                 .arg(&object_path)
                 .arg(&runner_path)
                 .arg("-o")
@@ -467,6 +474,10 @@ mod tests {
             assert_eq!(guard_before, GUARD_BEFORE, "native output pointer overwrote the leading guard");
             assert_eq!(guard_after, GUARD_AFTER, "native output pointer overwrote the trailing guard");
             (status, value)
+        }
+
+        fn run_native(source: &ir::Function) -> (i32, i64) {
+            run_native_with_optimization(source, "-O0")
         }
 
         fn format_thxb_hex(bytes: &[u8]) -> String {
@@ -571,6 +582,59 @@ mod tests {
             code.push(instruction(opcode, 0));
             if next_seed(seed) & 1 == 1 {
                 code.push(instruction(vm::Opcode::Not, 0));
+            }
+        }
+
+        #[test]
+        fn c_abi_signature_and_output_contract_hold_under_optimization() {
+            const SENTINEL: i64 = -1_234_567_890_123_456_789;
+            let cases: [(&str, Vec<vm::Instruction>, i32, i64); 4] = [
+                (
+                    "signed i64 result",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, i64::MIN),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                    0,
+                    i64::MIN,
+                ),
+                (
+                    "boolean result widened to i64",
+                    vec![
+                        instruction(vm::Opcode::ConstBool, 1),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                    0,
+                    1,
+                ),
+                (
+                    "unit result leaves output unchanged",
+                    vec![instruction(vm::Opcode::Halt, 0)],
+                    0,
+                    SENTINEL,
+                ),
+                (
+                    "overflow status leaves output unchanged",
+                    vec![
+                        instruction(vm::Opcode::ConstInt, i64::MAX),
+                        instruction(vm::Opcode::ConstInt, 1),
+                        instruction(vm::Opcode::Add, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ],
+                    13,
+                    SENTINEL,
+                ),
+            ];
+
+            for (name, code, expected_status, expected_value) in cases {
+                let bytes = encode_thxb(&code);
+                let decoded = bytecode::decode_program(&bytes)
+                    .unwrap_or_else(|error| panic!("{name}: decode THXB: {error:?}"));
+                let source = ir_builder::build_ir(&decoded)
+                    .unwrap_or_else(|error| panic!("{name}: build verified IR: {error:?}"));
+                let (status, value) = run_native_with_optimization(&source, "-O2");
+                assert_eq!(status, expected_status, "{name}: C ABI status");
+                assert_eq!(value, expected_value, "{name}: C ABI output slot");
             }
         }
 
