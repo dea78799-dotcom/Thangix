@@ -1,0 +1,62 @@
+name: Cranelift backend spike
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "native/backend-spike/**"
+      - ".github/workflows/cranelift-backend-spike.yml"
+      - "docs/CRANELIFT_BACKEND_SPIKE_V1.md"
+  push:
+    branches: [main, "spike/**"]
+    paths:
+      - "native/backend-spike/**"
+      - ".github/workflows/cranelift-backend-spike.yml"
+      - "docs/CRANELIFT_BACKEND_SPIKE_V1.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cranelift-backend-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emit-x86-64-elf:
+    name: Emit x86-64 ELF on ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x86_64-host
+            runner: ubuntu-24.04
+          - label: aarch64-host
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Record build host
+        run: rustc -Vv
+      - name: Verify committed lockfile
+        run: test -s native/backend-spike/Cargo.lock
+      - name: Test object emitter with locked dependencies
+        run: cargo test --manifest-path native/backend-spike/Cargo.toml --locked
+      - name: Emit x86-64 ELF object with locked dependencies
+        run: cargo run --manifest-path native/backend-spike/Cargo.toml --locked -- native/backend-spike/target/thangix-x86_64-linux.o
+      - name: Independently inspect ELF header
+        run: |
+          readelf -h native/backend-spike/target/thangix-x86_64-linux.o
+          readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "REL"
+          readelf -h native/backend-spike/target/thangix-x86_64-linux.o | grep -F "Advanced Micro Devices X86-64"
+          readelf -s native/backend-spike/target/thangix-x86_64-linux.o | grep -F "thangix_spike_answer"
+      - name: Upload object and committed lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: cranelift-spike-${{ matrix.label }}
+          path: |
+            native/backend-spike/target/thangix-x86_64-linux.o
+            native/backend-spike/Cargo.lock
+          if-no-files-found: error
