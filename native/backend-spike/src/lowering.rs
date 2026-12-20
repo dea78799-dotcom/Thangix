@@ -17,6 +17,7 @@ use crate::ir::{
 
 const EXEC_STATUS_OK: i64 = 0;
 const EXEC_STATUS_ARITHMETIC_OVERFLOW: i64 = 13;
+const EXEC_STATUS_INVALID_ARGUMENT: i64 = 14;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LowerError {
@@ -299,7 +300,7 @@ fn block_result_type(
 }
 
 /// Lower the verified target-independent IR to an isolated C-ABI function:
-/// i32 fn(i64 *output). Status 13 preserves the VM arithmetic-overflow status.
+/// i32 fn(i64 *output). Status 13 means arithmetic overflow; status 14 rejects a null output pointer.
 /// Every non-entry IR block receives the output pointer followed by its IR
 /// block parameters. Control-flow edges explicitly forward those arguments.
 pub fn define_function(
@@ -329,8 +330,11 @@ pub fn define_function(
     let mut builder_context = FunctionBuilderContext::new();
     {
         let mut builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
+        let abi_entry = builder.create_block();
+        builder.append_block_params_for_function_params(abi_entry);
         let function_entry = builder.create_block();
-        builder.append_block_params_for_function_params(function_entry);
+        let function_output_ptr = builder.append_block_param(function_entry, types::I64);
+        let invalid_argument_block = builder.create_block();
         let mut lowered_blocks = HashMap::with_capacity(source.blocks.len());
 
         // Keep the function ABI entry separate from the IR entry. Every IR
@@ -346,10 +350,21 @@ pub fn define_function(
         }
 
         let overflow_block = builder.create_block();
-        builder.switch_to_block(function_entry);
+        builder.switch_to_block(abi_entry);
         builder.ensure_inserted_block();
-        let output_ptr = builder.block_params(function_entry)[0];
-        let entry_args = [BlockArg::Value(output_ptr)];
+        let output_ptr = builder.block_params(abi_entry)[0];
+        let null_pointer = builder.ins().iconst(types::I64, 0);
+        let is_null = builder.ins().icmp(IntCC::Equal, output_ptr, null_pointer);
+        builder.ins().brif(
+            is_null,
+            invalid_argument_block,
+            &[],
+            function_entry,
+            &[BlockArg::Value(output_ptr)],
+        );
+
+        builder.switch_to_block(function_entry);
+        let entry_args = [BlockArg::Value(function_output_ptr)];
         builder
             .ins()
             .jump(lookup_block(&lowered_blocks, source.entry)?, &entry_args);
@@ -373,6 +388,11 @@ pub fn define_function(
                 .ins()
                 .iconst(types::I32, EXEC_STATUS_ARITHMETIC_OVERFLOW);
         builder.ins().return_(&[overflow_status]);
+
+        builder.switch_to_block(invalid_argument_block);
+        let invalid_argument_status =
+            builder.ins().iconst(types::I32, EXEC_STATUS_INVALID_ARGUMENT);
+        builder.ins().return_(&[invalid_argument_status]);
 
         builder.seal_all_blocks();
         builder.finalize(module.target_config());
