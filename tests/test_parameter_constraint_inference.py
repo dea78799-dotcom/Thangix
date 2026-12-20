@@ -48,8 +48,8 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
 
     def test_broad_collection_constraint_narrows_to_specific_array_type(self):
         checker = self.analyze(
-            'import string\\n'
-            'fn process(values) { len(values)\\n return string.join("", values) }'
+            'import string\n'
+            'fn process(values) { len(values)\n return string.join("", values) }'
         )
         self.assertEqual(
             checker.scope.get("process").parameters,
@@ -59,16 +59,16 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
     def test_broad_collection_constraint_rejects_incompatible_array_argument(self):
         with self.assertRaises(TypeAnalysisError) as caught:
             self.analyze(
-                'import string\\n'
-                'fn process(values) { len(values)\\n return string.join("", values) }\\n'
+                'import string\n'
+                'fn process(values) { len(values)\n return string.join("", values) }\n'
                 'process([1])'
             )
         self.assertEqual(caught.exception.code, "E5104")
 
     def test_specific_collection_constraint_is_order_independent(self):
         checker = self.analyze(
-            'import string\\n'
-            'fn process(values) { string.join("", values)\\n len(values) }'
+            'import string\n'
+            'fn process(values) { string.join("", values)\n len(values) }'
         )
         self.assertEqual(
             checker.scope.get("process").parameters,
