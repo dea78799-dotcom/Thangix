@@ -1057,6 +1057,33 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("matrix"), ANY)
         self.assertIs(checker.scope.get("row"), ANY)
 
+    def test_nested_parameter_alias_survives_local_forwarding(self):
+        source = (
+            'fn get_row(matrix) { let row = matrix[0]\\n return row }\\n'
+            'let matrix = [[1]]\\n'
+            'let row = get_row(matrix)\\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+
+    def test_ambiguous_nested_parameter_returns_invalidate_all_parent_arguments(self):
+        source = (
+            'fn choose_row(flag, first, second) {\\n'
+            '  if flag { return first[0] } else { return second[0] }\\n'
+            '}\\n'
+            'let first = [[1]]\\n'
+            'let second = [[2]]\\n'
+            'let row = choose_row(true, first, second)\\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
     def test_nested_collection_return_from_local_binding_is_fresh(self):
         source = (
             'let values = [1]\n'
