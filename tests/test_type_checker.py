@@ -682,5 +682,88 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("result"), UNKNOWN)
 
 
+    def test_direct_recursive_function_infers_base_case_return_type(self):
+        source = (
+            'fn countdown(n) {\n'
+            'if n == 0 { return 1 } else { return countdown(n - 1) }\n'
+            '}\n'
+            'let result = countdown(3)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("countdown").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_mutually_recursive_functions_infer_base_case_return_types(self):
+        source = (
+            'fn first(n) {\n'
+            'if n == 0 { return 1 } else { return second(n - 1) }\n'
+            '}\n'
+            'fn second(n) {\n'
+            'if n == 0 { return 2 } else { return first(n - 1) }\n'
+            '}\n'
+            'let result = first(4)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first").return_type, INT)
+        self.assertIs(checker.scope.get("second").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_recursive_function_without_concrete_base_return_remains_unknown(self):
+        source = 'fn recursive() { return recursive() }'
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("recursive").return_type, UNKNOWN)
+
+    def test_caller_of_recursive_function_with_base_case_infers_return_type(self):
+        source = (
+            'fn recursive(n) {\n'
+            'if n == 0 { return "done" } else { return recursive(n - 1) }\n'
+            '}\n'
+            'fn caller() { return recursive(2) }\n'
+            'let result = caller()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("recursive").return_type, STRING)
+        self.assertIs(checker.scope.get("caller").return_type, STRING)
+        self.assertIs(checker.scope.get("result"), STRING)
+
+    def test_recursive_struct_method_infers_base_case_return_type(self):
+        source = (
+            'struct Counter {\n'
+            'fn count(n) {\n'
+            'if n == 0 { return 7 } else { return self.count(n - 1) }\n'
+            '}\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.count(3)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["count"].return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_mutually_recursive_struct_methods_infer_base_case_return_types(self):
+        source = (
+            'struct Counter {\n'
+            'fn first(n) {\n'
+            'if n == 0 { return "done" } else { return self.second(n - 1) }\n'
+            '}\n'
+            'fn second(n) {\n'
+            'if n == 0 { return "done" } else { return self.first(n - 1) }\n'
+            '}\n'
+            '}\n'
+            'let counter = Counter()\n'
+            'let result = counter.first(3)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_methods["Counter"]["first"].return_type, STRING)
+        self.assertIs(checker.struct_methods["Counter"]["second"].return_type, STRING)
+        self.assertIs(checker.scope.get("result"), STRING)
+
+
 if __name__ == "__main__":
     unittest.main()
