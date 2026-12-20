@@ -3,7 +3,7 @@ import unittest
 from thangix.types import (
     ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN,
     array_of, dict_of, function_type, is_numeric, literal_type, record_of,
-    module_type, struct_type, union_of, MAX_UNION_MEMBERS,
+    module_type, struct_type, union_of, MAX_UNION_MEMBERS, MAX_TYPE_DEPTH, Type,
 )
 
 
@@ -84,6 +84,38 @@ class TypeModelTests(unittest.TestCase):
             module_type(None)
         with self.assertRaises(TypeError):
             function_type((INT, "String"), BOOL)
+
+
+    def test_malformed_composite_types_are_rejected(self):
+        malformed = (
+            lambda: Type("Array"),
+            lambda: Type("Dict", arguments=(INT, STRING)),
+            lambda: Type("Function", parameters=(INT,)),
+            lambda: Type("Union", arguments=(INT,)),
+            lambda: Type("UnknownKind"),
+        )
+        for factory in malformed:
+            with self.subTest(factory=factory):
+                with self.assertRaises(ValueError):
+                    factory()
+
+    def test_union_rejects_nested_dynamic_or_duplicate_members(self):
+        invalid = (
+            lambda: Type("Union", arguments=(INT, Type("Union", arguments=(BOOL, STRING)))),
+            lambda: Type("Union", arguments=(INT, ANY)),
+            lambda: Type("Union", arguments=(INT, INT)),
+        )
+        for factory in invalid:
+            with self.subTest(factory=factory):
+                with self.assertRaises(ValueError):
+                    factory()
+
+    def test_type_nesting_has_a_hard_bound(self):
+        value = INT
+        for _ in range(MAX_TYPE_DEPTH):
+            value = array_of(value)
+        with self.assertRaises(ValueError):
+            array_of(value)
 
 
 if __name__ == "__main__":
