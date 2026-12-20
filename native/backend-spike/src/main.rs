@@ -382,7 +382,11 @@ mod tests {
             bytes
         }
 
-        fn run_native_with_optimization(source: &ir::Function, optimization: &str) -> (i32, i64) {
+        fn run_native_with_optimization_and_null_output(
+            source: &ir::Function,
+            optimization: &str,
+            null_output: bool,
+        ) -> (i32, i64) {
             const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
             const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
 
@@ -395,9 +399,7 @@ mod tests {
             validate_x86_64_elf(&object).expect("validate generated object before execution");
             fs::write(&object_path, object).expect("write generated object");
 
-            fs::write(
-                &runner_path,
-                concat!(
+            let runner_source = concat!(
                     "#include <stddef.h>\n",
                     "#include <stdint.h>\n",
                     "#include <stdio.h>\n",
@@ -420,9 +422,13 @@ mod tests {
                     "    printf(\"%d %lld %llu %llu\\n\", status, (long long)output.value, (unsigned long long)output.before, (unsigned long long)output.after);\n",
                     "    return 0;\n",
                     "}\n",
-                ),
             )
-            .expect("write native parity runner");
+            .replace(
+                "THANGIX_ENTRY_CALL",
+                if null_output { "entry(NULL)" } else { "entry(&output.value)" },
+            );
+            fs::write(&runner_path, runner_source)
+                .expect("write native parity runner");
 
             let compile = Command::new("cc")
                 .arg("-std=c11")
@@ -477,6 +483,13 @@ mod tests {
             assert_eq!(guard_before, GUARD_BEFORE, "native output pointer overwrote the leading guard");
             assert_eq!(guard_after, GUARD_AFTER, "native output pointer overwrote the trailing guard");
             (status, value)
+        }
+
+        fn run_native_with_optimization(
+            source: &ir::Function,
+            optimization: &str,
+        ) -> (i32, i64) {
+            run_native_with_optimization_and_null_output(source, optimization, false)
         }
 
         fn run_native(source: &ir::Function) -> (i32, i64) {
@@ -638,6 +651,28 @@ mod tests {
                 let (status, value) = run_native_with_optimization(&source, "-O2");
                 assert_eq!(status, expected_status, "{name}: C ABI status");
                 assert_eq!(value, expected_value, "{name}: C ABI output slot");
+            }
+        }
+
+        #[test]
+        fn null_output_pointer_returns_invalid_argument_without_crashing() {
+            let code = [
+                instruction(vm::Opcode::ConstInt, 77),
+                instruction(vm::Opcode::Halt, 0),
+            ];
+            let bytes = encode_thxb(&code);
+            let decoded = bytecode::decode_program(&bytes).expect("decode null-pointer case");
+            let source = ir_builder::build_ir(&decoded).expect("build null-pointer case IR");
+
+            for optimization in ["-O0", "-O2"] {
+                let (status, value) =
+                    run_native_with_optimization_and_null_output(&source, optimization, true);
+                assert_eq!(status, 14, "null output pointer status at {optimization}");
+                assert_eq!(
+                    value,
+                    -1_234_567_890_123_456_789,
+                    "null output pointer must not alter the caller's sentinel at {optimization}",
+                );
             }
         }
 
