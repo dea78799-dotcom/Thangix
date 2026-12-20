@@ -74,7 +74,8 @@ def _scoped_dependencies(function, builtins, method_receiver):
             shadowed.add(node.name)
         elif isinstance(node, ast.Assign):
             yield from expression_dependencies(node.value, shadowed)
-            assigned.add(node.name)
+            if node.name not in shadowed:
+                assigned.add(node.name)
             shadowed.add(node.name)
         elif isinstance(node, ast.Import):
             shadowed.add(node.name)

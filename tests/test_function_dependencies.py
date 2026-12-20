@@ -39,5 +39,34 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         self.assertIs(checker.scope.get("caller").return_type, STRING)
 
 
+    def test_branch_local_assignment_does_not_shadow_outer_function_after_branch(self):
+        checker = self.analyze(
+            "fn caller(flag) {\n"
+            "    if flag {\n"
+            "        let helper = 1\n"
+            "        helper = 2\n"
+            "    }\n"
+            "    return helper()\n"
+            "}\n"
+            "fn helper() { return \"ready\" }\n"
+        )
+
+        self.assertIs(checker.scope.get("helper").return_type, STRING)
+        self.assertIs(checker.scope.get("caller").return_type, STRING)
+
+    def test_branch_local_assignment_does_not_shadow_function_in_sibling_branch(self):
+        checker = self.analyze(
+            "fn caller(flag) {\n"
+            "    if flag { let helper = 1; helper = 2 } else { return helper() }\n"
+            "    return helper()\n"
+            "}\n"
+            "fn helper() { return \"ready\" }\n"
+        )
+
+        self.assertIs(checker.scope.get("helper").return_type, STRING)
+        self.assertIs(checker.scope.get("caller").return_type, STRING)
+
+
+
 if __name__ == "__main__":
     unittest.main()
