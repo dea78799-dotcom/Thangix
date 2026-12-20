@@ -56,7 +56,9 @@ impl fmt::Display for IntCompare {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstructionKind {
-    FunctionParam { index: u32 },
+    FunctionParam {
+        index: u32,
+    },
     ConstI64(i64),
     ConstBool(bool),
     AddChecked {
@@ -146,7 +148,9 @@ pub enum VerifyError {
     TooManyValues,
     TooManyBlockParams,
     TooManyFunctionParams,
-    InvalidFunctionParameterType { index: usize },
+    InvalidFunctionParameterType {
+        index: usize,
+    },
     InvalidFunctionParameterIndex(u32),
     DuplicateBlock(BlockId),
     MissingEntryBlock(BlockId),
@@ -257,7 +261,8 @@ impl Function {
             }
 
             for instruction in &block.instructions {
-                let result_type = instruction_result_type(&instruction.kind, &local_values, &self.params)?;
+                let result_type =
+                    instruction_result_type(&instruction.kind, &local_values, &self.params)?;
                 define_value(
                     instruction.result,
                     result_type,
@@ -884,8 +889,7 @@ mod tests {
         assert_eq!(function.verify(), Ok(()));
 
         let mut invalid = function.clone();
-        invalid.blocks[0].instructions[0].kind =
-            InstructionKind::FunctionParam { index: 2 };
+        invalid.blocks[0].instructions[0].kind = InstructionKind::FunctionParam { index: 2 };
         assert_eq!(
             invalid.verify(),
             Err(VerifyError::InvalidFunctionParameterIndex(2))
