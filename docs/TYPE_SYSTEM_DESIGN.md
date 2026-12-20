@@ -147,7 +147,7 @@ Use the existing DiagnosticError and source-location formatter. Proposed stable 
 | E5102 | Invalid index or key type |
 | E5103 | Invalid known built-in argument type or arity |
 | E5104 | Incompatible argument type for a known function or invalid known function/constructor arity |
-| E5105 | Incompatible known assignment where a stable declared type exists |
+| E5105 | Unknown module or struct member, or module function accessed without a direct call |
 | E5198 | Type-analysis nesting/recursion limit exceeded |
 | E5199 | Unsupported type-analysis node or internal type-analysis failure |
 
