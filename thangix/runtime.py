@@ -13,36 +13,58 @@ MAX_VALUE_NESTING_DEPTH = 100
 MAX_INTEGER_BITS = 4096
 
 
-def _values_equal(left, right, seen_pairs=None):
+def _values_equal(left, right):
     if type(left) is not type(right):
         return False
 
     if type(left) not in (list, dict):
         return left == right
 
-    if seen_pairs is None:
-        seen_pairs = set()
+    pending = [(left, right)]
+    seen_pairs = set()
 
-    pair = (id(left), id(right))
-    if pair in seen_pairs:
-        return True
-    seen_pairs.add(pair)
+    while pending:
+        current_left, current_right = pending.pop()
 
-    if len(left) != len(right):
-        return False
+        if current_left is current_right:
+            continue
 
-    if isinstance(left, list):
-        return all(
-            _values_equal(left_item, right_item, seen_pairs)
-            for left_item, right_item in zip(left, right)
+        left_is_collection = isinstance(current_left, (list, dict))
+        right_is_collection = isinstance(current_right, (list, dict))
+
+        if not left_is_collection and not right_is_collection:
+            if current_left != current_right:
+                return False
+            continue
+
+        if type(current_left) is not type(current_right):
+            return False
+
+        pair = (id(current_left), id(current_right))
+        if pair in seen_pairs:
+            continue
+        if len(seen_pairs) >= MAX_TOTAL_VALUE_ITEMS:
+            raise RuntimeErrorThangix(
+                "Collection equality exceeds 100000 comparison pair limit",
+                code="E2007",
+            )
+        seen_pairs.add(pair)
+
+        if len(current_left) != len(current_right):
+            return False
+
+        if isinstance(current_left, list):
+            pending.extend(zip(current_left, current_right))
+            continue
+
+        if current_left.keys() != current_right.keys():
+            return False
+        pending.extend(
+            (current_left[key], current_right[key])
+            for key in current_left
         )
 
-    if left.keys() != right.keys():
-        return False
-    return all(
-        _values_equal(left[key], right[key], seen_pairs)
-        for key in left
-    )
+    return True
 
 
 BUILTIN_FUNCTION_NAMES = (
