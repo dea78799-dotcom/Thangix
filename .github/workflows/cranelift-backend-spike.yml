@@ -49,18 +49,42 @@ jobs:
         run: cargo test --manifest-path native/backend-spike/Cargo.toml --locked
       - name: Emit x86-64 ELF object with locked dependencies
         run: cargo run --manifest-path native/backend-spike/Cargo.toml --locked -- native/backend-spike/target/thangix-x86_64-linux.o
-      - name: Inspect ELF header, exported ABI symbol, and relocations
+      - name: Verify ELF structure, exported ABI symbol, and relocation contract
         shell: bash
         run: |
+          set -euo pipefail
           object=native/backend-spike/target/thangix-x86_64-linux.o
+
           readelf -h "$object"
-          readelf -h "$object" | grep -F "REL"
-          readelf -h "$object" | grep -F "Advanced Micro Devices X86-64"
+          readelf -h "$object" | grep -F "Class:                             ELF64"
+          readelf -h "$object" | grep -F "Data:                              2's complement, little endian"
+          readelf -h "$object" | grep -F "Type:                              REL (Relocatable file)"
+          readelf -h "$object" | grep -F "Machine:                           Advanced Micro Devices X86-64"
+
+          sections="$(readelf -SW "$object")"
+          printf '%s\n' "$sections"
+          printf '%s\n' "$sections" | grep -E '\.text[[:space:]]+PROGBITS.*[[:space:]]AX([[:space:]]|$)'
+
           symbols="$(readelf -Ws "$object")"
           printf '%s\n' "$symbols"
-          printf '%s\n' "$symbols" | awk '$4 == "FUNC" && $5 == "GLOBAL" && $6 == "DEFAULT" && $8 == "thangix_spike_answer" { found=1 } END { exit !found }'
-          printf '%s\n' "$symbols" | awk '$7 == "UND" && $5 == "GLOBAL" { print "unexpected undefined global symbol:", $0; found=1 } END { exit found }'
-          readelf -rW "$object"
+          printf '%s\n' "$symbols" | awk '
+            $4 == "FUNC" && $5 == "GLOBAL" && $6 == "DEFAULT" && $8 == "thangix_spike_answer" {
+              if ($3 + 0 <= 0 || $7 == "UND") exit 1
+              found++
+            }
+            END { exit !(found == 1) }
+          '
+          printf '%s\n' "$symbols" | awk '
+            $7 == "UND" && $5 == "GLOBAL" {
+              print "unexpected undefined global symbol:", $0
+              found=1
+            }
+            END { exit found }
+          '
+
+          relocations="$(readelf -rW "$object")"
+          printf '%s\n' "$relocations"
+          printf '%s\n' "$relocations" | grep -F "There are no relocations in this file."
       - name: Upload object and committed lockfile
         uses: actions/upload-artifact@v4
         with:
