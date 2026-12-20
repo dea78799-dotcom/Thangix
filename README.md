@@ -1,3 +1,4 @@
+![Thangix Logo](https://raw.githubusercontent.com/dea78799-dotcom/Thangix/main/docs/assets/1000069058.png)
 # Thangix Programming Language
 
 **Thangix v1.4.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
