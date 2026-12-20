@@ -204,7 +204,8 @@ fn transfer_types(
             Opcode::LoadLocal => {
                 let index = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidOperand { instruction: pc })?;
-                let ty = *context.function_params
+                let ty = *context
+                    .function_params
                     .get(index)
                     .ok_or(BuildError::InvalidOperand { instruction: pc })?;
                 stack.push(ty);
