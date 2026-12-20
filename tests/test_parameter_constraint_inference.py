@@ -112,9 +112,9 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
     def test_shadowed_local_does_not_constrain_parameter(self):
         checker = self.analyze(
             'fn passthrough(value, other) { '
-            'if true { let value = other\\n let adjusted = value + 1 } '
+            'if true { let value = other\n let adjusted = value + 1 } '
             'return value'
-            '}\\n'
+            '}\n'
             'let result = passthrough("text", 5)'
         )
         self.assertEqual(
@@ -125,7 +125,7 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
     def test_shadowed_local_does_not_conflict_with_outer_parameter_constraints(self):
         checker = self.analyze(
             'fn normalize(value, other) { '
-            'if true { let value = other\\n let adjusted = value + 1 } '
+            'if true { let value = other\n let adjusted = value + 1 } '
             'return upper(value)'
             '}'
         )
