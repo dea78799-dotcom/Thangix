@@ -61,13 +61,28 @@ def _scoped_dependencies(function, builtins, method_receiver):
 
     def visit_block(block, inherited):
         shadowed = set(inherited)
-        # Imports, functions, and structs are registered before statements in
-        # this lexical block are analyzed, so they shadow outer names from the
-        # beginning of the block regardless of their textual position.
+        # These declarations are registered before the block's let/assign
+        # pre-scan, so they shadow outer names in every initializer.
         for wrapped in block.statements:
             declaration = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
             if isinstance(declaration, (ast.Import, ast.Function, ast.Struct)):
                 shadowed.add(declaration.name)
+
+        # TypeChecker pre-scans direct let/assign statements before inferring
+        # functions in this block. Let initializers see only earlier lets;
+        # function bodies and other statements see every direct let binding.
+        scan_shadowed = set(shadowed)
+        for wrapped in block.statements:
+            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            if isinstance(node, ast.Let):
+                yield from expression_dependencies(node.initializer, scan_shadowed)
+                scan_shadowed.add(node.name)
+            elif isinstance(node, ast.Assign):
+                yield from expression_dependencies(node.value, scan_shadowed)
+                if node.name not in scan_shadowed:
+                    assigned.add(node.name)
+        shadowed.update(scan_shadowed)
+
         for wrapped in block.statements:
             node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
             yield from visit_statement(node, shadowed)
@@ -77,13 +92,10 @@ def _scoped_dependencies(function, builtins, method_receiver):
         if isinstance(node, ast.Block):
             yield from visit_block(node, shadowed)
         elif isinstance(node, ast.Let):
-            yield from expression_dependencies(node.initializer, shadowed)
             shadowed.add(node.name)
         elif isinstance(node, ast.Assign):
-            yield from expression_dependencies(node.value, shadowed)
             if node.name not in shadowed:
                 assigned.add(node.name)
-            shadowed.add(node.name)
         elif isinstance(node, ast.Import):
             shadowed.add(node.name)
         elif isinstance(node, (ast.Function, ast.Struct)):
