@@ -441,6 +441,12 @@ class TypeChecker:
                 root = root.collection
             if isinstance(root, ast.Variable):
                 self.scope.invalidate_collection(root.name)
+            elif isinstance(root, ast.Get):
+                self._invalidate_struct_field(root.name)
+            self.scope.assign_exact(name, ANY)
+            return
+        if isinstance(expression, ast.Get):
+            self._invalidate_struct_field(expression.name)
             self.scope.assign_exact(name, ANY)
             return
         self.scope.detach_alias(name)
