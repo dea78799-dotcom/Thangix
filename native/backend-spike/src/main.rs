@@ -2,48 +2,61 @@ use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
 
-use cranelift_codegen::ir::{types, AbiParam, InstBuilder, Signature, UserFuncName};
 use cranelift_codegen::isa;
 use cranelift_codegen::settings;
-use cranelift_codegen::Context;
-use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{default_libcall_names, Linkage, Module};
+use cranelift_module::default_libcall_names;
 use cranelift_object::{ObjectBuilder, ObjectModule};
+
+#[path = "../../thangix-core/src/ir.rs"]
+mod ir;
+mod lowering;
 
 const TARGET_TRIPLE: &str = "x86_64-unknown-linux-gnu";
 const FUNCTION_NAME: &str = "thangix_spike_answer";
 
-fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
+fn sample_ir() -> ir::Function {
+    ir::Function {
+        entry: ir::BlockId(0),
+        result_type: ir::ValueType::I64,
+        blocks: vec![ir::BasicBlock {
+            id: ir::BlockId(0),
+            params: Vec::new(),
+            instructions: vec![
+                ir::Instruction {
+                    result: ir::ValueId(0),
+                    kind: ir::InstructionKind::ConstI64(20),
+                },
+                ir::Instruction {
+                    result: ir::ValueId(1),
+                    kind: ir::InstructionKind::ConstI64(22),
+                },
+                ir::Instruction {
+                    result: ir::ValueId(2),
+                    kind: ir::InstructionKind::AddChecked {
+                        lhs: ir::ValueId(0),
+                        rhs: ir::ValueId(1),
+                    },
+                },
+            ],
+            terminator: Some(ir::Terminator::Return {
+                value: Some(ir::ValueId(2)),
+            }),
+        }],
+    }
+}
+
+fn emit_object_for(source: &ir::Function) -> Result<Vec<u8>, Box<dyn Error>> {
     let isa_builder = isa::lookup_by_name(TARGET_TRIPLE)?;
     let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
     let builder = ObjectBuilder::new(isa, "thangix_backend_spike", default_libcall_names())?;
     let mut module = ObjectModule::new(builder);
 
-    let signature = Signature {
-        params: vec![],
-        returns: vec![AbiParam::new(types::I64)],
-        ..Signature::new(module.target_config().default_call_conv)
-    };
-    let function_id = module.declare_function(FUNCTION_NAME, Linkage::Export, &signature)?;
-
-    let mut context = Context::new();
-    context.func = cranelift_codegen::ir::Function::with_name_signature(
-        UserFuncName::user(0, function_id.as_u32()),
-        signature,
-    );
-    let mut builder_context = FunctionBuilderContext::new();
-    {
-        let mut function = FunctionBuilder::new(&mut context.func, &mut builder_context);
-        let entry = function.create_block();
-        function.switch_to_block(entry);
-        let answer = function.ins().iconst(types::I64, 42);
-        function.ins().return_(&[answer]);
-        function.seal_all_blocks();
-        function.finalize(module.target_config());
-    }
-
-    module.define_function(function_id, &mut context)?;
+    lowering::define_function(&mut module, source, FUNCTION_NAME)?;
     Ok(module.finish().emit()?)
+}
+
+fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
+    emit_object_for(&sample_ir())
 }
 
 fn validate_x86_64_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
@@ -83,9 +96,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn emits_x86_64_elf_relocatable_object() {
-        let bytes = emit_object().expect("Cranelift object emission succeeds");
+    fn emits_x86_64_elf_from_verified_checked_ir() {
+        let bytes = emit_object().expect("verified IR lowers and emits an object");
         validate_x86_64_elf(&bytes).expect("object header matches requested target");
         assert!(bytes.len() > 64);
+    }
+
+    #[test]
+    fn emits_object_for_overflowing_ir_without_executing_it() {
+        let mut source = sample_ir();
+        source.blocks[0].instructions[0].kind = ir::InstructionKind::ConstI64(i64::MAX);
+        source.blocks[0].instructions[1].kind = ir::InstructionKind::ConstI64(1);
+        let bytes = emit_object_for(&source).expect("overflow path lowers to a status return");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
+    }
+
+    #[test]
+    fn emits_object_for_boolean_comparison_ir() {
+        let source = ir::Function {
+            entry: ir::BlockId(0),
+            result_type: ir::ValueType::Bool,
+            blocks: vec![ir::BasicBlock {
+                id: ir::BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::ConstI64(7),
+                    },
+                    ir::Instruction {
+                        result: ir::ValueId(1),
+                        kind: ir::InstructionKind::ConstI64(9),
+                    },
+                    ir::Instruction {
+                        result: ir::ValueId(2),
+                        kind: ir::InstructionKind::CompareI64 {
+                            op: ir::IntCompare::Lt,
+                            lhs: ir::ValueId(0),
+                            rhs: ir::ValueId(1),
+                        },
+                    },
+                ],
+                terminator: Some(ir::Terminator::Return {
+                    value: Some(ir::ValueId(2)),
+                }),
+            }],
+        };
+        let bytes = emit_object_for(&source).expect("boolean comparison lowers to an object");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
     }
 }

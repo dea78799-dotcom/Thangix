@@ -4,9 +4,11 @@ This crate is an isolated experiment. It is not a dependency of `thangix-core` a
 
 ## Purpose
 
-Build a Cranelift `ObjectModule` for the explicit target `x86_64-unknown-linux-gnu`, emit a relocatable object, then independently inspect its ELF format, machine architecture, object kind, and exported probe symbol.
+Build a Cranelift `ObjectModule` for the explicit target `x86_64-unknown-linux-gnu`, lower a verified Thangix scalar IR function, emit a relocatable object, then independently inspect its ELF format, machine architecture, object kind, and exported symbol.
 
-The probe function returns the constant integer 42. The generated machine code is never executed.
+The current lowering slice covers single-block integer/boolean expressions, checked signed arithmetic, comparisons, boolean negation, and scalar returns. Overflow returns the existing execution status code 13. Multi-block control flow and block parameters are rejected explicitly until the CFG lowering stage is implemented.
+
+Generated machine code is never executed.
 
 ## Toolchain boundary
 
