@@ -1314,11 +1314,11 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 class TypeCheckerRobustnessTests(unittest.TestCase):
     def test_nested_type_error_reports_exact_statement_location(self):
         source = (
-            "fn validate() {\\n"
-            "  if true {\\n"
-            '    let value = 1 + "invalid"\\n'
-            "  }\\n"
-            "}\\n"
+            "fn validate() {\n"
+            "  if true {\n"
+            '    let value = 1 + "invalid"\n'
+            "  }\n"
+            "}\n"
         )
         with self.assertRaises(TypeAnalysisError) as caught:
             TypeChecker().analyze(Parser(Lexer(source).tokenize()).parse())
