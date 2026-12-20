@@ -189,5 +189,27 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2001")
 
 
+    def test_equality_handles_separately_allocated_self_referential_arrays(self):
+        source = (
+            "let left = [null]\n"
+            "left[0] = left\n"
+            "let right = [null]\n"
+            "right[0] = right\n"
+            "print(left == right)\n"
+            "print(left != right)"
+        )
+        self.assertEqual(self.execute(source), ["true", "false"])
+
+    def test_equality_detects_differences_inside_cyclic_arrays(self):
+        source = (
+            "let left = [null, 1]\n"
+            "left[0] = left\n"
+            "let right = [null, 2]\n"
+            "right[0] = right\n"
+            "print(left == right)\n"
+            "print(left != right)"
+        )
+        self.assertEqual(self.execute(source), ["false", "true"])
+
 if __name__ == "__main__":
     unittest.main()
