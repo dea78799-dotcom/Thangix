@@ -1340,6 +1340,27 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
 
 
+    def test_rebinding_captured_collection_clears_old_alias_provenance(self):
+        source = (
+            'let values = [1]\\n'
+            'fn get_values() { return values }\\n'
+            'let alias = get_values()\\n'
+            'if true {\\n'
+            '  fn forward() { return alias }\\n'
+            '  values = [2]\\n'
+            '  let result = forward()\\n'
+            '  push(result, "text")\\n'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+        self.assertEqual(
+            checker.scope.get("alias"),
+            array_of(union_of(INT, STRING)),
+        )
+
+
 class TypeCheckerRobustnessTests(unittest.TestCase):
     def test_nested_type_error_reports_exact_statement_location(self):
         source = (
