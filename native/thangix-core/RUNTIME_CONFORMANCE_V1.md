@@ -15,24 +15,35 @@ compiler. Python remains the behavioral reference and default runtime.
 - The shared-library path is explicit (`THANGIX_NATIVE_LIBRARY` or a function
   argument); the bridge never searches the working directory for native code.
 - Unsupported expressions remain on the Python interpreter.
-- Native execution errors are surfaced to the caller. Automatic fallback and
-  CLI selection are intentionally deferred until conformance coverage is broader.
+- Native errors other than the dedicated arithmetic-overflow status are
+  surfaced to the caller; they are never converted into fallback results.
+
+## Overflow compatibility
+
+- The Python runtime supports integers up to its configured 4096-bit value
+  limit; the Rust VM uses checked signed 64-bit arithmetic.
+- The C ABI reports checked arithmetic overflow with the dedicated status
+  `THANGIX_EXEC_ARITHMETIC_OVERFLOW` (13), distinct from malformed bytecode,
+  step-limit exhaustion, and other VM errors.
+- `execute_expression_compatible` falls back to Python for compile-time
+  incompatibilities (including literals outside i64) and this specific runtime
+  overflow status.
+- The native compiler special-cases the signed i64 minimum literal so that
+  `-9223372036854775808` is representable even though its positive magnitude
+  is not an i64 value.
+- The accepted native expression subset contains only literals and pure
+  unary/binary operations. Consequently, an overflow cannot occur after a
+  partial external side effect; Python can safely evaluate the original AST.
+- Generic native errors, ABI/load failures, and step-limit errors are not
+  silently retried in Python.
 
 ## Verification
 
-The Rust CI job builds the shared library and runs
-`tests/test_native_runtime.py` against it. The test compares native results
-with `Interpreter.evaluate` for arithmetic, comparisons, equality, boolean
-negation, and short-circuit logic.
+The Rust CI job builds the shared library, runs Rust unit/ABI tests, and runs
+the Python-to-Rust conformance suite against that freshly built library.
+Coverage includes i64 boundaries, addition/subtraction/multiplication overflow,
+the signed minimum literal, and exact Python fallback results.
 
-The ordinary Python test matrix skips this integration test when no native
+The ordinary Python test matrix skips native integration tests when no native
 library path is configured. A skipped test is not counted as native-runtime
 verification.
-
-## Known semantic boundary
-
-The Python runtime supports integers up to its configured 4096-bit value limit.
-The v1 native VM uses checked signed 64-bit integers. Expressions that overflow
-i64 must not be silently treated as semantically equivalent. This test suite
-currently covers only values representable in i64; overflow policy and a safe
-Python fallback are a separate compatibility task.
