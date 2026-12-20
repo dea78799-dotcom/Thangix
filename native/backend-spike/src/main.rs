@@ -860,6 +860,30 @@ mod tests {
         }
 
         #[test]
+        fn mixed_bool_and_i64_arguments_preserve_abi_order() {
+            let code = [
+                instruction(vm::Opcode::LoadLocal, 0),
+                instruction(vm::Opcode::JumpIfFalse, 6),
+                instruction(vm::Opcode::LoadLocal, 1),
+                instruction(vm::Opcode::ConstInt, 10),
+                instruction(vm::Opcode::Add, 0),
+                instruction(vm::Opcode::Jump, 9),
+                instruction(vm::Opcode::LoadLocal, 1),
+                instruction(vm::Opcode::ConstInt, 10),
+                instruction(vm::Opcode::Sub, 0),
+                instruction(vm::Opcode::Halt, 0),
+            ];
+            for enabled in [false, true] {
+                assert_parameterized_program_parity(
+                    &format!("mixed bool/i64 ABI arguments enabled={enabled}"),
+                    &code,
+                    &[ir::ValueType::Bool, ir::ValueType::I64],
+                    &[NativeArgument::Bool(enabled), NativeArgument::I64(32)],
+                );
+            }
+        }
+
+        #[test]
         fn null_output_pointer_returns_invalid_argument_without_crashing() {
             let code = [
                 instruction(vm::Opcode::ConstInt, 77),
