@@ -84,6 +84,15 @@ class StandardLibrarySignatureContractTests(unittest.TestCase):
     def test_builtin_signature_names_match_runtime_dispatch(self):
         self.assertEqual(set(BUILTINS), set(BUILTIN_FUNCTION_NAMES))
 
+    def test_builtin_print_runtime_enforces_signature_maximum(self):
+        source = "print(" + ",".join("1" for _ in range(10001)) + ")"
+        from thangix.cli import run_source
+        from thangix.runtime import RuntimeErrorThangix
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            run_source(source, output=lambda _value: None)
+        self.assertEqual(caught.exception.code, "E2005")
+
 
 if __name__ == "__main__":
     unittest.main()
