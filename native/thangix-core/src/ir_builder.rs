@@ -890,6 +890,17 @@ mod tests {
             build_ir_with_params(&input, &[ValueType::Unit]),
             Err(BuildError::UnsupportedFunctionParameterType { index: 0 })
         );
+
+        let mut bool_operation = program(&[
+            (Opcode::LoadLocal, 0),
+            (Opcode::Not, 0),
+            (Opcode::Halt, 0),
+        ]);
+        bool_operation.local_count = 1;
+        assert!(matches!(
+            build_ir_with_params(&bool_operation, &[ValueType::I64]),
+            Err(BuildError::TypeMismatch { instruction: 1 })
+        ));
     }
 
     #[test]
