@@ -1034,9 +1034,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_nested_collection_return_from_parameter_invalidates_parent_binding(self):
         source = (
-            'fn get_row(matrix) { return matrix[0] }\\n'
-            'let matrix = [[1]]\\n'
-            'let row = get_row(matrix)\\n'
+            'fn get_row(matrix) { return matrix[0] }\n'
+            'let matrix = [[1]]\n'
+            'let row = get_row(matrix)\n'
             'push(row, "text")'
         )
         checker = TypeChecker()
@@ -1046,10 +1046,10 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_nested_collection_return_from_parameter_through_helper_invalidates_parent(self):
         source = (
-            'fn get_row(matrix) { return matrix[0] }\\n'
-            'fn forward(matrix) { return get_row(matrix) }\\n'
-            'let matrix = [[1]]\\n'
-            'let row = forward(matrix)\\n'
+            'fn get_row(matrix) { return matrix[0] }\n'
+            'fn forward(matrix) { return get_row(matrix) }\n'
+            'let matrix = [[1]]\n'
+            'let row = forward(matrix)\n'
             'push(row, "text")'
         )
         checker = TypeChecker()
@@ -1059,9 +1059,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_nested_collection_return_from_local_binding_is_fresh(self):
         source = (
-            'let values = [1]\\n'
-            'fn fresh_row() { let local = [[2]]\\n return local[0] }\\n'
-            'let row = fresh_row()\\n'
+            'let values = [1]\n'
+            'fn fresh_row() { let local = [[2]]\n return local[0] }\n'
+            'let row = fresh_row()\n'
             'push(row, "text")'
         )
         checker = TypeChecker()
