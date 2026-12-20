@@ -46,3 +46,10 @@ The x86-64 parity harness now compiles a C11 caller with -Wall, -Wextra, and -We
 ## C ABI invalid-argument safety v1
 
 The private one-pointer entry point validates its output pointer before entering the lowered IR. A null pointer returns status 14 and does not execute the function body or write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness tests null-pointer rejection at both -O0 and -O2; this remains a private test ABI contract, not a public or production runtime interface.
+
+
+## Typed native function arguments v1
+
+The isolated Verified IR now carries a typed function signature for I64 and Bool inputs. The THXB IR builder can map read-only local slots to those parameters; StoreLocal, Unit parameters, and signature/local-count mismatches remain rejected. The VM exposes execute_with_args to initialize the same input slots for differential testing, while the existing execute API retains its uninitialized-local behavior.
+
+The private x86-64 C ABI is int32_t fn(int64_t *output, typed_args...). It supports up to five I64/Bool input arguments; Bool uses the C bool type and an 8-bit Cranelift value. Lowering forwards the output pointer and every function argument through CFG edges and checked-arithmetic continuation blocks. The executable parity tests compare VM and generated code at -O0 and -O2, including Bool inputs and CFG forwarding. This is still an isolated x86-64 Linux backend spike, not a public runtime ABI or evidence of AArch64 execution.
