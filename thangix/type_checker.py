@@ -1468,6 +1468,12 @@ class TypeChecker:
                         continue
                     name, declaration = functions[index]
                     inferred = self._infer_return_type(declaration)
+                    binding = self.scope._binding_scope(name)
+                    if binding is not None:
+                        if self._last_return_alias_summary is None:
+                            binding.function_return_aliases.pop(name, None)
+                        else:
+                            binding.function_return_aliases[name] = self._last_return_alias_summary
                     current = self.scope.get(name)
                     if inferred == UNKNOWN:
                         continue
@@ -1881,16 +1887,28 @@ class TypeChecker:
                 results.append(NULL)
                 self._active_return_aliases.append(None)
             aliases = self._active_return_aliases
+            recursive_aliases = [
+                item for item in aliases
+                if isinstance(item, tuple) and item[0] == "recursive"
+            ]
+            resolved_aliases = [
+                item for item in aliases
+                if not (isinstance(item, tuple) and item[0] == "recursive")
+            ]
             known_aliases = []
-            for item in aliases:
+            for item in resolved_aliases:
                 if item is not None and item not in known_aliases:
                     known_aliases.append(item)
-            self._last_return_alias_summary = (
-                aliases[0]
-                if aliases and aliases[0] is not None and all(item == aliases[0] for item in aliases)
-                else ("ambiguous", tuple(known_aliases)) if known_aliases
-                else None
-            )
+            if recursive_aliases and not resolved_aliases:
+                self._last_return_alias_summary = None
+            else:
+                self._last_return_alias_summary = (
+                    resolved_aliases[0]
+                    if resolved_aliases and resolved_aliases[0] is not None
+                    and all(item == resolved_aliases[0] for item in resolved_aliases)
+                    else ("ambiguous", tuple(known_aliases)) if known_aliases
+                    else None
+                )
             return union_of(*results)
         finally:
             self._active_return_captured_binding_ids = previous_captured
@@ -1935,7 +1953,7 @@ class TypeChecker:
                             results.append(value_type)
                             self._active_return_aliases.append(alias_source)
                         else:
-                            self._active_return_aliases.append(("unknown", None))
+                            self._active_return_aliases.append(("recursive", node.value.name))
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
