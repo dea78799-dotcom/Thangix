@@ -164,7 +164,13 @@ fn transfer_types(
                 require_type(pop_type(&mut stack, pc)?, ValueType::Bool, pc)?;
                 let target = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                merge_stack(incoming, queue, instruction_to_block[target], &stack)?;
+                merge_stack(
+                    incoming,
+                    queue,
+                    instruction_to_block[target],
+                    &stack,
+                    total_params,
+                )?;
                 let fallthrough = pc + 1;
                 if fallthrough >= code.len() {
                     return Err(BuildError::InvalidControlFlow { instruction: pc });
