@@ -43,7 +43,11 @@ def _scoped_dependencies(function, builtins, method_receiver):
             return
         for node in _iter_nodes(expression):
             if isinstance(node, ast.Call):
-                if node.name not in builtins and node.name not in shadowed and node.name not in assigned:
+                if (
+                    node.name not in builtins
+                    and node.name not in shadowed
+                    and node.name not in assigned
+                ):
                     yield node.name
             elif (
                 method_receiver is not None
@@ -128,7 +132,9 @@ def function_dependency_plan(functions, builtins, *, method_receiver=None):
     reverse = [set() for _ in functions]
 
     for index, (_, declaration) in enumerate(functions):
-        for target_name in _scoped_dependencies(declaration, builtins, method_receiver):
+        for target_name in _scoped_dependencies(
+            declaration, builtins, method_receiver
+        ):
             target = name_to_index.get(target_name)
             if target is None:
                 continue
