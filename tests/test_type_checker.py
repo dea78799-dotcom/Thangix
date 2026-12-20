@@ -1092,5 +1092,20 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("values"), ANY)
 
 
+    def test_ambiguous_return_invalidation_clears_alias_provenance(self):
+        source = (
+            'let values = [1]\n'
+            'let copy = values\n'
+            'fn choose(flag) { if flag { return values } else { return [2] } }\n'
+            'let result = choose(true)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("copy"), ANY)
+        self.assertNotIn("copy", checker.scope.binding_alias_sources)
+
+
 if __name__ == "__main__":
     unittest.main()
