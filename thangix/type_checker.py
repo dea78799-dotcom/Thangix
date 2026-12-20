@@ -795,6 +795,10 @@ class TypeChecker:
             return
         if isinstance(expression, ast.Index):
             alias_source = self._collection_alias_source(expression)
+            if self._active_return_parameter_ids is not None and alias_source is not None:
+                self.scope.detach_alias(name)
+                self.scope.set_alias_source(name, alias_source)
+                return
             root = expression.collection
             while isinstance(root, ast.Index):
                 root = root.collection
@@ -809,6 +813,10 @@ class TypeChecker:
             return
         if isinstance(expression, ast.Get):
             alias_source = self._collection_alias_source(expression)
+            if self._active_return_parameter_ids is not None and alias_source is not None:
+                self.scope.detach_alias(name)
+                self.scope.set_alias_source(name, alias_source)
+                return
             self._invalidate_struct_field(expression.name)
             self.scope.assign_exact(name, ANY)
             self.scope.detach_alias(name)
