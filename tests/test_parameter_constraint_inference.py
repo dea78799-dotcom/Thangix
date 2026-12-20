@@ -192,6 +192,18 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
         self.assertIs(checker.scope.get("format").parameters[0], UNKNOWN)
 
+    def test_recursive_helper_mutation_effects_reach_callers(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn first(values) { second(values) }\n'
+            'fn second(values) { first(values)\n push(values, 1) }\n'
+            'fn format(values) { let text = string.join("", values)\n'
+            'first(values)\n return text }'
+        )
+        self.assertIs(checker.scope.get("first").parameters[0], UNKNOWN)
+        self.assertIs(checker.scope.get("second").parameters[0], UNKNOWN)
+        self.assertIs(checker.scope.get("format").parameters[0], UNKNOWN)
+
 
     def test_dictionary_index_infers_string_parameter(self):
         checker = self.analyze(
