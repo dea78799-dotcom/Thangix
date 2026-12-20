@@ -985,5 +985,22 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("values"), array_of(INT))
 
 
+    def test_ambiguous_alias_invalidation_respects_shadowed_binding_identity(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose(flag) { if flag { return first } else { return second } }\n'
+            'if true {\n'
+            '  let first = [3]\n'
+            '  let alias = choose(true)\n'
+            '  push(alias, "text")\n'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
