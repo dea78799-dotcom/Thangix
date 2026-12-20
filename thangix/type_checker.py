@@ -184,6 +184,33 @@ class TypeChecker:
                     name,
                     function_type(parameters, current.return_type),
                 )
+            for _ in range(len(recursive_functions) + 1):
+                previous_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in recursive_functions
+                )
+                for index in inference_order:
+                    if index not in recursive_functions:
+                        continue
+                    name, declaration = active_functions[index]
+                    current = self.scope.get(name)
+                    parameters = self._infer_parameter_types(declaration)
+                    self.scope.assign_exact(
+                        name,
+                        function_type(parameters, current.return_type),
+                    )
+                current_effects = tuple(
+                    (
+                        active_functions[index][0],
+                        self.scope.function_mutations.get(active_functions[index][0], ()),
+                    )
+                    for index in recursive_functions
+                )
+                if current_effects == previous_effects:
+                    break
             self._infer_recursive_functions(
                 active_functions,
                 inference_order,
