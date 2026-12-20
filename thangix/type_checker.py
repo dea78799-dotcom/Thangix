@@ -474,29 +474,56 @@ class TypeChecker:
         finally:
             self.scope = previous
 
-    def _collect_returns(self, block):
+    def _collect_returns(self, block, *, create_scope=False):
+        previous = self.scope
+        if create_scope:
+            self.scope = TypeScope(previous)
         results = []
-        for wrapped in block.statements:
-            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
-            previous = self.location
-            if isinstance(wrapped, ast.Located):
-                self.location = (wrapped.line, wrapped.column)
-            try:
-                if isinstance(node, ast.Return):
-                    results.append(NULL if node.value is None else self._expression(node.value))
-                elif isinstance(node, ast.Block):
-                    results.extend(self._collect_returns(node))
-                elif isinstance(node, ast.If):
-                    results.extend(self._collect_returns(node.then_branch))
-                    if node.else_branch is not None:
-                        results.extend(self._collect_returns(node.else_branch))
-                elif isinstance(node, (ast.While, ast.For)):
-                    results.extend(self._collect_returns(node.body))
-                elif isinstance(node, ast.TryCatch):
-                    results.extend(self._collect_returns(node.try_branch))
-                    results.extend(self._collect_returns(node.catch_branch))
-            finally:
-                self.location = previous
+        try:
+            for wrapped in block.statements:
+                node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+                previous_location = self.location
+                if isinstance(wrapped, ast.Located):
+                    self.location = (wrapped.line, wrapped.column)
+                try:
+                    if isinstance(node, ast.Return):
+                        results.append(NULL if node.value is None else self._expression(node.value))
+                    elif isinstance(node, ast.Block):
+                        results.extend(self._collect_returns(node, create_scope=True))
+                    elif isinstance(node, ast.If):
+                        self._expression(node.condition)
+                        results.extend(self._collect_returns(node.then_branch, create_scope=True))
+                        if node.else_branch is not None:
+                            results.extend(self._collect_returns(node.else_branch, create_scope=True))
+                    elif isinstance(node, ast.While):
+                        self._expression(node.condition)
+                        results.extend(self._collect_returns(node.body, create_scope=True))
+                    elif isinstance(node, ast.For):
+                        iterable_type = self._expression(node.iterable)
+                        loop_scope = TypeScope(self.scope)
+                        loop_scope.define(node.name, self._iterable_item_type(iterable_type))
+                        outer_scope = self.scope
+                        self.scope = loop_scope
+                        try:
+                            results.extend(self._collect_returns(node.body))
+                        finally:
+                            self.scope = outer_scope
+                    elif isinstance(node, ast.TryCatch):
+                        results.extend(self._collect_returns(node.try_branch, create_scope=True))
+                        catch_scope = TypeScope(self.scope)
+                        catch_scope.define(node.catch_name, ANY)
+                        outer_scope = self.scope
+                        self.scope = catch_scope
+                        try:
+                            results.extend(self._collect_returns(node.catch_branch))
+                        finally:
+                            self.scope = outer_scope
+                    else:
+                        self._statement(node)
+                finally:
+                    self.location = previous_location
+        finally:
+            self.scope = previous
         return results
 
     def _block_always_returns(self, block):
