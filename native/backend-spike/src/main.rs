@@ -372,8 +372,10 @@ mod tests {
                 concat!(
                     "#include <stdint.h>\n",
                     "#include <stdio.h>\n",
+                    "#include <unistd.h>\n",
                     "extern int32_t thangix_spike_answer(int64_t *output);\n",
                     "int main(void) {\n",
+                    "    alarm(2);\n",
                     "    int64_t output = 0;\n",
                     "    int32_t status = thangix_spike_answer(&output);\n",
                     "    printf(\"%d %lld\\n\", status, (long long)output);\n",
@@ -424,6 +426,7 @@ mod tests {
         }
 
         fn assert_program_parity(name: &str, code: &[vm::Instruction]) {
+            eprintln!("native parity case: {name}");
             let bytes = encode_thxb(code);
             let decoded = bytecode::decode_program(&bytes).expect("decode THXB test program");
             let vm_result = vm::execute(
