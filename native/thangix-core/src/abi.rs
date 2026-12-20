@@ -12,6 +12,7 @@ pub const EXEC_STATUS_INVALID_BUDGET: i32 = 3;
 pub const EXEC_STATUS_INVALID_BYTECODE: i32 = 10;
 pub const EXEC_STATUS_STEP_LIMIT: i32 = 11;
 pub const EXEC_STATUS_VM_ERROR: i32 = 12;
+pub const EXEC_STATUS_ARITHMETIC_OVERFLOW: i32 = 13;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -25,6 +26,7 @@ pub struct ThangixExecutionResult {
 fn map_vm_error(error: VmError) -> i32 {
     match error {
         VmError::StepLimitExceeded => EXEC_STATUS_STEP_LIMIT,
+        VmError::ArithmeticOverflow => EXEC_STATUS_ARITHMETIC_OVERFLOW,
         _ => EXEC_STATUS_VM_ERROR,
     }
 }
