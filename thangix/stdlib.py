@@ -695,6 +695,7 @@ class StandardModule:
 
     def _call_io(self, name, arguments):
         if name == "print":
+            _arity("io.print", arguments, 0, 10000)
             try:
                 self.output(" ".join(self.stringify(value) for value in arguments))
             except OSError:
