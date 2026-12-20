@@ -1181,5 +1181,18 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertIs(checker.scope.get("values"), ANY)
 
+
+    def test_nested_index_assignment_mutation_invalidates_caller_aliases(self):
+        source = (
+            'fn replace_nested(items) { items[0][0] = "text" }\n'
+            'let values = [[1]]\n'
+            'let sibling = values\n'
+            'replace_nested(values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
 if __name__ == "__main__":
     unittest.main()
