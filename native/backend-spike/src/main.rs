@@ -112,6 +112,31 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_ir_before_object_emission() {
+        let mut undefined_return = sample_ir();
+        undefined_return.blocks[0].terminator = Some(ir::Terminator::Return {
+            value: Some(ir::ValueId(99)),
+        });
+        assert!(matches!(
+            undefined_return.verify(),
+            Err(ir::VerifyError::UndefinedValue(ir::ValueId(99)))
+        ));
+        assert!(emit_object_for(&undefined_return).is_err());
+
+        let mut mismatched_return = sample_ir();
+        mismatched_return.result_type = ir::ValueType::Bool;
+        assert!(matches!(
+            mismatched_return.verify(),
+            Err(ir::VerifyError::TypeMismatch {
+                value: ir::ValueId(2),
+                expected: ir::ValueType::Bool,
+                actual: ir::ValueType::I64,
+            })
+        ));
+        assert!(emit_object_for(&mismatched_return).is_err());
+    }
+
+    #[test]
     fn emits_object_for_overflowing_ir_without_executing_it() {
         let mut source = sample_ir();
         source.blocks[0].instructions[0].kind = ir::InstructionKind::ConstI64(i64::MAX);
@@ -357,7 +382,11 @@ mod tests {
             bytes
         }
 
-        fn run_native(source: &ir::Function) -> (i32, i64) {
+        fn run_native(source: &ir::Function) -> (i32, i64, u64, u64) {
+            const INITIAL_OUTPUT: i64 = -1_234_567_890_123_456_789;
+            const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
+            const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
+
             let directory = TestDirectory::new();
             let object_path = directory.0.join("generated.o");
             let runner_path = directory.0.join("runner.c");
@@ -370,15 +399,19 @@ mod tests {
             fs::write(
                 &runner_path,
                 concat!(
+                    "#include <stddef.h>\n",
                     "#include <stdint.h>\n",
                     "#include <stdio.h>\n",
                     "#include <unistd.h>\n",
+                    "struct guarded_output { uint64_t before; int64_t value; uint64_t after; };\n",
+                    "_Static_assert(offsetof(struct guarded_output, value) == 8, \"output offset\");\n",
+                    "_Static_assert(offsetof(struct guarded_output, after) == 16, \"after guard offset\");\n",
                     "extern int32_t thangix_spike_answer(int64_t *output);\n",
                     "int main(void) {\n",
                     "    alarm(2);\n",
-                    "    int64_t output = 0;\n",
-                    "    int32_t status = thangix_spike_answer(&output);\n",
-                    "    printf(\"%d %lld\\n\", status, (long long)output);\n",
+                    "    struct guarded_output output = { UINT64_C(0x1122334455667788), INT64_C(-1234567890123456789), UINT64_C(0x8877665544332211) };\n",
+                    "    int32_t status = thangix_spike_answer(&output.value);\n",
+                    "    printf(\"%d %lld %llu %llu\\n\", status, (long long)output.value, (unsigned long long)output.before, (unsigned long long)output.after);\n",
                     "    return 0;\n",
                     "}\n",
                 ),
@@ -421,8 +454,20 @@ mod tests {
                 .expect("native runner emits result")
                 .parse::<i64>()
                 .expect("native result is an integer");
-            assert!(fields.next().is_none(), "native runner emits exactly two fields");
-            (status, value)
+            let guard_before = fields
+                .next()
+                .expect("native runner emits leading guard")
+                .parse::<u64>()
+                .expect("leading guard is an unsigned integer");
+            let guard_after = fields
+                .next()
+                .expect("native runner emits trailing guard")
+                .parse::<u64>()
+                .expect("trailing guard is an unsigned integer");
+            assert!(fields.next().is_none(), "native runner emits exactly four fields");
+            assert_eq!(guard_before, GUARD_BEFORE, "native output pointer overwrote the leading guard");
+            assert_eq!(guard_after, GUARD_AFTER, "native output pointer overwrote the trailing guard");
+            (status, value, guard_before, guard_after)
         }
 
         fn format_thxb_hex(bytes: &[u8]) -> String {
@@ -442,7 +487,9 @@ mod tests {
             );
             let source = ir_builder::build_ir(&decoded)
                 .unwrap_or_else(|error| panic!("{case}: build verified IR: {error:?}"));
-            let (native_status, native_value) = run_native(&source);
+            let (native_status, native_value, guard_before, guard_after) = run_native(&source);
+            assert_eq!(guard_before, 0x1122_3344_5566_7788, "{case}: leading ABI guard");
+            assert_eq!(guard_after, 0x8877_6655_4433_2211, "{case}: trailing ABI guard");
 
             match vm_result {
                 Ok(result) => {
@@ -450,12 +497,17 @@ mod tests {
                     let expected = match result.value {
                         Some(vm::Value::Int(value)) => value,
                         Some(vm::Value::Bool(value)) => if value { 1 } else { 0 },
-                        None => 0,
+                        None => -1_234_567_890_123_456_789,
                     };
-                    assert_eq!(native_value, expected, "{case}: native result");
+                    assert_eq!(native_value, expected, "{case}: native result / ABI output slot");
                 }
                 Err(vm::VmError::ArithmeticOverflow) => {
                     assert_eq!(native_status, 13, "{case}: overflow status");
+                    assert_eq!(
+                        native_value,
+                        -1_234_567_890_123_456_789,
+                        "{case}: overflow must not publish a partial result"
+                    );
                 }
                 other => panic!("{case}: unexpected VM result: {other:?}"),
             }
