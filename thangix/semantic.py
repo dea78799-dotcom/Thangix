@@ -79,13 +79,21 @@ class SemanticAnalyzer:
         try:
             for statement in block.statements:
                 self._statement(statement)
-            for declaration, method, location in pending:
-                previous_location = self.location
-                self.location = location
-                try:
-                    self._function(declaration, method=method)
-                finally:
-                    self.location = previous_location
+
+            if len(self.pending_functions) > 1:
+                parent_pending = self.pending_functions[-2]
+                parent_pending.extend(pending)
+            else:
+                for declaration, method, location, defining_scope in pending:
+                    previous_location = self.location
+                    previous_scope = self.scope
+                    self.location = location
+                    self.scope = defining_scope
+                    try:
+                        self._function(declaration, method=method)
+                    finally:
+                        self.scope = previous_scope
+                        self.location = previous_location
         finally:
             self.pending_functions.pop()
             self.scope = previous
@@ -132,11 +140,11 @@ class SemanticAnalyzer:
             self._expression(node.value)
         elif isinstance(node, ast.Function):
             self._define_name(node.name)
-            self.pending_functions[-1].append((node, False, self.location))
+            self.pending_functions[-1].append((node, False, self.location, self.scope))
         elif isinstance(node, ast.Struct):
             self._define_name(node.name)
             for method in node.methods:
-                self.pending_functions[-1].append((method, True, self.location))
+                self.pending_functions[-1].append((method, True, self.location, self.scope))
         elif isinstance(node, ast.Return):
             if self.function_depth == 0:
                 self._fail("'return' can only be used inside a function", "E5002",
