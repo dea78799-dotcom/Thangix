@@ -259,7 +259,7 @@ reviewed module-management feature is introduced.
 
 ## Built-in function
 
-- `print(value, ...)`: writes values separated by spaces.
+- `print(value, ...)`: writes values separated by spaces; accepts at most 10,000 arguments.
 - `len(value)`: returns the number of elements in an array, characters in a string, or key-value pairs in a dictionary.
 - `push(array, value)`: appends a value and returns the new array length.
 - `pop(array)`: removes and returns the last element; empty arrays raise a runtime error.
