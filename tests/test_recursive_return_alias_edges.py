@@ -37,8 +37,9 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
             'push(alias, "text")'
         )
         checker = analyze(source)
-        self.assertIs(checker.scope.get("first_values"), ANY)
-        self.assertIs(checker.scope.get("second_values"), ANY)
+        diagnostic = repr(checker.scope.function_return_aliases)
+        self.assertIs(checker.scope.get("first_values"), ANY, diagnostic)
+        self.assertIs(checker.scope.get("second_values"), ANY, diagnostic)
 
     def test_recursive_function_without_concrete_base_return_stays_unknown(self):
         source = (
