@@ -1,0 +1,42 @@
+# Type System v1 — Acceptance Matrix
+
+**Candidate revision:** `b4ed5ab49bb1b59eaabf03bd844fc9397e06cbf1`  
+**Status:** Implementation candidate; not accepted for release.  
+**Scope:** Static analysis only. Runtime compatibility and Android/Termux validation remain release gates.
+
+This matrix separates implemented behavior from release acceptance. A passing unit suite does not by itself prove every language rule or platform behavior.
+
+| Area | Acceptance criterion | Evidence in repository | Status |
+|---|---|---|---|
+| Type model | Primitive, composite, nominal, Function, Union, Any and Unknown representations are valid and immutable | `tests/test_types.py` | Covered |
+| Type-shape safety | Reject malformed composite shapes; cap type depth at 128; cap Union members at 64; preserve opaque extension kinds | `tests/test_types.py` | Covered |
+| Expression inference | Literals, arrays, dictionaries, operators and indexing infer conservative types | `tests/test_type_checker.py` | Covered |
+| Operator diagnostics | Known incompatible operands produce stable diagnostics; Any/Unknown remain permissive | `tests/test_type_checker.py` | Covered |
+| Assignment and mutation | Reassignment and indexed writes widen or invalidate types without unsound narrowing | `tests/test_type_checker.py` | Covered |
+| Alias identity | Direct aliases, rebinding, sibling widening, captured returns, parameter forwarding and shadowed bindings preserve or invalidate provenance conservatively | `tests/test_type_checker.py` | Covered |
+| Function inference | Arity, parameter constraints, return unions, fallthrough Null, unreachable returns and recursive base cases | `tests/test_type_checker.py` | Covered |
+| Mutation effects | Mutating user functions, forwarding helpers, indexed writes, struct methods and struct-valued arguments invalidate caller-visible state conservatively | `tests/test_type_checker.py` | Covered |
+| Dynamic dispatch | Unknown/Any callees invalidate mutable collection arguments and tracked aliases | `tests/test_type_checker.py` | Covered on current candidate |
+| Struct fields | Field inference and mutation through instances, parameters, methods and array-selected instances | `tests/test_struct_field_inference.py`, `tests/test_type_checker.py` | Covered |
+| Built-in contracts | Runtime registry and static signatures agree on names, arity and sampled return categories | `tests/test_stdlib_signature_contract.py` | Covered |
+| Standard-library contracts | Module/member inventory, arity, constants and sampled return categories match runtime | `tests/test_stdlib_signature_contract.py` | Covered |
+| Diagnostics | Stable type errors include source locations; recursion exhaustion becomes E5198 | `tests/test_type_checker.py` | Covered |
+| Semantic Core ordering | CLI check pipeline runs Semantic Core before TypeChecker and preserves semantic diagnostics | Existing Semantic Core and CLI tests; final cross-pass audit still required | Pending final audit |
+| Non-execution guarantee | Type analysis never invokes runtime built-ins, filesystem, input, network or provider callbacks | Design requirement; needs explicit adversarial instrumentation coverage across all call paths | Pending |
+| Runtime compatibility | Normal execution behavior and existing examples remain unchanged by opt-in checking | Full regression suite and examples; broader before/after behavior review remains required | Pending final review |
+| Platform validation | Full suite and examples execute on Android/Termux using the supported device/runtime configuration | No physical-device run recorded for this candidate | Pending |
+| Release integration | Stacked changes are reviewed together and accepted on the intended base branch | PR #40 prerequisite and PR #65 Draft | Pending; do not merge |
+
+## Required release gates
+
+1. Complete the Semantic Core → TypeChecker pipeline audit, including error ordering and unsupported AST-node handling.
+2. Add explicit instrumentation tests proving type analysis does not execute built-ins or external side effects.
+3. Review all mutable alias invalidation paths for stale provenance after scope exit, rebinding, and dynamic dispatch.
+4. Run GitHub Actions on the exact final head across supported Python/OS targets.
+5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
+6. Review compatibility and diagnostics documentation against the implemented behavior.
+7. Obtain explicit approval before merging. This PR must remain Draft until the user authorizes the merge.
+
+## Current CI evidence
+
+The candidate revision `b4ed5ab49bb1b59eaabf03bd844fc9397e06cbf1` passed GitHub Actions Run #222 (ID `50598397231`): Python 3.10/Ubuntu, Python 3.12/Ubuntu, and Python 3.12/Windows; each environment ran 495 unit tests and all 11 `.thx` examples. This is CI evidence only, not Android/Termux validation.
