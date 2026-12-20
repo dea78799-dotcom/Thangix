@@ -155,7 +155,13 @@ fn transfer_types(
             Opcode::Jump => {
                 let target = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                merge_stack(incoming, queue, instruction_to_block[target], &stack, total_params)?;
+                merge_stack(
+                    incoming,
+                    queue,
+                    instruction_to_block[target],
+                    &stack,
+                    total_params,
+                )?;
                 return Ok(());
             }
             Opcode::JumpIfFalse => {
@@ -173,7 +179,13 @@ fn transfer_types(
                 if fallthrough >= code.len() {
                     return Err(BuildError::InvalidControlFlow { instruction: pc });
                 }
-                merge_stack(incoming, queue, instruction_to_block[fallthrough], &stack, total_params)?;
+                merge_stack(
+                    incoming,
+                    queue,
+                    instruction_to_block[fallthrough],
+                    &stack,
+                    total_params,
+                )?;
                 return Ok(());
             }
             Opcode::Halt => return Ok(()),
@@ -189,7 +201,13 @@ fn transfer_types(
     if range.end >= code.len() {
         return Err(BuildError::InvalidControlFlow { instruction: last });
     }
-    merge_stack(incoming, queue, instruction_to_block[range.end], &stack, total_params)
+    merge_stack(
+        incoming,
+        queue,
+        instruction_to_block[range.end],
+        &stack,
+        total_params,
+    )
 }
 
 fn next_value(next: &mut u32) -> Result<ValueId, BuildError> {
