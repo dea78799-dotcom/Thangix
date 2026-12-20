@@ -55,14 +55,19 @@ def _values_equal(left, right):
 
         if isinstance(current_left, list):
             pending.extend(zip(current_left, current_right))
-            continue
+        else:
+            if current_left.keys() != current_right.keys():
+                return False
+            pending.extend(
+                (current_left[key], current_right[key])
+                for key in current_left
+            )
 
-        if current_left.keys() != current_right.keys():
-            return False
-        pending.extend(
-            (current_left[key], current_right[key])
-            for key in current_left
-        )
+        if len(pending) > MAX_TOTAL_VALUE_ITEMS:
+            raise RuntimeErrorThangix(
+                "Collection equality exceeds 100000 pending comparison limit",
+                code="E2007",
+            )
 
     return True
 
