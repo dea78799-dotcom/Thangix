@@ -70,7 +70,7 @@ Union members must be deduplicated and deterministically ordered. Recursive type
 7. Struct fields are mutable and initialized to Null. The checker unions Null with statically known writes across the analyzed program. A write through an unresolved receiver, a dynamic method call, or an unresolved value invalidates the affected field type to Unknown; reads never assume that the initial Null is permanent.
 8. A for loop over Array<T> binds its loop variable as T; over String it binds String; over Dict<String, T> it binds String because dictionary iteration yields keys.
 9. A function's return type is the union of its explicit return-value types and Null when a path can fall through. Recursive return inference uses bounded, deterministic component iteration. Recursive calls with no concrete reachable return type remain Unknown; components with concrete base return paths infer their reachable return-type union.
-10. Function parameters remain Unknown in v1 unless a sound, deterministic inference rule is available. Do not infer a parameter type from one call site and silently treat it as a global contract.
+10. Function parameters remain Unknown unless the function body supplies sound, deterministic constraints. Supported constraints include numeric operators, a known peer operand for string/numeric addition and ordered comparison, integer index positions, and reviewed built-in, module, or already-inferred user-function signatures. Constraints are intersected; conflicting or mutable parameter uses fall back to Unknown. Call-site values alone never establish a global parameter contract.
 
 The checker must prefer a missed diagnostic over a diagnostic that rejects a program whose runtime behavior may be valid. Runtime validation remains authoritative.
 
@@ -98,7 +98,7 @@ The checker must not report division-by-zero as a type error; that is a value/ru
 - String indexing requires an Int index and returns String.
 - Dictionary indexing requires a String key and returns the dictionary value type.
 - Indexed assignment follows the same key/index rules. Collection bounds and missing dictionary keys remain runtime checks.
-- A known user function call checks argument count. Argument type checking is deferred until parameter types are declared or inferred soundly.
+- A known user function call checks argument count and validates arguments against parameter types inferred from sound body constraints. Parameters without reliable constraints remain Unknown.
 - A known struct constructor accepts zero arguments in the current language.
 - Inside a struct method, `self` has the enclosing `Struct<Name>` type. Declared field and method names are validated. Field reads use a conservative program-wide field type: the union of initial Null and statically known writes, or Unknown when unresolved writes or dynamic calls may mutate the field.
 - A known function call returns its inferred return type. Same-block acyclic direct calls are inferred in dependency-first order, independent of declaration order. Direct and mutual recursive dependency components remain Unknown; calls through aliases or unresolved dynamic references remain conservative.
@@ -181,7 +181,8 @@ No new type annotation syntax, generic syntax, casts, nullable operators, user-d
 ### Phase C — Calls and declarations
 - Infer struct and function symbols, function arity, and conservative return types.
 - Add the reviewed built-in signature table.
-- Keep unresolved parameters and unsupported standard-module members dynamic.
+- Infer parameter constraints only from operations and trusted signatures inside each function body; reject incompatible known call arguments.
+- Keep unresolved, conflicting, or mutable parameter uses and unsupported standard-module members dynamic.
 
 ### Phase D — CLI integration
 - Run type analysis only in the explicit check command, after Semantic Core.
