@@ -1,6 +1,6 @@
 # Function Return Inference v2 — Design
 
-**Status:** Implemented in the Type System v1 follow-up; validation pending  
+**Status:** Implemented; validation is tracked by the exact-head GitHub Actions run on PR #30  
 **Target:** Thangix Type System v1 follow-up  
 **Base:** Type System v1 behavior on `feature/type-system-v1-completion`  
 **Compatibility:** Static-analysis precision only; no parser, syntax, interpreter, or runtime semantic changes
@@ -139,7 +139,7 @@ The implementation must not share mutable `TypeScope.values` dictionaries betwee
 
 ## 9. Acceptance gates
 
-The implementation follows the dependency collector's AST coverage and conservative name-resolution rules above. The following acceptance gates remain required before the change is considered complete.
+The implementation follows the dependency collector's AST coverage and conservative name-resolution rules above. The implementation PR is considered validated only when the exact latest head passes every acceptance gate below.
 
 The implementation PR must include:
 1. Unit tests for graph components and deterministic dependency ordering.
