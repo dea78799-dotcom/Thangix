@@ -1,6 +1,6 @@
 # Thangix Type System v1 — Design
 
-**Status:** Partially implemented; full Type System v1 acceptance pending  
+**Status:** Implementation candidate; exact-head CI green; Android/Termux and final acceptance pending  
 **Target:** Thangix language v0.11 development  
 **Prerequisite:** Semantic Core v1  
 **Compatibility rule:** Existing runtime behavior and source syntax remain unchanged in the first implementation slice.
@@ -57,7 +57,7 @@ Int and Float remain distinct. Both are numeric for arithmetic. Python bool must
 
 Any and Unknown are permissive: the checker must not report a mismatch solely because a value has either type. They are not interchangeable with Null.
 
-Union members must be deduplicated and deterministically ordered. Recursive type traversal and union growth must be bounded so malformed or deeply nested input cannot cause unbounded analysis work.
+Union members must be deduplicated and deterministically ordered. Union growth is capped at 64 members; larger unions conservatively become Any. Composite type shapes are validated at construction, and nested type depth is capped at 128 levels. Opaque extension type kinds remain supported when they carry no malformed composite metadata. Type analysis converts Python recursion exhaustion into diagnostic E5198 rather than exposing an internal RecursionError.
 
 ## 4. Inference and mutation
 
@@ -116,7 +116,7 @@ The first implementation should use one declarative signature table shared by ty
 
 | Built-in | Accepted arguments | Result |
 |---|---|---|
-| print(...Any) | Any number of values | Null |
+| print(...Any) | 0 to 10,000 values | Null |
 | len(Array<T> or Dict<String,T> or String) | One supported collection/string | Int |
 | push(Array<T>, Any) | Array and value | Int |
 | pop(Array<T>) | One array | T |
@@ -135,7 +135,7 @@ Standard modules are trusted values, not arbitrary imports. Type information for
 
 Do not guess module signatures from names. Until a member's signature is documented and verified, treat its result as Any and avoid argument-type diagnostics for that member. Add modules incrementally, beginning with APIs whose contracts are already explicit in docs/STANDARD_LIBRARY.md.
 
-The metadata must describe arity, accepted argument types, result type, and whether the operation mutates an argument. It must not execute a module operation during analysis.
+The metadata must describe arity, accepted argument types, result type, and whether the operation mutates an argument. It must not execute a module operation during analysis. Contract tests compare runtime and static module/member inventories, arity limits, constants, and representative return values; they must be extended whenever a Standard Library API changes.
 
 ## 9. Diagnostics
 
