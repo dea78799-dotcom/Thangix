@@ -732,6 +732,47 @@ mod tests {
     }
 
     #[test]
+    fn rejects_mismatched_block_argument_count() {
+        let function = Function {
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![
+                BasicBlock {
+                    id: BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(5),
+                    }],
+                    terminator: Some(Terminator::Jump {
+                        target: BlockId(1),
+                        args: Vec::new(),
+                    }),
+                },
+                BasicBlock {
+                    id: BlockId(1),
+                    params: vec![BlockParam {
+                        value: ValueId(1),
+                        ty: ValueType::I64,
+                    }],
+                    instructions: Vec::new(),
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(1)),
+                    }),
+                },
+            ],
+        };
+        assert_eq!(
+            function.verify(),
+            Err(VerifyError::InvalidBlockArgumentCount {
+                target: BlockId(1),
+                expected: 1,
+                actual: 0
+            })
+        );
+    }
+
+    #[test]
     fn rejects_missing_terminators_and_bad_return_types() {
         let mut function = add_function();
         function.blocks[0].terminator = None;
