@@ -1039,6 +1039,18 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("matrix"), ANY)
         self.assertIs(checker.scope.get("row"), ANY)
 
+    def test_nested_captured_collection_return_through_local_alias_invalidates_parent(self):
+        source = (
+            'let matrix = [[1]]\\n'
+            'fn get_row() { let row = matrix[0]\\n return row }\\n'
+            'let row = get_row()\\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+
+
     def test_nested_collection_return_from_parameter_invalidates_parent_binding(self):
         source = (
             'fn get_row(matrix) { return matrix[0] }\n'
