@@ -964,7 +964,10 @@ class TypeChecker:
                 try:
                     if isinstance(node, ast.Let):
                         value_type = self._expression(node.initializer)
-                        if node.name in self._active_parameter_constraints:
+                        if (
+                            node.name in self._active_parameter_constraints
+                            and self.scope is self._active_parameter_scope
+                        ):
                             self._parameter_constraint_conflicts.add(node.name)
                         self.scope.define(node.name, value_type)
                     elif isinstance(node, ast.Assign):
