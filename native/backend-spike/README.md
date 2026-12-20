@@ -41,3 +41,8 @@ CI requires the emitted object to be ELF64, little-endian, x86-64, and relocatab
 ## C ABI conformance checks
 
 The x86-64 parity harness now compiles a C11 caller with -Wall, -Wextra, and -Werror. Compile-time assertions pin the status and value widths, output-slot alignment and offset, and exact function-pointer type (int32_t (*)(int64_t *)). The harness calls through that typed function pointer and checks both surrounding guard words. A focused optimized (-O2) matrix validates signed i64 results, Bool widening to 64-bit output, Unit preserving the output sentinel, and overflow status 13 preserving the output sentinel. This validates the current private one-pointer C ABI on x86-64 Linux; it is not a general ABI certification or evidence of execution on AArch64.
+
+
+## C ABI invalid-argument safety v1
+
+The private one-pointer entry point validates its output pointer before entering the lowered IR. A null pointer returns status 14 and does not execute the function body or write an output value. Status 13 remains reserved for checked arithmetic overflow. The x86-64 executable harness tests null-pointer rejection at both -O0 and -O2; this remains a private test ABI contract, not a public or production runtime interface.
