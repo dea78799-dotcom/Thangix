@@ -773,6 +773,7 @@ class TypeChecker:
             finally:
                 self.scope = previous
         elif isinstance(node, ast.Set):
+            self._mark_parameter_mutation(node.object)
             object_type = self._expression(node.object)
             if object_type.kind == "Struct":
                 if node.name not in self.struct_fields.get(object_type.name, set()):
@@ -987,7 +988,9 @@ class TypeChecker:
                     self._member_error(object_type.name, node.name)
                 method_signature = _FunctionSignature(signature.parameters, signature.return_type)
                 for index in self._method_mutation_effects.get((object_type.name, node.name), ()):
-                    if index < len(node.arguments):
+                    if index == -1:
+                        self._apply_mutation_effect(node.object)
+                    elif index < len(node.arguments):
                         self._apply_mutation_effect(node.arguments[index])
                 self._constrain_call_parameters(node.arguments, method_signature)
                 return self._check_signature(f"{object_type.name}.{node.name}", method_signature, argument_types)
@@ -1451,6 +1454,12 @@ class TypeChecker:
                 if node.name in scope.values:
                     if (
                         scope is self._active_parameter_scope
+                        and node.name == "self"
+                        and scope.values[node.name].kind == "Struct"
+                    ):
+                        return {"__self__"}
+                    if (
+                        scope is self._active_parameter_scope
                         and node.name in self._active_parameter_constraints
                     ):
                         return {node.name}
@@ -1657,6 +1666,8 @@ class TypeChecker:
                 if name in self._active_parameter_mutation_effects
             )
             if method:
+                if "__self__" in self._active_parameter_mutation_effects:
+                    mutated_indices = (-1, *mutated_indices)
                 self._method_mutation_effects[(struct_name, declaration.name)] = mutated_indices
             else:
                 previous_scope.function_mutations[declaration.name] = mutated_indices
