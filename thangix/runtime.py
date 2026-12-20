@@ -11,6 +11,38 @@ MAX_TOTAL_VALUE_ITEMS = 100_000
 MAX_TOTAL_VALUE_STRING_LENGTH = 1_000_000
 MAX_VALUE_NESTING_DEPTH = 100
 MAX_INTEGER_BITS = 4096
+
+
+def _values_equal(left, right, seen_pairs=None):
+    if type(left) is not type(right):
+        return False
+
+    if type(left) not in (list, dict):
+        return left == right
+
+    if seen_pairs is None:
+        seen_pairs = set()
+
+    pair = (id(left), id(right))
+    if pair in seen_pairs:
+        return True
+    seen_pairs.add(pair)
+
+    if len(left) != len(right):
+        return False
+
+    if isinstance(left, list):
+        return all(
+            _values_equal(left_item, right_item, seen_pairs)
+            for left_item, right_item in zip(left, right)
+        )
+
+    if left.keys() != right.keys():
+        return False
+    return all(
+        _values_equal(left[key], right[key], seen_pairs)
+        for key in left
+    )
 BUILTIN_FUNCTION_NAMES = (
     "print", "len", "push", "pop", "upper", "lower", "trim",
     "to_string", "to_number", "contains", "starts_with", "ends_with",
@@ -529,9 +561,9 @@ class Interpreter:
                     )
                 return {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}[op]
             if op == "==":
-                return type(left) is type(right) and left == right
+                return _values_equal(left, right)
             if op == "!=":
-                return not (type(left) is type(right) and left == right)
+                return not _values_equal(left, right)
         if isinstance(node, ast.Call):
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if node.name == "print":
