@@ -137,3 +137,10 @@ The CI inspection now treats the current standalone scalar object as an explicit
 - No relocation entries for the current self-contained object.
 
 The zero-relocation requirement is intentionally scoped to the current backend-spike output. If a later lowering feature introduces legitimate external or section relocations, that contract must be revised with an explicit relocation allowlist and tests rather than weakening the check silently. These checks validate the emitted object structure; they do not certify a complete platform ABI or runtime loader.
+
+
+## C ABI conformance v1
+
+The x86-64 Linux parity harness now compiles its C11 caller with strict warnings enabled (-Wall -Wextra -Werror). Compile-time assertions verify the declared entry-point type is exactly int32_t (*)(int64_t *), status width is 32 bits, value width is 64 bits, and the output slot is correctly aligned. The caller invokes the symbol through the typed function pointer and retains the existing leading/trailing guard checks.
+
+A focused -O2 executable matrix checks signed i64 output (including i64::MIN), Bool widening to an i64 output slot, Unit return leaving the output sentinel unchanged, and overflow status 13 leaving the output sentinel unchanged. The existing broader parity corpus continues to run through the unoptimized caller. This is a targeted check of the current private C ABI on x86-64 Linux, not a complete System V ABI certification: it does not yet test external argument passing, variadic calls, callbacks, stack unwinding, or execution on AArch64.
