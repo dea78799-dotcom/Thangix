@@ -3,7 +3,7 @@ import unittest
 from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.type_checker import TypeAnalysisError, TypeChecker, TypeScope, analyze_types, infer_expression
-from thangix.types import ANY, BOOL, FLOAT, INT, STRING, UNKNOWN, array_of, dict_of, record_of, union_of
+from thangix.types import ANY, BOOL, FLOAT, INT, NULL, STRING, UNKNOWN, array_of, dict_of, record_of, union_of
 
 
 def parse_expression(source):
@@ -237,6 +237,28 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertIs(checker.scope.get("answer").return_type, INT)
         self.assertIs(checker.scope.get("result"), INT)
+
+    def test_function_return_type_does_not_add_null_when_try_and_catch_return(self):
+        source = (
+            'fn choose() {\n'
+            'try { return 1 } catch (error) { return "x" }\n'
+            '}\n'
+            'let result = choose()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("result"), union_of(INT, STRING))
+
+    def test_function_return_type_includes_null_when_only_try_branch_returns(self):
+        source = (
+            'fn choose() {\n'
+            'try { return 1 } catch (error) { print(error) }\n'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, NULL))
 
     def test_function_return_type_unions_local_values_from_branches(self):
         source = (

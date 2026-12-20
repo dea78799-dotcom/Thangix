@@ -536,6 +536,9 @@ class TypeChecker:
             if isinstance(node, ast.If) and node.else_branch is not None:
                 if self._block_always_returns(node.then_branch) and self._block_always_returns(node.else_branch):
                     return True
+            if isinstance(node, ast.TryCatch):
+                if self._block_always_returns(node.try_branch) and self._block_always_returns(node.catch_branch):
+                    return True
         return False
 
     def _operator_error(self, operator, left, right):
