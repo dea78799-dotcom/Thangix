@@ -184,7 +184,7 @@ fn transfer_types(
                 merge_stack(
                     incoming,
                     queue,
-                    instruction_to_block[target],
+                    context.instruction_to_block[target],
                     &stack,
                     total_params,
                 )?;
