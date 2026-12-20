@@ -1250,16 +1250,33 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
         self.assertIs(checker.scope.get("alias"), ANY)
 
-    def test_recursive_return_alias_uses_conservative_invalidation(self):
+    def test_recursive_return_alias_preserves_captured_collection_identity(self):
         source = (
             'let values = [1]\n'
+            'let sibling = values\n'
             'fn get_values(flag) { if flag { return values } else { return get_values(true) } }\n'
             'let alias = get_values(false)\n'
             'push(alias, "text")'
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.scope.get("values"), ANY)
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
+
+    def test_recursive_return_alias_preserves_parameter_collection_identity(self):
+        source = (
+            'fn get_values(flag, values) { if flag { return values } else { return get_values(true, values) } }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'let alias = get_values(false, values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        expected = array_of(union_of(INT, STRING))
+        self.assertEqual(checker.scope.get("values"), expected)
+        self.assertEqual(checker.scope.get("sibling"), expected)
 
 
     def test_ambiguous_return_invalidation_clears_alias_provenance(self):
