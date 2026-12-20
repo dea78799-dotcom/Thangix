@@ -88,6 +88,33 @@ class SemanticAnalyzerTests(unittest.TestCase):
     def test_function_can_capture_a_later_outer_binding(self):
         self.check("fn read_value() { return value }\nlet value = 7\nprint(read_value())")
 
+    def test_nested_function_can_capture_a_later_enclosing_binding(self):
+        source = (
+            "fn outer() {\n"
+            "  if true { fn inner() { return later } }\n"
+            "  let later = 7\n"
+            "  return inner()\n"
+            "}\n"
+            "print(outer())"
+        )
+        self.check(source)
+
+    def test_nested_function_can_reference_a_later_enclosing_function(self):
+        source = (
+            "fn outer() {\n"
+            "  if true { fn inner() { return later() } }\n"
+            "  fn later() { return 9 }\n"
+            "  return inner()\n"
+            "}\n"
+            "print(outer())"
+        )
+        self.check(source)
+
+    def test_nested_function_does_not_escape_its_block_scope(self):
+        source = "if true { fn inner() { return 1 } }\\nprint(inner())"
+        with self.assertRaisesRegex(SemanticError, "Undefined name 'inner'"):
+            self.check(source)
+
     def test_function_can_reference_a_later_function_declaration(self):
         self.check("fn first() { return second() }\nfn second() { return 2 }")
 
