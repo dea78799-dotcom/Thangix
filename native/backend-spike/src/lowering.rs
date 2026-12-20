@@ -189,7 +189,7 @@ pub fn define_function(
                     ValueType::I64,
                 ),
                 InstructionKind::ConstBool(value) => (
-                    builder.ins().iconst(types::I8, i64::from(*value)),
+                    builder.ins().iconst(types::I8, if *value { 1 } else { 0 }),
                     ValueType::Bool,
                 ),
                 InstructionKind::EqI64 { lhs, rhs } => {
