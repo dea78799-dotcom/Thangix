@@ -546,6 +546,117 @@ mod tests {
             for (name, code) in cases {
                 assert_program_parity(name, &code);
             }
+
+            // Deterministic differential matrix: boundary values exercise both
+            // ordinary results and checked-overflow status propagation.
+            let operand_pairs = [
+                (-1_i64, -1_i64),
+                (-1, 0),
+                (0, 1),
+                (1, 0),
+                (i64::MAX, 0),
+                (i64::MIN, 0),
+                (i64::MAX, 1),
+                (i64::MIN, -1),
+                (i64::MAX, 2),
+                (i64::MIN, 1),
+            ];
+            let arithmetic_ops = [
+                ("add", vm::Opcode::Add),
+                ("sub", vm::Opcode::Sub),
+                ("mul", vm::Opcode::Mul),
+            ];
+            let comparison_ops = [
+                ("eq", vm::Opcode::Equal),
+                ("lt", vm::Opcode::Less),
+                ("le", vm::Opcode::LessEqual),
+                ("gt", vm::Opcode::Greater),
+                ("ge", vm::Opcode::GreaterEqual),
+            ];
+
+            for (pair_index, (lhs, rhs)) in operand_pairs.iter().copied().enumerate() {
+                for (op_name, opcode) in arithmetic_ops {
+                    let name = format!("matrix {op_name} pair {pair_index}: {lhs}, {rhs}");
+                    let code = [
+                        instruction(vm::Opcode::ConstInt, lhs),
+                        instruction(vm::Opcode::ConstInt, rhs),
+                        instruction(opcode, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ];
+                    assert_program_parity(&name, &code);
+                }
+
+                for (op_name, opcode) in comparison_ops {
+                    let name = format!("matrix {op_name} pair {pair_index}: {lhs}, {rhs}");
+                    let code = [
+                        instruction(vm::Opcode::ConstInt, lhs),
+                        instruction(vm::Opcode::ConstInt, rhs),
+                        instruction(opcode, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ];
+                    assert_program_parity(&name, &code);
+                }
+            }
+
+            for value in [i64::MIN, -1, 0, i64::MAX] {
+                let name = format!("negation boundary: {value}");
+                let code = [
+                    instruction(vm::Opcode::ConstInt, value),
+                    instruction(vm::Opcode::Neg, 0),
+                    instruction(vm::Opcode::Halt, 0),
+                ];
+                assert_program_parity(&name, &code);
+            }
+
+            for lhs in [false, true] {
+                for rhs in [false, true] {
+                    let name = format!("boolean equality: {lhs} == {rhs}");
+                    let code = [
+                        instruction(vm::Opcode::ConstBool, i64::from(lhs)),
+                        instruction(vm::Opcode::ConstBool, i64::from(rhs)),
+                        instruction(vm::Opcode::Equal, 0),
+                        instruction(vm::Opcode::Halt, 0),
+                    ];
+                    assert_program_parity(&name, &code);
+                }
+
+                let name = format!("boolean not: {lhs}");
+                let code = [
+                    instruction(vm::Opcode::ConstBool, i64::from(lhs)),
+                    instruction(vm::Opcode::Not, 0),
+                    instruction(vm::Opcode::Halt, 0),
+                ];
+                assert_program_parity(&name, &code);
+            }
+
+            for (outer, inner) in [(true, true), (true, false), (false, true)] {
+                let name = format!("nested branches: outer={outer}, inner={inner}");
+                let code = [
+                    instruction(vm::Opcode::ConstBool, i64::from(outer)),
+                    instruction(vm::Opcode::JumpIfFalse, 8),
+                    instruction(vm::Opcode::ConstBool, i64::from(inner)),
+                    instruction(vm::Opcode::JumpIfFalse, 6),
+                    instruction(vm::Opcode::ConstInt, 11),
+                    instruction(vm::Opcode::Jump, 9),
+                    instruction(vm::Opcode::ConstInt, 22),
+                    instruction(vm::Opcode::Jump, 9),
+                    instruction(vm::Opcode::ConstInt, 33),
+                    instruction(vm::Opcode::Halt, 0),
+                ];
+                assert_program_parity(&name, &code);
+            }
+
+            let chained_arithmetic = [
+                instruction(vm::Opcode::ConstInt, 5),
+                instruction(vm::Opcode::ConstInt, 7),
+                instruction(vm::Opcode::Mul, 0),
+                instruction(vm::Opcode::ConstInt, 2),
+                instruction(vm::Opcode::Add, 0),
+                instruction(vm::Opcode::ConstInt, 3),
+                instruction(vm::Opcode::Sub, 0),
+                instruction(vm::Opcode::Halt, 0),
+            ];
+            assert_program_parity("chained arithmetic SSA values", &chained_arithmetic);
         }
     }
 
