@@ -172,6 +172,26 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
 
+    def test_known_helper_mutation_disables_caller_parameter_constraint(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(values) { push(values, 1) }\n'
+            'fn format(values) { let text = string.join("", values)\n'
+            'append(values)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
+        self.assertIs(checker.scope.get("format").parameters[0], UNKNOWN)
+
+    def test_known_helper_alias_mutation_disables_caller_parameter_constraint(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(values) { let alias = values\n push(alias, 1) }\n'
+            'fn format(values) { let text = string.join("", values)\n'
+            'append(values)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
+        self.assertIs(checker.scope.get("format").parameters[0], UNKNOWN)
+
 
     def test_dictionary_index_infers_string_parameter(self):
         checker = self.analyze(
