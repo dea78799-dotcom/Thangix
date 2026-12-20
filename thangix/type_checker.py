@@ -925,8 +925,9 @@ class TypeChecker:
                 return result
             callee_type = self.scope.get(node.name)
             if callee_type in (ANY, UNKNOWN):
-                for argument in node.arguments:
+                for argument, argument_type in zip(node.arguments, argument_types):
                     self._mark_parameter_mutation(argument)
+                    self._apply_mutation_effect(argument, argument_type)
                 self._invalidate_all_struct_fields()
             if callee_type.kind == "Struct":
                 if node.arguments:
