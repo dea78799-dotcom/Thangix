@@ -57,8 +57,8 @@ class StructFieldTypeInferenceTests(unittest.TestCase):
             'fn set(flag) { '
             'if flag { self.value = 1 } else { self.value = "text" } '
             '} '
-            'fn read() { return self.value } }\\n'
-            'let counter = Counter()\\n'
+            'fn read() { return self.value } }\n'
+            'let counter = Counter()\n'
             'let result = counter.read()'
         )
         self.assertEqual(
@@ -70,8 +70,8 @@ class StructFieldTypeInferenceTests(unittest.TestCase):
         checker = self.analyze(
             'struct Counter { let value '
             'fn set(flag) { if flag { self.value = 1 } } '
-            'fn read() { return self.value } }\\n'
-            'let counter = Counter()\\n'
+            'fn read() { return self.value } }\n'
+            'let counter = Counter()\n'
             'let result = counter.read()'
         )
         self.assertEqual(checker.scope.get("result"), union_of(NULL, INT))
