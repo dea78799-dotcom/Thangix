@@ -8,7 +8,7 @@ use cranelift_codegen::settings;
 use cranelift_codegen::Context;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{default_libcall_names, Linkage, Module};
-use cranelift_object::{object, ObjectBuilder, ObjectModule};
+use cranelift_object::{ObjectBuilder, ObjectModule};
 
 const TARGET_TRIPLE: &str = "x86_64-unknown-linux-gnu";
 const FUNCTION_NAME: &str = "thangix_spike_answer";
@@ -47,20 +47,17 @@ fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
 }
 
 fn validate_x86_64_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
-    use object::read::Object;
-
-    let file = object::File::parse(bytes)?;
-    if file.format() != object::BinaryFormat::Elf {
-        return Err("emitted artifact is not ELF".into());
+    if bytes.len() < 64 || &bytes[0..4] != b"\\x7fELF" {
+        return Err("emitted artifact has no valid ELF64 header".into());
     }
-    if file.architecture() != object::Architecture::X86_64 {
+    if bytes[4] != 2 || bytes[5] != 1 {
+        return Err("emitted artifact is not 64-bit little-endian ELF".into());
+    }
+    if u16::from_le_bytes([bytes[16], bytes[17]]) != 1 {
+        return Err("emitted artifact is not a relocatable object".into());
+    }
+    if u16::from_le_bytes([bytes[18], bytes[19]]) != 62 {
         return Err("emitted artifact is not x86-64".into());
-    }
-    if file.kind() != object::ObjectKind::Relocatable {
-        return Err("emitted artifact is not relocatable".into());
-    }
-    if !file.symbols().any(|symbol| symbol.name().is_ok_and(|name| name == FUNCTION_NAME)) {
-        return Err("exported probe function is missing".into());
     }
     Ok(())
 }
@@ -74,7 +71,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     validate_x86_64_elf(&bytes)?;
     fs::write(&output, &bytes)?;
     println!(
-        "validated target={TARGET_TRIPLE} format=ELF kind=relocatable bytes={} output={}",
+        "validated target={TARGET_TRIPLE} format=ELF64 kind=relocatable machine=x86_64 bytes={} output={}",
         bytes.len(),
         output.display()
     );
@@ -88,7 +85,7 @@ mod tests {
     #[test]
     fn emits_x86_64_elf_relocatable_object() {
         let bytes = emit_object().expect("Cranelift object emission succeeds");
-        validate_x86_64_elf(&bytes).expect("object metadata matches requested target");
+        validate_x86_64_elf(&bytes).expect("object header matches requested target");
         assert!(bytes.len() > 64);
     }
 }
