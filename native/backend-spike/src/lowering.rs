@@ -330,9 +330,10 @@ fn block_result_type(
 }
 
 /// Lower the verified target-independent IR to an isolated C-ABI function:
-/// i32 fn(i64 *output). Status 13 means arithmetic overflow; status 14 rejects a null output pointer.
-/// Every non-entry IR block receives the output pointer followed by its IR
-/// block parameters. Control-flow edges explicitly forward those arguments.
+/// i32 fn(i64 *output, typed_args...). Status 13 means arithmetic overflow;
+/// status 14 rejects a null output pointer. Every IR block receives the output
+/// pointer, immutable function arguments, and its own block parameters. CFG
+/// edges explicitly forward all of these values.
 pub fn define_function(
     module: &mut ObjectModule,
     source: &ThangixFunction,
