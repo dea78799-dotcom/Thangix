@@ -110,7 +110,11 @@ def _validate_type_shape(value, depth=0):
                     valid = False
             valid = valid and len(set(value.arguments)) == len(value.arguments)
     else:
-        valid = False
+        valid = (
+            bool(value.kind) and value.name is None
+            and value.arguments == () and value.parameters == ()
+            and value.return_type is None and value.fields is None
+        )
 
     if not valid:
         raise ValueError(f"invalid shape for Thangix type '{value.kind}'")
