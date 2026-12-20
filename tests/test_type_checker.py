@@ -263,9 +263,9 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
     def test_unknown_dynamic_call_invalidates_mutable_argument_aliases(self):
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(
-            'let mutate = dynamic_value\\n'
-            'let values = [1]\\n'
-            'let alias = values\\n'
+            'let mutate = dynamic_value\n'
+            'let values = [1]\n'
+            'let alias = values\n'
             'mutate(values)'
         ).tokenize()).parse())
         self.assertIs(checker.scope.get("values"), ANY)
