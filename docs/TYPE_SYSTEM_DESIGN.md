@@ -69,7 +69,7 @@ Union members must be deduplicated and deterministically ordered. Recursive type
 6. An array or dictionary mutation widens its element/value type when the inserted value is known. If the collection or mutation target is dynamic, use Any.
 7. Struct fields are mutable and initialized to Null. Until all relevant writes can be modeled soundly, a field without a reliable inferred type is Any; do not assume its initial Null is its permanent type.
 8. A for loop over Array<T> binds its loop variable as T; over String it binds String; over Dict<String, T> it binds String because dictionary iteration yields keys.
-9. A function's return type is the union of its explicit return-value types and Null when a path can fall through. Recursive return inference is conservative in v1: unresolved direct or mutual recursion remains Unknown until a bounded, deterministic inference algorithm is implemented.
+9. A function's return type is the union of its explicit return-value types and Null when a path can fall through. Recursive return inference uses bounded, deterministic component iteration. Recursive calls with no concrete reachable return type remain Unknown; components with concrete base return paths infer their reachable return-type union.
 10. Function parameters remain Unknown in v1 unless a sound, deterministic inference rule is available. Do not infer a parameter type from one call site and silently treat it as a global contract.
 
 The checker must prefer a missed diagnostic over a diagnostic that rejects a program whose runtime behavior may be valid. Runtime validation remains authoritative.

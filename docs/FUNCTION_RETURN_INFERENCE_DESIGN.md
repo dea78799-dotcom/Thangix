@@ -14,7 +14,7 @@ Repeatedly running the existing inference pass is not safe. Return collection ev
 ## 2. Goals
 
 1. Infer acyclic same-block function calls independently of declaration order.
-2. Keep direct and mutual recursion conservative: every function in a recursive dependency component remains `Unknown` in this iteration.
+2. Infer recursive components when concrete non-recursive return paths establish a stable result type.
 3. Keep callers that depend on unresolved recursive components conservative.
 4. Preserve current arity diagnostics, return/fallthrough rules, closure visibility, and declaration execution semantics.
 5. Prevent one function's inference from mutating another function's captured-variable snapshot.
@@ -26,7 +26,7 @@ Repeatedly running the existing inference pass is not safe. Return collection ev
 - Inferring parameter types from call sites.
 - Inferring struct field value types.
 - Inferring dependencies through arbitrary receiver expressions or across different structs.
-- Solving recursive return types with fixed-point iteration.
+- Solving recursive return types with unbounded or whole-program fixed-point iteration.
 - Inferring calls through aliases, computed callees, or dynamic member access.
 - Changing closure initialization timing or runtime name resolution.
 - Adding type annotations, generic syntax, or runtime type enforcement.
@@ -106,11 +106,12 @@ The implementation must not share mutable `TypeScope.values` dictionaries betwee
 
 ### B. Recursive components
 
-- Direct self-recursion with a concrete base return remains `Unknown`.
-- Two-function mutual recursion remains `Unknown` for both functions.
-- Three-function cycle remains `Unknown` for all cycle members.
-- A non-recursive caller of a recursive function remains conservative.
-- A function with a recursive edge plus a concrete return does not incorrectly discard the unresolved recursive path.
+- Direct self-recursion with a concrete base return infers the base return type.
+- Two-function mutual recursion with concrete base returns converges to the union of reachable base return types.
+- Three-function cycles converge within the component-size bound when concrete base returns exist.
+- Pure direct or mutual recursion without a concrete return path remains `Unknown`.
+- A non-recursive caller of a recursive function uses the inferred component return type when available.
+- Recursive calls hidden inside unsupported expressions remain conservative.
 
 ### C. Dependency resolution and lexical shadowing
 
@@ -155,4 +156,4 @@ A missing workflow run for the exact head is not a pass. A previous successful r
 
 ## 10. Rollout
 
-The dependency graph and captured-scope snapshot implementation is kept separate from recursive fixed-point inference and method-call inference. Recursive components intentionally remain Unknown in this version.
+The dependency graph, captured-scope snapshots, and bounded recursive return inference are implemented together. Recursive components without a concrete return path intentionally remain Unknown. Direct `self.method()` dependencies are supported within each struct; arbitrary receiver expressions and cross-struct method dependencies remain out of scope.
