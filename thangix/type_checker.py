@@ -19,6 +19,7 @@ class TypeScope:
         self.function_mutations = {}
         self.collection_ids = {}
         self.binding_ids = {}
+        self.binding_alias_sources = {}
         self.function_return_aliases = {}
 
     @staticmethod
@@ -55,9 +56,16 @@ class TypeScope:
             scope = scope.parent
         return tuple(result)
 
+    def set_alias_source(self, name, summary):
+        binding = self._binding_scope(name)
+        if binding is not None:
+            binding.binding_alias_sources[name] = summary
+
     def bind_alias(self, name, target):
         binding = self._binding_scope(name)
         source = self._binding_scope(target)
+        if binding is not None:
+            binding.binding_alias_sources.pop(name, None)
         if binding is None:
             return
         source_value = source.values[target] if source is not None else UNKNOWN
@@ -77,6 +85,7 @@ class TypeScope:
         binding = self._binding_scope(name)
         if binding is None:
             return
+        binding.binding_alias_sources.pop(name, None)
         source = None
         source_name = None
         scope = self
@@ -135,6 +144,7 @@ class TypeScope:
         binding = self._binding_scope(name)
         if binding is None:
             return
+        binding.binding_alias_sources.pop(name, None)
         if self._is_mutable_collection(binding.values[name]):
             binding.collection_ids[name] = object()
         else:
@@ -143,6 +153,7 @@ class TypeScope:
     def define(self, name, value):
         self.values[name] = value
         self.binding_ids[name] = object()
+        self.binding_alias_sources.pop(name, None)
         self.function_return_aliases.pop(name, None)
         if self._is_mutable_collection(value):
             self.collection_ids[name] = object()
@@ -503,6 +514,9 @@ class TypeChecker:
             binding = self.scope._binding_scope(expression.name)
             if binding is None:
                 return None
+            alias_source = binding.binding_alias_sources.get(expression.name)
+            if alias_source is not None:
+                return alias_source
             binding_id = binding.binding_ids.get(expression.name)
             parameter_index = (self._active_return_parameter_ids or {}).get(binding_id)
             if parameter_index is not None:
@@ -573,22 +587,30 @@ class TypeChecker:
 
     def _bind_collection_value(self, name, expression, value_type):
         if isinstance(expression, ast.Variable):
+            alias_source = self._collection_alias_source(expression)
             self.scope.bind_alias(name, expression.name)
+            if alias_source is not None:
+                self.scope.set_alias_source(name, alias_source)
             return
         if isinstance(expression, ast.Call):
             summary = self._collection_alias_source(expression)
+            if summary is None and TypeScope._is_mutable_collection(value_type):
+                summary = ("unknown", None)
             if summary is not None:
                 kind, value = summary
                 if kind == "binding":
                     self.scope.bind_alias_to_id(name, value)
+                    self.scope.set_alias_source(name, summary)
                     return
                 if kind == "parameter" and value < len(expression.arguments):
                     self._bind_collection_value(
                         name, expression.arguments[value], value_type
                     )
+                    self.scope.set_alias_source(name, summary)
                     return
                 if kind == "fresh":
                     self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
                     return
                 if kind == "ambiguous":
                     sources = value
@@ -622,22 +644,26 @@ class TypeChecker:
                                 self._invalidate_all_struct_fields()
                         self.scope.assign_exact(name, ANY)
                     self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
                     return
                 if kind == "nested_binding" and TypeScope._is_mutable_collection(value_type):
                     self.scope.invalidate_collection_by_id(value)
                     self.scope.assign_exact(name, ANY)
                     self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
                     return
                 if kind == "nested_field" and TypeScope._is_mutable_collection(value_type):
                     self._invalidate_struct_field(value)
                     self.scope.assign_exact(name, ANY)
                     self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
                     return
                 if kind == "unknown":
                     self.scope.invalidate_all_collections()
                     self._invalidate_all_struct_fields()
                     self.scope.assign_exact(name, ANY)
                     self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, summary)
                     return
             self.scope.detach_alias(name)
             return
@@ -645,6 +671,7 @@ class TypeChecker:
             self.scope.detach_alias(name)
             return
         if isinstance(expression, ast.Index):
+            alias_source = self._collection_alias_source(expression)
             root = expression.collection
             while isinstance(root, ast.Index):
                 root = root.collection
@@ -653,10 +680,17 @@ class TypeChecker:
             elif isinstance(root, ast.Get):
                 self._invalidate_struct_field(root.name)
             self.scope.assign_exact(name, ANY)
+            self.scope.detach_alias(name)
+            if alias_source is not None:
+                self.scope.set_alias_source(name, alias_source)
             return
         if isinstance(expression, ast.Get):
+            alias_source = self._collection_alias_source(expression)
             self._invalidate_struct_field(expression.name)
             self.scope.assign_exact(name, ANY)
+            self.scope.detach_alias(name)
+            if alias_source is not None:
+                self.scope.set_alias_source(name, alias_source)
             return
         self.scope.detach_alias(name)
 
@@ -1219,6 +1253,7 @@ class TypeChecker:
             copied.values = dict(original.values)
             copied.function_mutations = dict(original.function_mutations)
             copied.binding_ids = dict(original.binding_ids)
+            copied.binding_alias_sources = dict(original.binding_alias_sources)
             copied.function_return_aliases = dict(original.function_return_aliases)
             copied.collection_ids = {
                 name: token_map.setdefault(token, object())
