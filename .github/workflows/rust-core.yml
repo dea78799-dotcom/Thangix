@@ -5,11 +5,15 @@ on:
     branches: ["**"]
     paths:
       - "native/thangix-core/**"
+      - "thangix/native_runtime.py"
+      - "tests/test_native_runtime.py"
       - ".github/workflows/rust-core.yml"
   push:
     branches: [main]
     paths:
       - "native/thangix-core/**"
+      - "thangix/native_runtime.py"
+      - "tests/test_native_runtime.py"
       - ".github/workflows/rust-core.yml"
   workflow_dispatch:
 
@@ -22,7 +26,7 @@ concurrency:
 
 jobs:
   rust-core:
-    name: Rust core checks
+    name: Rust core and Python ABI conformance
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,12 +34,23 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Check formatting
         working-directory: native/thangix-core
         run: cargo fmt --check
-      - name: Run unit tests
+      - name: Run Rust unit tests
         working-directory: native/thangix-core
         run: cargo test --locked
       - name: Run Clippy
         working-directory: native/thangix-core
         run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Build native shared library
+        working-directory: native/thangix-core
+        run: cargo build --release --locked
+      - name: Verify Python-to-Rust ABI conformance
+        env:
+          THANGIX_NATIVE_LIBRARY: native/thangix-core/target/release/libthangix_core.so
+        run: python -m unittest discover -s tests -p "test_native_runtime.py" -v
