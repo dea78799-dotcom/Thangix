@@ -219,18 +219,18 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_dictionary_assignment_rolls_back_after_aggregate_overflow(self):
         source = (
-            'let values = {"items": range(60000)}\\n'
-            "let extra = range(50000)\\n"
+            'let values = {"items": range(60000)}\n'
+            "let extra = range(50000)\n"
             'try { values["items"] = extra } catch (error) { print(len(values["items"])) }'
         )
         self.assertEqual(self.execute(source), ["60000"])
 
     def test_struct_field_assignment_rolls_back_after_aggregate_overflow(self):
         source = (
-            "struct Box { items }\\n"
-            "let box = Box()\\n"
-            "box.items = range(60000)\\n"
-            "let extra = range(50000)\\n"
+            "struct Box { items }\n"
+            "let box = Box()\n"
+            "box.items = range(60000)\n"
+            "let extra = range(50000)\n"
             "try { box.items = extra } catch (error) { print(len(box.items)) }"
         )
         self.assertEqual(self.execute(source), ["60000"])
