@@ -935,5 +935,55 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("values"), array_of(INT))
 
 
+    def test_distinct_returned_aliases_invalidate_all_possible_sources(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose(flag) { if flag { return first } else { return second } }\n'
+            'let alias = choose(true)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+    def test_fresh_and_captured_return_paths_invalidate_captured_source(self):
+        source = (
+            'let values = [1]\n'
+            'fn choose(flag) { if flag { return values } else { return [2] } }\n'
+            'let alias = choose(true)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+    def test_nested_collection_return_invalidates_parent_binding(self):
+        source = (
+            'let matrix = [[1]]\n'
+            'fn get_row() { return matrix[0] }\n'
+            'let row = get_row()\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_shadowed_local_collection_return_does_not_alias_outer_binding(self):
+        source = (
+            'let values = [1]\n'
+            'fn fresh() { let values = [2]\n return values }\n'
+            'let alias = fresh()\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("values"), array_of(INT))
+
+
 if __name__ == "__main__":
     unittest.main()
