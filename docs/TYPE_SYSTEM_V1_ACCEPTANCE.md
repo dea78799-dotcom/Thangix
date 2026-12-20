@@ -1,6 +1,6 @@
 # Type System v1 — Acceptance Matrix
 
-**Candidate revision:** `4c4470a6f0ff21a3c8ee86e707d848e177cf666c`  
+**Candidate revision:** `35a2416f5b5570c3cbd884d25bf76521c6112d20`  
 **Status:** Implementation candidate; not accepted for release.  
 **Scope:** Static analysis only. Runtime compatibility and Android/Termux validation remain release gates.
 
@@ -13,7 +13,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 | Expression inference | Literals, arrays, dictionaries, operators and indexing infer conservative types | `tests/test_type_checker.py` | Covered |
 | Operator diagnostics | Known incompatible operands produce stable diagnostics; Any/Unknown remain permissive | `tests/test_type_checker.py` | Covered |
 | Assignment and mutation | Reassignment and indexed writes widen or invalidate types without unsound narrowing | `tests/test_type_checker.py` | Covered |
-| Alias identity | Direct aliases, rebinding, sibling widening, captured returns, parameter forwarding, function rebinding, captured-source rebinding, stale-summary cleanup on binding replacement, function-factory call rebinding, function rebinding from struct fields/method calls, nested collection returns through parameters/helpers, local alias forwarding, and ambiguous nested returns preserve or invalidate provenance conservatively | `tests/test_type_checker.py` | Expanded regression added; exact-head CI pending |
+| Alias identity | Direct aliases, rebinding, sibling widening, captured returns, parameter forwarding, function rebinding, captured-source rebinding, stale-summary cleanup on binding replacement, function-factory call rebinding, function rebinding from struct fields/method calls, nested collection returns through parameters/helpers, captured bindings, local alias forwarding, and ambiguous nested returns preserve or invalidate provenance conservatively | `tests/test_type_checker.py` | Expanded regression added; exact-head CI pending |
 | Function inference | Arity, parameter constraints, return unions, fallthrough Null, unreachable returns and recursive base cases | `tests/test_type_checker.py` | Covered |
 | Mutation effects | Mutating user functions, forwarding helpers, indexed writes, struct methods and struct-valued arguments invalidate caller-visible state conservatively | `tests/test_type_checker.py` | Covered |
 | Dynamic dispatch | Unknown/Any callees invalidate mutable collection arguments and tracked aliases | `tests/test_type_checker.py` | Covered on current candidate |
@@ -32,7 +32,7 @@ This matrix separates implemented behavior from release acceptance. A passing un
 
 1. Complete the Semantic Core → TypeChecker pipeline audit. CLI ordering has a regression proving Semantic Core diagnostics take precedence over type diagnostics; unsupported statement and expression nodes now have explicit fail-closed diagnostic regressions in both analyzers.
 2. Strengthen instrumentation tests proving type analysis does not execute built-ins or external side effects; current CLI tests guard both the runtime entry point and interpreter execution path.
-3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, removal of function return summaries that reference a replaced binding identity, clearing stale summaries when a function variable is rebound from a factory call/struct field/method call, and nested collection returns through direct parameters, helper forwarding, local aliases, ambiguous parameter paths, and fresh local collections. The latest cleanup test is committed but awaits exact-head CI.
+3. Complete the holistic mutable-alias audit for stale provenance after scope exit, rebinding, and dynamic dispatch. New regressions cover replacement-function summaries, captured-alias provenance after source rebinding, removal of function return summaries that reference a replaced binding identity, clearing stale summaries when a function variable is rebound from a factory call/struct field/method call, and nested collection returns through direct parameters, helper forwarding, captured bindings through local aliases, ambiguous parameter paths, and fresh local collections. The latest cleanup test is committed but awaits exact-head CI.
 4. Run GitHub Actions on the exact final head across supported Python/OS targets. The new CLI regression tests have been committed but are not yet CI-validated.
 5. Run the full unit suite and all `.thx` examples on Android/Termux; record device, Python version, commands, and results.
 6. Review compatibility and diagnostics documentation against the implemented behavior. README and Language Specification now describe the full Semantic Core → TypeChecker check pipeline; Type System Design's E5105 description was corrected to match the member diagnostics emitted by the implementation.
