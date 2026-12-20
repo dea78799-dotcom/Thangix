@@ -82,12 +82,12 @@ class RecursiveReturnAliasEdgeCaseTests(unittest.TestCase):
 
     def test_recursive_parameter_alias_survives_argument_permutation(self):
         source = (
-            "let values = [1]\\n"
-            "let sibling = values\\n"
-            "let unrelated = [2]\\n"
-            "fn first(items, other, flag) { if flag { return items } else { return second(other, items, false) } }\\n"
-            "fn second(items, other, flag) { if flag { return other } else { return first(other, items, true) } }\\n"
-            "let alias = first(values, unrelated, false)\\n"
+            "let values = [1]\n"
+            "let sibling = values\n"
+            "let unrelated = [2]\n"
+            "fn first(items, other, flag) { if flag { return items } else { return second(other, items, false) } }\n"
+            "fn second(items, other, flag) { if flag { return other } else { return first(other, items, true) } }\n"
+            "let alias = first(values, unrelated, false)\n"
             'push(alias, "text")'
         )
         checker = analyze(source)
