@@ -39,7 +39,7 @@ fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
         let answer = function.ins().iconst(types::I64, 42);
         function.ins().return_(&[answer]);
         function.seal_all_blocks();
-        function.finalize();
+        function.finalize(module.target_config());
     }
 
     module.define_function(function_id, &mut context)?;
