@@ -271,6 +271,39 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(checker.scope.get("choose").return_type, union_of(INT, STRING))
 
+    def test_function_return_type_excludes_unreachable_returns(self):
+        source = (
+            'fn choose() { return 1\n return "unreachable" }\n'
+            'let result = choose()'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_function_return_type_excludes_null_when_other_branch_throws(self):
+        source = (
+            'fn choose(flag) {\n'
+            'if flag { return 1 } else { throw "failure" }\n'
+            '}\n'
+            'let result = choose(true)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+        self.assertIs(checker.scope.get("result"), INT)
+
+    def test_function_return_type_stops_after_exhaustive_try_catch(self):
+        source = (
+            'fn choose() {\n'
+            'try { return 1 } catch (error) { throw error }\n'
+            'return "unreachable"\n'
+            '}'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("choose").return_type, INT)
+
     def test_user_function_unknown_parameter_accepts_typed_arguments(self):
         self.analyze_source(
             'fn identity(value) { return value }\n'
