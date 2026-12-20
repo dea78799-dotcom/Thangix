@@ -1084,6 +1084,18 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second"), ANY)
 
 
+    def test_deep_nested_parameter_return_survives_local_alias(self):
+        source = (
+            'fn get_cell(matrix) { let row = matrix[0]\\n return row[0] }\\n'
+            'let matrix = [[[1]]]\\n'
+            'let cell = get_cell(matrix)\\n'
+            'push(cell, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+
+
     def test_nested_collection_return_from_local_binding_is_fresh(self):
         source = (
             'let values = [1]\n'
