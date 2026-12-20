@@ -69,7 +69,10 @@ class TypeScope:
                 if previous.kind == "Array":
                     scope.values[name] = array_of(union_of(previous.arguments[0], value_type))
                 elif previous.kind == "Dict":
-                    scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
+                    if previous.fields == ():
+                        scope.values[name] = dict_of(value_type)
+                    else:
+                        scope.values[name] = dict_of(union_of(previous.arguments[1], value_type))
                 else:
                     scope.values[name] = ANY
                 return
