@@ -612,8 +612,8 @@ mod tests {
                 for rhs in [false, true] {
                     let name = format!("boolean equality: {lhs} == {rhs}");
                     let code = [
-                        instruction(vm::Opcode::ConstBool, i64::from(lhs)),
-                        instruction(vm::Opcode::ConstBool, i64::from(rhs)),
+                        instruction(vm::Opcode::ConstBool, (if lhs { 1 } else { 0 })),
+                        instruction(vm::Opcode::ConstBool, (if rhs { 1 } else { 0 })),
                         instruction(vm::Opcode::Equal, 0),
                         instruction(vm::Opcode::Halt, 0),
                     ];
@@ -622,7 +622,7 @@ mod tests {
 
                 let name = format!("boolean not: {lhs}");
                 let code = [
-                    instruction(vm::Opcode::ConstBool, i64::from(lhs)),
+                    instruction(vm::Opcode::ConstBool, (if lhs { 1 } else { 0 })),
                     instruction(vm::Opcode::Not, 0),
                     instruction(vm::Opcode::Halt, 0),
                 ];
@@ -632,9 +632,9 @@ mod tests {
             for (outer, inner) in [(true, true), (true, false), (false, true)] {
                 let name = format!("nested branches: outer={outer}, inner={inner}");
                 let code = [
-                    instruction(vm::Opcode::ConstBool, i64::from(outer)),
+                    instruction(vm::Opcode::ConstBool, (if outer { 1 } else { 0 })),
                     instruction(vm::Opcode::JumpIfFalse, 8),
-                    instruction(vm::Opcode::ConstBool, i64::from(inner)),
+                    instruction(vm::Opcode::ConstBool, (if inner { 1 } else { 0 })),
                     instruction(vm::Opcode::JumpIfFalse, 6),
                     instruction(vm::Opcode::ConstInt, 11),
                     instruction(vm::Opcode::Jump, 9),
