@@ -195,14 +195,14 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_equality_handles_self_referential_dictionaries(self):
         source = (
-            'let left = {"self": null, "value": 1}\\n'
-            'left["self"] = left\\n'
-            'let right = {"self": null, "value": 1}\\n'
-            'right["self"] = right\\n'
-            'print(left == right)\\n'
-            'print(left != right)\\n'
-            'right["value"] = 2\\n'
-            'print(left == right)\\n'
+            'let left = {"self": null, "value": 1}\n'
+            'left["self"] = left\n'
+            'let right = {"self": null, "value": 1}\n'
+            'right["self"] = right\n'
+            'print(left == right)\n'
+            'print(left != right)\n'
+            'right["value"] = 2\n'
+            'print(left == right)\n'
             'print(left != right)'
         )
         self.assertEqual(
@@ -212,26 +212,26 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_equality_handles_nested_array_dictionary_cycles(self):
         source = (
-            "let left = [null]\\n"
-            'let left_map = {"items": left}\\n'
-            'left[0] = left_map\\n'
-            "let right = [null]\\n"
-            'let right_map = {"items": right}\\n'
-            'right[0] = right_map\\n'
-            "print(left == right)\\n"
-            "print(right == left)\\n"
+            "let left = [null]\n"
+            'let left_map = {"items": left}\n'
+            'left[0] = left_map\n'
+            "let right = [null]\n"
+            'let right_map = {"items": right}\n'
+            'right[0] = right_map\n'
+            "print(left == right)\n"
+            "print(right == left)\n"
             "print(left != right)"
         )
         self.assertEqual(self.execute(source), ["true", "true", "false"])
 
     def test_equality_ignores_shared_reference_topology(self):
         source = (
-            "let shared = [1]\\n"
-            "let left = [shared, shared]\\n"
-            "let right = [[1], [1]]\\n"
-            "print(left == right)\\n"
-            "print(right == left)\\n"
-            "print(left != right)\\n"
+            "let shared = [1]\n"
+            "let left = [shared, shared]\n"
+            "let right = [[1], [1]]\n"
+            "print(left == right)\n"
+            "print(right == left)\n"
+            "print(left != right)\n"
             "print(right != left)"
         )
         self.assertEqual(
