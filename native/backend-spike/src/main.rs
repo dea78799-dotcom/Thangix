@@ -369,14 +369,17 @@ mod tests {
 
             fs::write(
                 &runner_path,
-                "#include <stdint.h>\n#include <stdio.h>\n\
-                 extern int32_t thangix_spike_answer(int64_t *output);\n\
-                 int main(void) {\n\
-                 int64_t output = 0;\n\
-                 int32_t status = thangix_spike_answer(&output);\n\
-                 printf(\"%d %lld\\n\", status, (long long)output);\n\
-                 return 0;\n\
-                 }\n",
+                concat!(
+                    "#include <stdint.h>\n",
+                    "#include <stdio.h>\n",
+                    "extern int32_t thangix_spike_answer(int64_t *output);\n",
+                    "int main(void) {\n",
+                    "    int64_t output = 0;\n",
+                    "    int32_t status = thangix_spike_answer(&output);\n",
+                    "    printf(\"%d %lld\\n\", status, (long long)output);\n",
+                    "    return 0;\n",
+                    "}\n",
+                ),
             )
             .expect("write native parity runner");
 
