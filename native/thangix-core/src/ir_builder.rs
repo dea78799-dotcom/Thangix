@@ -763,9 +763,7 @@ fn mutable_edge_args(
     instruction: usize,
 ) -> Result<Vec<ValueId>, BuildError> {
     if stack.len() != target.stack.len() || locals.len() != target.locals.len() {
-        return Err(BuildError::StackShapeMismatch {
-            block: BlockId(0),
-        });
+        return Err(BuildError::StackShapeMismatch { block: BlockId(0) });
     }
     let mut args = stack.to_vec();
     for (index, target_type) in target.locals.iter().enumerate() {
@@ -978,13 +976,7 @@ fn build_mutable_local_blocks(
                     let target_state = incoming[target_block]
                         .as_ref()
                         .ok_or(BuildError::UnreachableBlock(BlockId(target_block as u32)))?;
-                    let args = mutable_edge_args(
-                        &stack,
-                        &locals,
-                        target_state,
-                        &value_types,
-                        pc,
-                    )?;
+                    let args = mutable_edge_args(&stack, &locals, target_state, &value_types, pc)?;
                     terminator = Some(Terminator::Jump {
                         target: block_for_instruction(instruction_to_block, target)?,
                         args,
