@@ -461,7 +461,6 @@ fn admission_rejects_relocations_to_the_undefined_null_symbol() {
     assert!(validate_elf_object(&bytes, 62).is_err());
 }
 
-
 fn mutate_relocation_addend(bytes: &mut [u8], addend: i64) {
     let addend_offset = relocation_info_offset(bytes) + 8;
     bytes[addend_offset..addend_offset + 8].copy_from_slice(&addend.to_le_bytes());
