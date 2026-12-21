@@ -158,3 +158,77 @@ fn admission_rejects_objects_above_the_size_limit() {
 
     assert!(validate_elf_object(&bytes, 62).is_err());
 }
+
+
+fn emitted_object_inventory(target: &str) -> String {
+    use object::{Object, ObjectSection, ObjectSymbol};
+    use std::fmt::Write as _;
+
+    let artifact = emit_object(&sample_module(), target).expect("emit inventory object");
+    let file = object::File::parse(artifact.bytes()).expect("parse inventory object");
+    let mut inventory = String::new();
+
+    writeln!(&mut inventory, "target={target}").unwrap();
+    writeln!(&mut inventory, "format={:?}", file.format()).unwrap();
+    writeln!(&mut inventory, "architecture={:?}", file.architecture()).unwrap();
+    writeln!(&mut inventory, "kind={:?}", file.kind()).unwrap();
+
+    for section in file.sections() {
+        writeln!(
+            &mut inventory,
+            "section index={} name={:?} kind={:?} flags={:?} size={} align={}",
+            section.index().0,
+            section.name().unwrap_or("<invalid-name>"),
+            section.kind(),
+            section.flags(),
+            section.size(),
+            section.align()
+        )
+        .unwrap();
+
+        for (offset, relocation) in section.relocations() {
+            writeln!(
+                &mut inventory,
+                "  relocation offset={offset:#x} kind={:?} encoding={:?} size={} target={:?} addend={} implicit={}",
+                relocation.kind(),
+                relocation.encoding(),
+                relocation.size(),
+                relocation.target(),
+                relocation.addend(),
+                relocation.has_implicit_addend()
+            )
+            .unwrap();
+        }
+    }
+
+    for symbol in file.symbols() {
+        writeln!(
+            &mut inventory,
+            "symbol index={} name={:?} kind={:?} scope={:?} section={:?} undefined={} definition={} weak={} size={}",
+            symbol.index().0,
+            symbol.name().unwrap_or("<invalid-name>"),
+            symbol.kind(),
+            symbol.scope(),
+            symbol.section(),
+            symbol.is_undefined(),
+            symbol.is_definition(),
+            symbol.is_weak(),
+            symbol.size()
+        )
+        .unwrap();
+    }
+
+    inventory
+}
+
+#[test]
+fn emitted_elf_symbol_and_relocation_inventory_is_reviewed_for_both_targets() {
+    const EXPECTED_X86_64: &str = "";
+    const EXPECTED_AARCH64: &str = "";
+
+    let x86_64 = emitted_object_inventory("x86_64-unknown-linux-gnu");
+    let aarch64 = emitted_object_inventory("aarch64-unknown-linux-gnu");
+
+    assert_eq!(x86_64, EXPECTED_X86_64, "review x86-64 ELF inventory");
+    assert_eq!(aarch64, EXPECTED_AARCH64, "review AArch64 ELF inventory");
+}
