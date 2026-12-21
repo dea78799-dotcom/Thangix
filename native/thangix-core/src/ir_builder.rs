@@ -540,7 +540,6 @@ fn build_blocks(
     Ok(function)
 }
 
-
 fn pop_value(stack: &mut Vec<ValueId>, instruction: usize) -> Result<ValueId, BuildError> {
     stack
         .pop()
