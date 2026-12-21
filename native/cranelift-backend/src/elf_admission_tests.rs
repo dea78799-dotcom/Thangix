@@ -297,8 +297,7 @@ symbol index=2 name="thangix_entry" kind=Text scope=Dynamic section=Section(Sect
 
     let x86_64 = emitted_object_inventory(&sample_module(), "x86_64-unknown-linux-gnu");
     let aarch64 = emitted_object_inventory(&sample_module(), "aarch64-unknown-linux-gnu");
-    let x86_64_calls =
-        emitted_object_inventory(&sample_call_module(), "x86_64-unknown-linux-gnu");
+    let x86_64_calls = emitted_object_inventory(&sample_call_module(), "x86_64-unknown-linux-gnu");
     let aarch64_calls =
         emitted_object_inventory(&sample_call_module(), "aarch64-unknown-linux-gnu");
 
