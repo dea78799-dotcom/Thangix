@@ -46,7 +46,7 @@ pub struct ArtifactManifest {
 impl ArtifactManifest {
     pub fn new(artifact: &ObjectArtifact, abi_version: AbiVersion) -> Self {
         Self {
-            manifest_version: LEGACY_MANIFEST_VERSION,
+            manifest_version: MANIFEST_VERSION,
             abi_version,
             target_triple: artifact.target_triple.clone(),
             object_format: OBJECT_FORMAT_NAME.to_owned(),
@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn manifest_round_trip_is_deterministic() {
         let manifest = ArtifactManifest {
-            manifest_version: MANIFEST_VERSION,
+            manifest_version: LEGACY_MANIFEST_VERSION,
             abi_version: AbiVersion::new(1, 0),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             object_format: OBJECT_FORMAT_NAME.to_owned(),
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn decoder_rejects_truncated_and_trailing_data() {
         let manifest = ArtifactManifest {
-            manifest_version: MANIFEST_VERSION,
+            manifest_version: LEGACY_MANIFEST_VERSION,
             abi_version: AbiVersion::new(1, 0),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             object_format: OBJECT_FORMAT_NAME.to_owned(),
