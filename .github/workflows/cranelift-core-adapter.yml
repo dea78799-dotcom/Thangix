@@ -40,10 +40,16 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Record compiler and host
         run: rustc -Vv
+      - name: Verify native test toolchain
+        run: cc --version
       - name: Verify committed adapter lockfile
         run: test -s native/cranelift-backend/Cargo.lock
+      - name: Check adapter formatting
+        run: cargo fmt --manifest-path native/cranelift-backend/Cargo.toml -- --check
       - name: Test adapter against shared core IR
         run: cargo test --manifest-path native/cranelift-backend/Cargo.toml --locked
+      - name: Lint adapter with warnings denied
+        run: cargo clippy --manifest-path native/cranelift-backend/Cargo.toml --all-targets --locked -- -D warnings
       - name: Verify core remains independently buildable
         run: cargo test --manifest-path native/thangix-core/Cargo.toml --locked
       - name: Verify core has no third-party dependencies
