@@ -341,3 +341,129 @@ symbol index=3 name="thangix_entry" kind=Text scope=Dynamic section=Section(Sect
         "review AArch64 ELF inventory with a direct call"
     );
 }
+
+
+fn relocation_info_offset(bytes: &[u8]) -> usize {
+    use object::{Object, ObjectSection};
+
+    let file = object::File::parse(bytes).expect("parse emitted ELF");
+    let relocation_section = file
+        .sections()
+        .find(|section| section.name().ok() == Some(".rela.text"))
+        .expect("find .rela.text section");
+    let section_index = relocation_section.index().0;
+    let table_offset =
+        u64::from_le_bytes(bytes[40..48].try_into().expect("ELF e_shoff field")) as usize;
+    let section_header = table_offset + section_index * 64;
+    let data_offset = u64::from_le_bytes(
+        bytes[section_header + 24..section_header + 32]
+            .try_into()
+            .expect("ELF sh_offset field"),
+    ) as usize;
+    let data_size = u64::from_le_bytes(
+        bytes[section_header + 32..section_header + 40]
+            .try_into()
+            .expect("ELF sh_size field"),
+    );
+    assert!(data_size >= 24, "expected at least one ELF64 RELA record");
+    data_offset + 8
+}
+
+fn mutate_relocation_type(bytes: &mut [u8], relocation_type: u32) {
+    let info_offset = relocation_info_offset(bytes);
+    let original = u64::from_le_bytes(
+        bytes[info_offset..info_offset + 8]
+            .try_into()
+            .expect("ELF r_info field"),
+    );
+    let symbol_index = original >> 32;
+    let changed = (symbol_index << 32) | u64::from(relocation_type);
+    bytes[info_offset..info_offset + 8].copy_from_slice(&changed.to_le_bytes());
+}
+
+fn mutate_relocation_symbol_index(bytes: &mut [u8], symbol_index: u32) {
+    let info_offset = relocation_info_offset(bytes);
+    let original = u64::from_le_bytes(
+        bytes[info_offset..info_offset + 8]
+            .try_into()
+            .expect("ELF r_info field"),
+    );
+    let relocation_type = original as u32;
+    let changed = (u64::from(symbol_index) << 32) | u64::from(relocation_type);
+    bytes[info_offset..info_offset + 8].copy_from_slice(&changed.to_le_bytes());
+}
+
+fn mutate_symbol_section_index(bytes: &mut [u8], symbol_name: &str, section_index: u16) {
+    use object::{Object, ObjectSection, ObjectSymbol};
+
+    let file = object::File::parse(&*bytes).expect("parse emitted ELF");
+    let symbol_index = file
+        .symbols()
+        .find(|symbol| symbol.name().ok() == Some(symbol_name))
+        .expect("find symbol to mutate")
+        .index()
+        .0;
+    let symbol_table = file
+        .sections()
+        .find(|section| section.name().ok() == Some(".symtab"))
+        .expect("find .symtab section");
+    let table_offset =
+        u64::from_le_bytes(bytes[40..48].try_into().expect("ELF e_shoff field")) as usize;
+    let symbol_table_header = table_offset + symbol_table.index().0 * 64;
+    let symbol_table_offset = u64::from_le_bytes(
+        bytes[symbol_table_header + 24..symbol_table_header + 32]
+            .try_into()
+            .expect("ELF symtab sh_offset field"),
+    ) as usize;
+    let symbol_entry_size = u64::from_le_bytes(
+        bytes[symbol_table_header + 56..symbol_table_header + 64]
+            .try_into()
+            .expect("ELF symtab sh_entsize field"),
+    ) as usize;
+    let section_index_offset = symbol_table_offset + symbol_index * symbol_entry_size + 6;
+    bytes[section_index_offset..section_index_offset + 2]
+        .copy_from_slice(&section_index.to_le_bytes());
+}
+
+#[test]
+fn admission_rejects_unsupported_relocation_types_on_both_architectures() {
+    for (target, machine, unsupported_type) in [
+        ("x86_64-unknown-linux-gnu", 62, 1_u32),
+        ("aarch64-unknown-linux-gnu", 183, 257_u32),
+    ] {
+        let artifact = emit_object(&sample_call_module(), target).expect("emit call object");
+        let mut bytes = artifact.bytes().to_vec();
+        mutate_relocation_type(&mut bytes, unsupported_type);
+
+        assert!(
+            validate_elf_object(&bytes, machine).is_err(),
+            "unsupported relocation type {unsupported_type} must be rejected for {target}"
+        );
+    }
+}
+
+#[test]
+fn admission_rejects_undefined_internal_call_targets() {
+    let artifact = emit_object(
+        &sample_call_module(),
+        "x86_64-unknown-linux-gnu",
+    )
+    .expect("emit x86-64 call object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_symbol_section_index(&mut bytes, "thangix_function_1", 0);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_relocations_to_the_undefined_null_symbol() {
+    let artifact = emit_object(
+        &sample_call_module(),
+        "x86_64-unknown-linux-gnu",
+    )
+    .expect("emit x86-64 call object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_relocation_symbol_index(&mut bytes, 0);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
