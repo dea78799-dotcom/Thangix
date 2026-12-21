@@ -388,5 +388,18 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         self.assertEqual(checker.scope.get("gamma").parameters[1], STRING)
 
 
+    def test_recursive_struct_method_constraints_propagate_through_three_method_cycle(self):
+        checker = self.analyze(
+            'struct Formatter { '
+            'fn alpha(flag, value) { if flag { return self.beta(true, value) } else { return "a" } } '
+            'fn beta(flag, value) { if flag { return self.gamma(true, value) } else { return "b" } } '
+            'fn gamma(flag, value) { if flag { return upper(value) } else { return self.alpha(true, value) } } '
+            '}'
+        )
+        self.assertEqual(checker.struct_methods["Formatter"]["alpha"].parameters[1], STRING)
+        self.assertEqual(checker.struct_methods["Formatter"]["beta"].parameters[1], STRING)
+        self.assertEqual(checker.struct_methods["Formatter"]["gamma"].parameters[1], STRING)
+
+
 if __name__ == "__main__":
     unittest.main()

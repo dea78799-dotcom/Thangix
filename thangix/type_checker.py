@@ -459,6 +459,10 @@ class TypeChecker:
                         )
                         for index in sorted(recursive_methods)
                     )
+                    previous_signatures = tuple(
+                        self.struct_methods[struct_name][active_methods[index][0]]
+                        for index in sorted(recursive_methods)
+                    )
                     for index in method_order:
                         if index not in recursive_methods:
                             continue
@@ -477,7 +481,14 @@ class TypeChecker:
                         )
                         for index in sorted(recursive_methods)
                     )
-                    if current_effects == previous_effects:
+                    current_signatures = tuple(
+                        self.struct_methods[struct_name][active_methods[index][0]]
+                        for index in sorted(recursive_methods)
+                    )
+                    if (
+                        current_effects == previous_effects
+                        and current_signatures == previous_signatures
+                    ):
                         break
                 self._infer_recursive_methods(
                     active_methods,
