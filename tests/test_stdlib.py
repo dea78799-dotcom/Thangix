@@ -74,6 +74,77 @@ class StandardLibraryTests(unittest.TestCase):
     def test_system_module_constants(self):
         self.assertEqual(self.execute('import system\nprint(system.name != "")\nprint(system.version != "")'), ["true", "true"])
 
+
+    def test_crypto_token_is_url_safe_and_uses_requested_entropy(self):
+        output = self.execute(
+            'import crypto\\nlet token = crypto.token(32)\\nprint(len(token))\\nprint(crypto.verify_hmac("x", "y", token))'
+        )
+        self.assertEqual(output, ["43", "false"])
+
+    def test_crypto_tokens_are_distinct(self):
+        output = self.execute(
+            'import crypto\\nprint(crypto.token(32) != crypto.token(32))'
+        )
+        self.assertEqual(output, ["true"])
+
+    def test_crypto_token_rejects_weak_or_invalid_lengths(self):
+        for source in (
+            "import crypto\\ncrypto.token(15)",
+            "import crypto\\ncrypto.token(65)",
+            "import crypto\\ncrypto.token(2.5)",
+        ):
+            with self.subTest(source=source):
+                with self.assertRaises(RuntimeErrorThangix):
+                    self.execute(source)
+
+    def test_crypto_base64_round_trip(self):
+        self.assertEqual(
+            self.execute(
+                'import crypto\\nlet encoded = crypto.base64_encode("Thangix xin chào")\\nprint(encoded)\\nprint(crypto.base64_decode(encoded))'
+            ),
+            ["VGhhbmdpeCB4aW4gY2jDoG8=", "Thangix xin chào"],
+        )
+
+    def test_crypto_base64_rejects_invalid_input(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "invalid Base64"):
+            self.execute('import crypto\\ncrypto.base64_decode("not base64!")')
+
+    def test_crypto_hex_round_trip(self):
+        self.assertEqual(
+            self.execute(
+                'import crypto\\nlet encoded = crypto.hex_encode("Thangix")\\nprint(encoded)\\nprint(crypto.hex_decode(encoded))'
+            ),
+            ["5468616e676978", "Thangix"],
+        )
+
+    def test_crypto_hex_rejects_invalid_utf8(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "valid UTF-8"):
+            self.execute('import crypto\\ncrypto.hex_decode("ff")')
+
+    def test_crypto_sha256_matches_standard_vector(self):
+        self.assertEqual(
+            self.execute('import crypto\\nprint(crypto.sha256("abc"))'),
+            ["ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"],
+        )
+
+    def test_crypto_hmac_sha256_and_verification(self):
+        self.assertEqual(
+            self.execute(
+                'import crypto\\nlet signature = crypto.hmac_sha256("message", "secret")\\nprint(signature)\\nprint(crypto.verify_hmac("message", "secret", signature))\\nprint(crypto.verify_hmac("changed", "secret", signature))'
+            ),
+            [
+                "8b7d1a3187ab355dc31bc683aaa71ab6",
+                "true",
+                "false",
+            ],
+        )
+
+    def test_crypto_verification_rejects_malformed_signature(self):
+        self.assertEqual(
+            self.execute('import crypto\\nprint(crypto.verify_hmac("message", "secret", "invalid"))'),
+            ["false"],
+        )
+
     def test_unknown_module(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Unknown standard module"):
             self.execute("import unknown")
