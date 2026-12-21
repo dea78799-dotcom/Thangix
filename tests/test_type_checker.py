@@ -1908,9 +1908,10 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.scope.get("first"), ANY)
-        self.assertIs(checker.scope.get("second"), ANY)
-        self.assertIs(checker.scope.get("third"), ANY)
+        self.assertEqual(
+            tuple(checker.scope.get(name) for name in ("first", "second", "third")),
+            (ANY, ANY, ANY),
+        )
 
     def test_recursive_struct_method_nested_aliases_invalidate_all_parent_collections(self):
         source = (
