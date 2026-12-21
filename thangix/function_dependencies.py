@@ -36,9 +36,7 @@ def _iter_nodes(root):
 
 
 def _scoped_dependencies(function, builtins, method_receiver):
-    assigned = set()
-
-    def expression_dependencies(expression, shadowed):
+    def expression_dependencies(expression, shadowed, assigned):
         if expression is None:
             return
         for node in _iter_nodes(expression):
@@ -59,8 +57,9 @@ def _scoped_dependencies(function, builtins, method_receiver):
             ):
                 yield node.name
 
-    def visit_block(block, inherited):
+    def visit_block(block, inherited, inherited_assigned):
         shadowed = set(inherited)
+        assigned = set(inherited_assigned)
         # These declarations are registered before the block's let/assign
         # pre-scan, so they shadow outer names in every initializer.
         for wrapped in block.statements:
@@ -75,22 +74,22 @@ def _scoped_dependencies(function, builtins, method_receiver):
         for wrapped in block.statements:
             node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
             if isinstance(node, ast.Let):
-                yield from expression_dependencies(node.initializer, scan_shadowed)
+                yield from expression_dependencies(node.initializer, scan_shadowed, assigned)
                 scan_shadowed.add(node.name)
             elif isinstance(node, ast.Assign):
-                yield from expression_dependencies(node.value, scan_shadowed)
+                yield from expression_dependencies(node.value, scan_shadowed, assigned)
                 if node.name not in scan_shadowed:
                     assigned.add(node.name)
         shadowed.update(scan_shadowed)
 
         for wrapped in block.statements:
             node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
-            yield from visit_statement(node, shadowed)
+            yield from visit_statement(node, shadowed, assigned)
         return
 
-    def visit_statement(node, shadowed):
+    def visit_statement(node, shadowed, assigned):
         if isinstance(node, ast.Block):
-            yield from visit_block(node, shadowed)
+            yield from visit_block(node, shadowed, assigned)
         elif isinstance(node, ast.Let):
             shadowed.add(node.name)
         elif isinstance(node, ast.Assign):
@@ -101,36 +100,36 @@ def _scoped_dependencies(function, builtins, method_receiver):
         elif isinstance(node, (ast.Function, ast.Struct)):
             shadowed.add(node.name)
         elif isinstance(node, ast.If):
-            yield from expression_dependencies(node.condition, shadowed)
-            yield from visit_block(node.then_branch, shadowed)
+            yield from expression_dependencies(node.condition, shadowed, assigned)
+            yield from visit_block(node.then_branch, shadowed, assigned)
             if node.else_branch is not None:
-                yield from visit_block(node.else_branch, shadowed)
+                yield from visit_block(node.else_branch, shadowed, assigned)
         elif isinstance(node, ast.While):
-            yield from expression_dependencies(node.condition, shadowed)
-            yield from visit_block(node.body, shadowed)
+            yield from expression_dependencies(node.condition, shadowed, assigned)
+            yield from visit_block(node.body, shadowed, assigned)
         elif isinstance(node, ast.For):
-            yield from expression_dependencies(node.iterable, shadowed)
+            yield from expression_dependencies(node.iterable, shadowed, assigned)
             loop_scope = set(shadowed)
             loop_scope.add(node.name)
-            yield from visit_block(node.body, loop_scope)
+            yield from visit_block(node.body, loop_scope, assigned)
         elif isinstance(node, ast.TryCatch):
-            yield from visit_block(node.try_branch, shadowed)
+            yield from visit_block(node.try_branch, shadowed, assigned)
             catch_scope = set(shadowed)
             catch_scope.add(node.catch_name)
-            yield from visit_block(node.catch_branch, catch_scope)
+            yield from visit_block(node.catch_branch, catch_scope, assigned)
         elif isinstance(node, ast.Set):
-            yield from expression_dependencies(node.object, shadowed)
-            yield from expression_dependencies(node.value, shadowed)
+            yield from expression_dependencies(node.object, shadowed, assigned)
+            yield from expression_dependencies(node.value, shadowed, assigned)
         elif isinstance(node, ast.IndexAssign):
-            yield from expression_dependencies(node.collection, shadowed)
-            yield from expression_dependencies(node.index, shadowed)
-            yield from expression_dependencies(node.value, shadowed)
+            yield from expression_dependencies(node.collection, shadowed, assigned)
+            yield from expression_dependencies(node.index, shadowed, assigned)
+            yield from expression_dependencies(node.value, shadowed, assigned)
         elif isinstance(node, ast.ExpressionStatement):
-            yield from expression_dependencies(node.expression, shadowed)
+            yield from expression_dependencies(node.expression, shadowed, assigned)
         elif isinstance(node, (ast.Return, ast.Throw)):
-            yield from expression_dependencies(node.value, shadowed)
+            yield from expression_dependencies(node.value, shadowed, assigned)
 
-    yield from visit_block(function.body, set(function.parameters))
+    yield from visit_block(function.body, set(function.parameters), set())
 
 
 def function_dependency_plan(functions, builtins, *, method_receiver=None):
