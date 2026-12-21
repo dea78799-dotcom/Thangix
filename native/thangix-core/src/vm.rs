@@ -3,12 +3,14 @@
 //! Version 1 intentionally supports integer and boolean values only. The VM is
 //! isolated from the host: it has no filesystem, network, process, or FFI imports.
 
+use std::collections::HashMap;
 use std::fmt;
 
 pub const MAX_INSTRUCTIONS: usize = 1_000_000;
 pub const MAX_LOCALS: usize = 100_000;
 pub const MAX_STACK: usize = 65_536;
 pub const DEFAULT_MAX_STEPS: u64 = 1_000_000;
+pub const MAX_MODULE_CALL_DEPTH: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Value {
@@ -73,6 +75,9 @@ pub enum VmError {
     DivisionByZero,
     ArithmeticOverflow,
     MissingHalt,
+    InvalidModule,
+    InvalidFunction,
+    CallDepthExceeded,
 }
 
 impl fmt::Display for VmError {
@@ -285,6 +290,275 @@ fn execute_internal(
     }
 }
 
+/// Execute a verified target-independent IR module with a shared instruction budget.
+///
+/// Function calls are direct and statically non-recursive (enforced by module
+/// verification). Runtime call depth is additionally capped to keep host stack
+/// consumption bounded even for very long acyclic call chains.
+pub fn execute_module(
+    module: &crate::ir::Module,
+    entry: crate::ir::FunctionId,
+    args: &[Value],
+    max_steps: u64,
+) -> Result<VmResult, VmError> {
+    module.verify().map_err(|_| VmError::InvalidModule)?;
+    let function = module
+        .functions
+        .get(entry.0 as usize)
+        .ok_or(VmError::InvalidFunction)?;
+    if function.params.len() != args.len() {
+        return Err(VmError::InvalidArgumentCount);
+    }
+    for (expected, actual) in function.params.iter().zip(args) {
+        if !value_matches_type(*actual, *expected) {
+            return Err(VmError::TypeMismatch);
+        }
+    }
+
+    let mut steps = 0_u64;
+    let value = execute_ir_function(module, entry, args, &mut steps, max_steps, 0)?;
+    Ok(VmResult {
+        value,
+        steps,
+        max_stack_depth: 0,
+    })
+}
+
+fn value_matches_type(value: Value, ty: crate::ir::ValueType) -> bool {
+    matches!(
+        (value, ty),
+        (Value::Int(_), crate::ir::ValueType::I64) | (Value::Bool(_), crate::ir::ValueType::Bool)
+    )
+}
+
+fn read_ir_value(
+    values: &HashMap<crate::ir::ValueId, Option<Value>>,
+    id: crate::ir::ValueId,
+) -> Result<Value, VmError> {
+    values
+        .get(&id)
+        .copied()
+        .flatten()
+        .ok_or(VmError::TypeMismatch)
+}
+
+fn read_ir_optional_value(
+    values: &HashMap<crate::ir::ValueId, Option<Value>>,
+    id: crate::ir::ValueId,
+) -> Result<Option<Value>, VmError> {
+    values.get(&id).copied().ok_or(VmError::TypeMismatch)
+}
+
+fn charge_module_step(steps: &mut u64, max_steps: u64) -> Result<(), VmError> {
+    if *steps >= max_steps {
+        return Err(VmError::StepLimitExceeded);
+    }
+    *steps += 1;
+    Ok(())
+}
+
+fn execute_ir_function(
+    module: &crate::ir::Module,
+    function_id: crate::ir::FunctionId,
+    args: &[Value],
+    steps: &mut u64,
+    max_steps: u64,
+    depth: usize,
+) -> Result<Option<Value>, VmError> {
+    use crate::ir::{InstructionKind, Terminator};
+
+    if depth >= MAX_MODULE_CALL_DEPTH {
+        return Err(VmError::CallDepthExceeded);
+    }
+    let function = module
+        .functions
+        .get(function_id.0 as usize)
+        .ok_or(VmError::InvalidFunction)?;
+    if function.params.len() != args.len()
+        || function
+            .params
+            .iter()
+            .zip(args)
+            .any(|(ty, value)| !value_matches_type(*value, *ty))
+    {
+        return Err(VmError::InvalidArgumentCount);
+    }
+
+    let mut values: HashMap<crate::ir::ValueId, Option<Value>> = HashMap::new();
+    let mut block_id = function.entry;
+    let mut incoming = Vec::new();
+
+    loop {
+        let block = function
+            .blocks
+            .iter()
+            .find(|block| block.id == block_id)
+            .ok_or(VmError::InvalidModule)?;
+        if incoming.len() != block.params.len() {
+            return Err(VmError::InvalidModule);
+        }
+        for (parameter, value) in block.params.iter().zip(incoming.drain(..)) {
+            values.insert(parameter.value, Some(value));
+        }
+
+        for instruction in &block.instructions {
+            charge_module_step(steps, max_steps)?;
+            let result = match &instruction.kind {
+                InstructionKind::FunctionParam { index } => Some(
+                    *args
+                        .get(*index as usize)
+                        .ok_or(VmError::InvalidArgumentCount)?,
+                ),
+                InstructionKind::Call {
+                    function,
+                    args: call_args,
+                    ..
+                } => {
+                    let call_values = call_args
+                        .iter()
+                        .map(|id| read_ir_value(&values, *id))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    execute_ir_function(
+                        module,
+                        *function,
+                        &call_values,
+                        steps,
+                        max_steps,
+                        depth + 1,
+                    )?
+                }
+                InstructionKind::ConstI64(value) => Some(Value::Int(*value)),
+                InstructionKind::ConstBool(value) => Some(Value::Bool(*value)),
+                InstructionKind::AddChecked { lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        lhs.checked_add(rhs).ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::SubChecked { lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        lhs.checked_sub(rhs).ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::MulChecked { lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        lhs.checked_mul(rhs).ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::NegChecked { value } => {
+                    let value = match read_ir_value(&values, *value)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        value.checked_neg().ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::EqI64 { lhs, rhs } => {
+                    let lhs = read_ir_value(&values, *lhs)?;
+                    let rhs = read_ir_value(&values, *rhs)?;
+                    match (lhs, rhs) {
+                        (Value::Int(lhs), Value::Int(rhs)) => Some(Value::Bool(lhs == rhs)),
+                        _ => return Err(VmError::TypeMismatch),
+                    }
+                }
+                InstructionKind::EqBool { lhs, rhs } => {
+                    let lhs = read_ir_value(&values, *lhs)?;
+                    let rhs = read_ir_value(&values, *rhs)?;
+                    match (lhs, rhs) {
+                        (Value::Bool(lhs), Value::Bool(rhs)) => Some(Value::Bool(lhs == rhs)),
+                        _ => return Err(VmError::TypeMismatch),
+                    }
+                }
+                InstructionKind::CompareI64 { op, lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let result = match op {
+                        crate::ir::IntCompare::Lt => lhs < rhs,
+                        crate::ir::IntCompare::Le => lhs <= rhs,
+                        crate::ir::IntCompare::Gt => lhs > rhs,
+                        crate::ir::IntCompare::Ge => lhs >= rhs,
+                    };
+                    Some(Value::Bool(result))
+                }
+                InstructionKind::NotBool { value } => match read_ir_value(&values, *value)? {
+                    Value::Bool(value) => Some(Value::Bool(!value)),
+                    Value::Int(_) => return Err(VmError::TypeMismatch),
+                },
+            };
+            values.insert(instruction.result, result);
+        }
+
+        charge_module_step(steps, max_steps)?;
+        match block.terminator.as_ref().ok_or(VmError::InvalidModule)? {
+            Terminator::Return { value } => {
+                return match value {
+                    Some(value) => read_ir_optional_value(&values, *value),
+                    None => Ok(None),
+                };
+            }
+            Terminator::Jump { target, args } => {
+                incoming = args
+                    .iter()
+                    .map(|id| read_ir_value(&values, *id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                block_id = *target;
+            }
+            Terminator::BranchBool {
+                condition,
+                then_target,
+                then_args,
+                else_target,
+                else_args,
+            } => {
+                let condition = match read_ir_value(&values, *condition)? {
+                    Value::Bool(value) => value,
+                    Value::Int(_) => return Err(VmError::TypeMismatch),
+                };
+                let (target, target_args) = if condition {
+                    (then_target, then_args)
+                } else {
+                    (else_target, else_args)
+                };
+                incoming = target_args
+                    .iter()
+                    .map(|id| read_ir_value(&values, *id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                block_id = *target;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,6 +730,405 @@ mod tests {
         assert_eq!(
             run(&[Instruction::new(Opcode::ConstInt, 1)]),
             Err(VmError::MissingHalt)
+        );
+    }
+
+    fn direct_call_module(lhs: i64, rhs: i64) -> crate::ir::Module {
+        use crate::ir::{
+            BasicBlock, BlockId, Function, FunctionId, FunctionSignature,
+            Instruction as IrInstruction, InstructionKind, Terminator, ValueId, ValueType,
+        };
+
+        let signature = FunctionSignature {
+            params: vec![ValueType::I64, ValueType::I64],
+            result_type: ValueType::I64,
+        };
+        let caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(lhs),
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstI64(rhs),
+                    },
+                    IrInstruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: vec![ValueId(0), ValueId(1)],
+                            signature,
+                        },
+                    },
+                ],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(2)),
+                }),
+            }],
+        };
+        let callee = Function {
+            params: vec![ValueType::I64, ValueType::I64],
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::FunctionParam { index: 0 },
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::FunctionParam { index: 1 },
+                    },
+                    IrInstruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(1),
+                        },
+                    },
+                ],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(2)),
+                }),
+            }],
+        };
+        crate::ir::Module {
+            functions: vec![caller, callee],
+        }
+    }
+
+    #[test]
+    fn executes_verified_direct_call_module() {
+        let module = direct_call_module(40, 2);
+        let result = execute_module(&module, crate::ir::FunctionId(0), &[], DEFAULT_MAX_STEPS)
+            .expect("module execution should succeed");
+        assert_eq!(result.value, Some(Value::Int(42)));
+    }
+
+    #[test]
+    fn propagates_checked_overflow_from_called_function() {
+        let module = direct_call_module(i64::MAX, 1);
+        assert_eq!(
+            execute_module(&module, crate::ir::FunctionId(0), &[], DEFAULT_MAX_STEPS,),
+            Err(VmError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn executes_direct_call_after_cfg_block_parameter_transfer() {
+        use crate::ir::{
+            BasicBlock, BlockId, Function, FunctionId, FunctionSignature,
+            Instruction as IrInstruction, InstructionKind, Terminator, ValueId, ValueType,
+        };
+
+        let signature = FunctionSignature {
+            params: vec![ValueType::I64, ValueType::I64],
+            result_type: ValueType::I64,
+        };
+        let caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![
+                BasicBlock {
+                    id: BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        IrInstruction {
+                            result: ValueId(0),
+                            kind: InstructionKind::ConstBool(true),
+                        },
+                        IrInstruction {
+                            result: ValueId(1),
+                            kind: InstructionKind::ConstI64(40),
+                        },
+                        IrInstruction {
+                            result: ValueId(2),
+                            kind: InstructionKind::ConstI64(2),
+                        },
+                    ],
+                    terminator: Some(Terminator::BranchBool {
+                        condition: ValueId(0),
+                        then_target: BlockId(1),
+                        then_args: vec![ValueId(1), ValueId(2)],
+                        else_target: BlockId(2),
+                        else_args: vec![ValueId(1), ValueId(2)],
+                    }),
+                },
+                BasicBlock {
+                    id: BlockId(1),
+                    params: vec![
+                        crate::ir::BlockParam {
+                            value: ValueId(3),
+                            ty: ValueType::I64,
+                        },
+                        crate::ir::BlockParam {
+                            value: ValueId(4),
+                            ty: ValueType::I64,
+                        },
+                    ],
+                    instructions: vec![IrInstruction {
+                        result: ValueId(5),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: vec![ValueId(3), ValueId(4)],
+                            signature,
+                        },
+                    }],
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(5)),
+                    }),
+                },
+                BasicBlock {
+                    id: BlockId(2),
+                    params: vec![
+                        crate::ir::BlockParam {
+                            value: ValueId(6),
+                            ty: ValueType::I64,
+                        },
+                        crate::ir::BlockParam {
+                            value: ValueId(7),
+                            ty: ValueType::I64,
+                        },
+                    ],
+                    instructions: Vec::new(),
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(6)),
+                    }),
+                },
+            ],
+        };
+        let callee = Function {
+            params: vec![ValueType::I64, ValueType::I64],
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::FunctionParam { index: 0 },
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::FunctionParam { index: 1 },
+                    },
+                    IrInstruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(1),
+                        },
+                    },
+                ],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(2)),
+                }),
+            }],
+        };
+        let module = crate::ir::Module {
+            functions: vec![caller, callee],
+        };
+
+        assert_eq!(module.verify(), Ok(()));
+        assert_eq!(
+            execute_module(&module, FunctionId(0), &[], DEFAULT_MAX_STEPS)
+                .unwrap()
+                .value,
+            Some(Value::Int(42))
+        );
+    }
+
+    #[test]
+    fn enforces_module_step_and_call_depth_limits() {
+        let module = direct_call_module(40, 2);
+        assert_eq!(
+            execute_module(&module, crate::ir::FunctionId(0), &[], 0),
+            Err(VmError::StepLimitExceeded)
+        );
+
+        let signature = crate::ir::FunctionSignature {
+            params: Vec::new(),
+            result_type: crate::ir::ValueType::I64,
+        };
+        let mut functions = Vec::new();
+        for index in 0..=MAX_MODULE_CALL_DEPTH {
+            let instruction = if index == MAX_MODULE_CALL_DEPTH {
+                crate::ir::Instruction {
+                    result: crate::ir::ValueId(0),
+                    kind: crate::ir::InstructionKind::ConstI64(42),
+                }
+            } else {
+                crate::ir::Instruction {
+                    result: crate::ir::ValueId(0),
+                    kind: crate::ir::InstructionKind::Call {
+                        function: crate::ir::FunctionId((index + 1) as u32),
+                        args: Vec::new(),
+                        signature: signature.clone(),
+                    },
+                }
+            };
+            functions.push(crate::ir::Function {
+                params: Vec::new(),
+                entry: crate::ir::BlockId(0),
+                result_type: crate::ir::ValueType::I64,
+                blocks: vec![crate::ir::BasicBlock {
+                    id: crate::ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![instruction],
+                    terminator: Some(crate::ir::Terminator::Return {
+                        value: Some(crate::ir::ValueId(0)),
+                    }),
+                }],
+            });
+        }
+        let deep_module = crate::ir::Module { functions };
+        assert_eq!(deep_module.verify(), Ok(()));
+        assert_eq!(
+            execute_module(
+                &deep_module,
+                crate::ir::FunctionId(0),
+                &[],
+                DEFAULT_MAX_STEPS,
+            ),
+            Err(VmError::CallDepthExceeded)
+        );
+    }
+
+    #[test]
+    fn executes_bool_and_unit_direct_calls() {
+        use crate::ir::{
+            BasicBlock, BlockId, Function, FunctionId, FunctionSignature,
+            Instruction as IrInstruction, InstructionKind, Terminator, ValueId, ValueType,
+        };
+
+        let bool_signature = FunctionSignature {
+            params: vec![ValueType::Bool],
+            result_type: ValueType::Bool,
+        };
+        let bool_caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::Bool,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstBool(true),
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: vec![ValueId(0)],
+                            signature: bool_signature,
+                        },
+                    },
+                ],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(1)),
+                }),
+            }],
+        };
+        let bool_callee = Function {
+            params: vec![ValueType::Bool],
+            entry: BlockId(0),
+            result_type: ValueType::Bool,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![IrInstruction {
+                    result: ValueId(0),
+                    kind: InstructionKind::FunctionParam { index: 0 },
+                }],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(0)),
+                }),
+            }],
+        };
+        let bool_module = crate::ir::Module {
+            functions: vec![bool_caller, bool_callee],
+        };
+        assert_eq!(
+            execute_module(&bool_module, FunctionId(0), &[], DEFAULT_MAX_STEPS)
+                .unwrap()
+                .value,
+            Some(Value::Bool(true))
+        );
+
+        let unit_signature = FunctionSignature {
+            params: Vec::new(),
+            result_type: ValueType::Unit,
+        };
+        let unit_caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: Vec::new(),
+                            signature: unit_signature,
+                        },
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstI64(40),
+                    },
+                    IrInstruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::ConstI64(2),
+                    },
+                    IrInstruction {
+                        result: ValueId(3),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(1),
+                            rhs: ValueId(2),
+                        },
+                    },
+                ],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(3)),
+                }),
+            }],
+        };
+        let unit_callee = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::Unit,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: Vec::new(),
+                terminator: Some(Terminator::Return { value: None }),
+            }],
+        };
+        let unit_module = crate::ir::Module {
+            functions: vec![unit_caller, unit_callee],
+        };
+        assert_eq!(
+            execute_module(&unit_module, FunctionId(0), &[], DEFAULT_MAX_STEPS)
+                .unwrap()
+                .value,
+            Some(Value::Int(42))
         );
     }
 }
