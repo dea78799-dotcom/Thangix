@@ -76,12 +76,8 @@ pub fn emit_object(
     let isa = isa_builder
         .finish(settings::Flags::new(settings::builder()))
         .map_err(|error| BackendError::Backend(error.to_string()))?;
-    let builder = ObjectBuilder::new(
-        isa,
-        "thangix_native_backend",
-        default_libcall_names(),
-    )
-    .map_err(|error| BackendError::Backend(error.to_string()))?;
+    let builder = ObjectBuilder::new(isa, "thangix_native_backend", default_libcall_names())
+        .map_err(|error| BackendError::Backend(error.to_string()))?;
     let mut module = ObjectModule::new(builder);
 
     lowering::define_module(&mut module, source)
