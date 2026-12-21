@@ -46,8 +46,8 @@ fn admission_accepts_emitted_objects_for_both_supported_linux_architectures() {
 
 #[test]
 fn admission_rejects_section_header_offset_outside_the_object() {
-    let artifact = emit_object(&sample_module(), "x86_64-unknown-linux-gnu")
-        .expect("emit x86-64 object");
+    let artifact =
+        emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
     let mut bytes = artifact.bytes().to_vec();
     write_u64(&mut bytes, 40, u64::MAX);
 
