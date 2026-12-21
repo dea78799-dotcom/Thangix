@@ -147,8 +147,9 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E3020")
         self.assertEqual(
             [operation[0] for operation in provider.operations],
-            ["create_window"],
+            ["create_window", "close_window"],
         )
+        self.assertEqual(provider.operations[-1], ("close_window", 11))
 
     def test_callback_failure_closes_window_and_preserves_language_diagnostic(self):
         provider = FakeGUIProvider()
