@@ -61,6 +61,43 @@ fn valid_program() -> Vec<u8> {
 }
 
 #[test]
+fn python_source_cli_builds_a_native_object_end_to_end() {
+    let directory = TestDirectory::new();
+    let source_path = directory.0.join("answer.thx");
+    let output_path = directory.0.join("answer.o");
+    fs::write(&source_path, "40 + 2 * 1\\n").expect("write Thangix source");
+
+    let repository_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let result = Command::new("python3")
+        .arg("-c")
+        .arg("import sys; from thangix.cli import main; raise SystemExit(main(sys.argv[1:]))")
+        .arg(&source_path)
+        .args([
+            "--emit-native",
+            "--output",
+            output_path.to_str().expect("UTF-8 output path"),
+            "--target",
+            "x86_64-unknown-linux-gnu",
+        ])
+        .current_dir(repository_root)
+        .env(
+            "THANGIX_NATIVE_COMPILER",
+            env!("CARGO_BIN_EXE_thangix-native"),
+        )
+        .output()
+        .expect("run Python source-to-native CLI");
+
+    assert!(
+        result.status.success(),
+        "Python-to-native pipeline failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let object = fs::read(output_path).expect("Python CLI emitted native object");
+    assert_eq!(&object[..4], b"\\x7fELF");
+    assert_eq!(u16::from_le_bytes([object[18], object[19]]), 62);
+}
+
+#[test]
 fn cli_emits_x86_64_elf_from_stdin_bytecode() {
     let directory = TestDirectory::new();
     let output_path = directory.0.join("program.o");
