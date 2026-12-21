@@ -241,6 +241,21 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
                 "ELF section count or section size exceeds the admission limit".to_owned(),
             ));
         }
+        if let object::SectionFlags::Elf { sh_flags } = section.flags() {
+            let writable_executable =
+                sh_flags & (object::elf::SHF_WRITE | object::elf::SHF_EXECINSTR)
+                    == (object::elf::SHF_WRITE | object::elf::SHF_EXECINSTR);
+            let thread_local = sh_flags & object::elf::SHF_TLS != 0;
+            if writable_executable || thread_local {
+                return Err(BackendError::InvalidArtifact(
+                    "ELF section uses a forbidden writable-executable or TLS flag".to_owned(),
+                ));
+            }
+        } else {
+            return Err(BackendError::InvalidArtifact(
+                "ELF section flags are not in the expected ELF format".to_owned(),
+            ));
+        }
         for _ in section.relocations() {
             relocation_count += 1;
             if relocation_count > MAX_ELF_RELOCATIONS {
