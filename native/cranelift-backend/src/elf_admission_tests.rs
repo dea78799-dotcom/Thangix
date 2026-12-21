@@ -1,7 +1,7 @@
 use super::{emit_object, ir, validate_elf_object};
 use ir::{
-    BasicBlock, BlockId, Function, Instruction, InstructionKind, Module, Terminator, ValueId,
-    ValueType,
+    BasicBlock, BlockId, Function, FunctionId, FunctionSignature, Instruction, InstructionKind,
+    Module, Terminator, ValueId, ValueType,
 };
 
 fn sample_module() -> Module {
@@ -22,6 +22,52 @@ fn sample_module() -> Module {
                 }),
             }],
         }],
+    }
+}
+
+fn sample_call_module() -> Module {
+    Module {
+        functions: vec![
+            Function {
+                params: Vec::new(),
+                entry: BlockId(0),
+                result_type: ValueType::I64,
+                blocks: vec![BasicBlock {
+                    id: BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: Vec::new(),
+                            signature: FunctionSignature {
+                                params: Vec::new(),
+                                result_type: ValueType::I64,
+                            },
+                        },
+                    }],
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(0)),
+                    }),
+                }],
+            },
+            Function {
+                params: Vec::new(),
+                entry: BlockId(0),
+                result_type: ValueType::I64,
+                blocks: vec![BasicBlock {
+                    id: BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(7),
+                    }],
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(0)),
+                    }),
+                }],
+            },
+        ],
     }
 }
 
@@ -159,11 +205,11 @@ fn admission_rejects_objects_above_the_size_limit() {
     assert!(validate_elf_object(&bytes, 62).is_err());
 }
 
-fn emitted_object_inventory(target: &str) -> String {
+fn emitted_object_inventory(module: &Module, target: &str) -> String {
     use object::{Object, ObjectSection, ObjectSymbol};
     use std::fmt::Write as _;
 
-    let artifact = emit_object(&sample_module(), target).expect("emit inventory object");
+    let artifact = emit_object(module, target).expect("emit inventory object");
     let file = object::File::parse(artifact.bytes()).expect("parse inventory object");
     let mut inventory = String::new();
 
@@ -234,11 +280,23 @@ section index=5 name=".shstrtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags:
 symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section=None undefined=false definition=false weak=false size=0
 symbol index=2 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=37
 "#;
-    const EXPECTED_AARCH64: &str = "";
+    const EXPECTED_AARCH64: &str = "";\n    const EXPECTED_X86_64_CALLS: &str = "";\n    const EXPECTED_AARCH64_CALLS: &str = "";
 
-    let x86_64 = emitted_object_inventory("x86_64-unknown-linux-gnu");
-    let aarch64 = emitted_object_inventory("aarch64-unknown-linux-gnu");
+    let x86_64 = emitted_object_inventory(&sample_module(), "x86_64-unknown-linux-gnu");
+    let aarch64 = emitted_object_inventory(&sample_module(), "aarch64-unknown-linux-gnu");
+    let x86_64_calls =
+        emitted_object_inventory(&sample_call_module(), "x86_64-unknown-linux-gnu");
+    let aarch64_calls =
+        emitted_object_inventory(&sample_call_module(), "aarch64-unknown-linux-gnu");
 
     assert_eq!(x86_64, EXPECTED_X86_64, "review x86-64 ELF inventory");
     assert_eq!(aarch64, EXPECTED_AARCH64, "review AArch64 ELF inventory");
+    assert_eq!(
+        x86_64_calls, EXPECTED_X86_64_CALLS,
+        "review x86-64 ELF inventory with a direct call"
+    );
+    assert_eq!(
+        aarch64_calls, EXPECTED_AARCH64_CALLS,
+        "review AArch64 ELF inventory with a direct call"
+    );
 }
