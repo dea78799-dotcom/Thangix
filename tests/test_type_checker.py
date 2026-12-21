@@ -1849,5 +1849,42 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertIs(checker.scope.get("alias"), ANY)
 
 
+
+    def test_recursive_struct_method_alias_converges_with_swapped_parameters(self):
+        source = (
+            'struct Box { '
+            'fn alpha(flag, first, second) { '
+            'if flag { return first } else { return self.beta(true, second, first) } '
+            '} '
+            'fn beta(flag, first, second) { '
+            'if flag { return second } else { return self.alpha(true, second, first) } '
+            '} '
+            '}\\n'
+            'let box = Box()\\n'
+            'let first = [1]\\n'
+            'let second = [2]\\n'
+            'let result = box.alpha(false, first, second)\\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("result"), ANY)
+
+    def test_struct_method_nested_parameter_return_invalidates_parent_collection(self):
+        source = (
+            'struct Box { fn first_row(matrix) { return matrix[0] } }\\n'
+            'let box = Box()\\n'
+            'let matrix = [[1]]\\n'
+            'let row = box.first_row(matrix)\\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
