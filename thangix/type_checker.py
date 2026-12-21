@@ -701,15 +701,30 @@ class TypeChecker:
             return self._collection_alias_source(arguments[value])
         if kind == "ambiguous":
             resolved = []
-            for source in value:
-                if source[0] == "parameter" and source[1] < len(arguments):
-                    source = self._collection_alias_source(arguments[source[1]])
-                elif source[0] == "nested_parameter" and source[1] < len(arguments):
-                    source = self._nested_alias_source(
-                        self._collection_alias_source(arguments[source[1]])
+
+            def resolve_source(source):
+                source_kind, source_value = source
+                if source_kind == "parameter" and source_value < len(arguments):
+                    return self._collection_alias_source(arguments[source_value])
+                if source_kind == "nested_parameter" and source_value < len(arguments):
+                    return self._nested_alias_source(
+                        self._collection_alias_source(arguments[source_value])
                     )
-                if source is not None and source not in resolved:
-                    resolved.append(source)
+                if source_kind == "ambiguous":
+                    nested = []
+                    for candidate in source_value:
+                        candidate_source = resolve_source(candidate)
+                        if candidate_source is not None:
+                            self._flatten_return_alias_sources(candidate_source, nested)
+                    if not nested:
+                        return None
+                    return nested[0] if len(nested) == 1 else ("ambiguous", tuple(nested))
+                return source
+
+            for source in value:
+                source = resolve_source(source)
+                if source is not None:
+                    self._flatten_return_alias_sources(source, resolved)
             return ("ambiguous", tuple(resolved)) if resolved else None
         return None
 
