@@ -149,15 +149,16 @@ The Python CLI compiles supported top-level `let` declarations, assignments, and
 
 ## 9. Acceptance evidence
 
-Exact-head evidence recorded for implementation commit `ac856a05d27250f8c1f5865cbda7e610003f90b1`:
+Exact-head evidence for current PR head `d26c1803125b5ac478bfbbf19bd1f3b8a1d38298`:
 
-- Native adapter workflow run `50725708463` passed on both x86-64 and AArch64.
-- Each architecture passed all 9 adapter contract tests, all 5 native CLI integration tests, and all 57 `thangix-core` tests.
-- The Python-source-to-native-object end-to-end test passed on both architectures: the Python CLI compiled a real `.thx` expression, invoked the built `thangix-native` executable, and produced a validated x86-64 ELF object.
-- Both architecture jobs passed rustfmt, Clippy with warnings denied, and the dependency-isolation assertion.
-- Python workflow run `50725717050` passed on Python 3.10 Ubuntu, Python 3.12 Ubuntu, and Python 3.12 Windows; each matrix job ran 278 tests.
-- The native compiler CLI rejected malformed bytecode and unsupported targets without creating an output file, and preserved an existing artifact when compilation failed.
-- The VM remains the default production execution path; native object generation is explicitly opt-in.
+- Cranelift PR workflow run `50727011961` and push workflow run `50727005883` both passed on x86-64 and AArch64.
+- Each architecture passed all 9 adapter contract tests, all 5 native CLI integration tests, and all 49 `thangix-core` tests.
+- The Python-source-to-native-object integration test passed on both architectures. It compiled a multi-statement `.thx` program with a mutable local, invoked `thangix-native`, and produced a validated ELF object.
+- Both architecture jobs passed Rust formatting, Clippy with warnings denied, and the core dependency-isolation assertion.
+- Python workflow run `50727011886` passed on Python 3.10 Ubuntu, Python 3.12 Ubuntu, and Python 3.12 Windows; each matrix job ran 282 tests.
+- Rust core workflow run `50727012010` passed, including formatting, 49 core tests, and Clippy with warnings denied.
+- Unsupported local-variable control flow is rejected explicitly; the supported mutable-local subset is straight-line only.
+- Native generation remains opt-in. The VM remains the default production execution path.
 
 The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
 
