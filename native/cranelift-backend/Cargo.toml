@@ -14,3 +14,4 @@ cranelift-codegen = { version = "=0.138.1", default-features = false, features =
 cranelift-frontend = "=0.138.1"
 cranelift-module = "=0.138.1"
 cranelift-object = { version = "=0.138.1", default-features = false }
+object = { version = "=0.40.0", default-features = false, features = ["read_core", "elf", "std"] }

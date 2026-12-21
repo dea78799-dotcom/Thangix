@@ -119,10 +119,23 @@ pub fn emit_object(
     })
 }
 
-fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), BackendError> {
+const MAX_ELF_OBJECT_SIZE: usize = 16 * 1024 * 1024;
+const MAX_ELF_SECTIONS: usize = 4_096;
+const MAX_ELF_SYMBOLS: usize = 65_536;
+const MAX_ELF_RELOCATIONS: usize = 131_072;
+
+/// Perform cheap, fixed-offset bounds checks before handing untrusted bytes to
+/// the maintained ELF parser. Extended section numbering is deliberately not
+/// accepted by this restricted relocatable-object format.
+fn preflight_elf_header(bytes: &[u8]) -> Result<(), BackendError> {
     if bytes.len() < 64 || &bytes[0..4] != b"\x7fELF" {
         return Err(BackendError::InvalidArtifact(
             "object does not contain a complete ELF header".to_owned(),
+        ));
+    }
+    if bytes.len() > MAX_ELF_OBJECT_SIZE {
+        return Err(BackendError::InvalidArtifact(
+            "ELF object exceeds the 16 MiB admission limit".to_owned(),
         ));
     }
     if bytes[4] != 2 || bytes[5] != 1 {
@@ -135,11 +148,121 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
             "ELF artifact is not relocatable".to_owned(),
         ));
     }
+
+    let header_size = u16::from_le_bytes([bytes[52], bytes[53]]);
+    let section_entry_size = u16::from_le_bytes([bytes[58], bytes[59]]);
+    let section_count = u16::from_le_bytes([bytes[60], bytes[61]]);
+    let section_name_index = u16::from_le_bytes([bytes[62], bytes[63]]);
+    let section_table_offset = u64::from_le_bytes(
+        bytes[40..48]
+            .try_into()
+            .expect("fixed ELF header field has exact length"),
+    );
+
+    if header_size != 64 || section_entry_size != 64 || section_count == 0 {
+        return Err(BackendError::InvalidArtifact(
+            "ELF header uses unsupported header or section-table dimensions".to_owned(),
+        ));
+    }
+    if usize::from(section_count) > MAX_ELF_SECTIONS {
+        return Err(BackendError::InvalidArtifact(
+            "ELF section count exceeds the admission limit".to_owned(),
+        ));
+    }
+    if section_name_index != 0 && section_name_index >= section_count {
+        return Err(BackendError::InvalidArtifact(
+            "ELF section-name table index is out of range".to_owned(),
+        ));
+    }
+
+    let table_size = u64::from(section_count)
+        .checked_mul(u64::from(section_entry_size))
+        .ok_or_else(|| {
+            BackendError::InvalidArtifact("ELF section table size overflow".to_owned())
+        })?;
+    let table_end = section_table_offset
+        .checked_add(table_size)
+        .ok_or_else(|| {
+            BackendError::InvalidArtifact("ELF section table offset overflow".to_owned())
+        })?;
+    if section_table_offset < 64 || section_table_offset % 8 != 0 || table_end > bytes.len() as u64
+    {
+        return Err(BackendError::InvalidArtifact(
+            "ELF section-header table is outside the object".to_owned(),
+        ));
+    }
+
+    Ok(())
+}
+
+fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), BackendError> {
+    preflight_elf_header(bytes)?;
+
     let actual_machine = u16::from_le_bytes([bytes[18], bytes[19]]);
     if actual_machine != expected_machine {
         return Err(BackendError::InvalidArtifact(format!(
             "ELF machine mismatch: expected {expected_machine}, got {actual_machine}"
         )));
     }
+
+    use object::{Architecture, BinaryFormat, Object, ObjectKind, ObjectSection};
+
+    let file = object::File::parse(bytes).map_err(|error| {
+        BackendError::InvalidArtifact(format!("ELF parser rejected object: {error}"))
+    })?;
+    if file.format() != BinaryFormat::Elf || file.kind() != ObjectKind::Relocatable {
+        return Err(BackendError::InvalidArtifact(
+            "parsed object is not a relocatable ELF file".to_owned(),
+        ));
+    }
+    let expected_architecture = match expected_machine {
+        62 => Architecture::X86_64,
+        183 => Architecture::Aarch64,
+        _ => {
+            return Err(BackendError::InvalidArtifact(
+                "unsupported ELF machine for admission".to_owned(),
+            ));
+        }
+    };
+    if file.architecture() != expected_architecture {
+        return Err(BackendError::InvalidArtifact(
+            "parsed ELF architecture does not match the expected machine".to_owned(),
+        ));
+    }
+
+    let mut section_count = 0_usize;
+    let mut symbol_count = 0_usize;
+    let mut relocation_count = 0_usize;
+
+    for section in file.sections() {
+        section_count += 1;
+        if section_count > MAX_ELF_SECTIONS || section.size() > MAX_ELF_OBJECT_SIZE as u64 {
+            return Err(BackendError::InvalidArtifact(
+                "ELF section count or section size exceeds the admission limit".to_owned(),
+            ));
+        }
+        for _ in section.relocations() {
+            relocation_count += 1;
+            if relocation_count > MAX_ELF_RELOCATIONS {
+                return Err(BackendError::InvalidArtifact(
+                    "ELF relocation count exceeds the admission limit".to_owned(),
+                ));
+            }
+        }
+    }
+
+    for _ in file.symbols() {
+        symbol_count += 1;
+        if symbol_count > MAX_ELF_SYMBOLS {
+            return Err(BackendError::InvalidArtifact(
+                "ELF symbol count exceeds the admission limit".to_owned(),
+            ));
+        }
+    }
+
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "elf_admission_tests.rs"]
+mod elf_admission_tests;

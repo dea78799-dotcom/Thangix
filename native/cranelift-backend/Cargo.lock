@@ -462,6 +462,7 @@ dependencies = [
  "cranelift-module",
  "cranelift-object",
  "crc32fast",
+ "object",
  "sha2",
  "thangix-core",
 ]
