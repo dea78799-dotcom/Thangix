@@ -1597,7 +1597,12 @@ class TypeChecker:
                 if not changed:
                     break
 
-            for _ in range(len(recursive) + 1):
+            max_alias_iterations = (
+                len(recursive)
+                * max(len(methods[index][1].parameters) for index in recursive)
+                + 1
+            )
+            for _ in range(max_alias_iterations):
                 aliases_changed = False
                 for index in order:
                     if index not in recursive:
