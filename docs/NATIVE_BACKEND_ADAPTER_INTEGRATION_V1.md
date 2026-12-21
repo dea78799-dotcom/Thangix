@@ -1,6 +1,6 @@
 # Native Backend Adapter Integration v1
 
-Status: **Adapter v1 implemented; runtime loading remains out of scope**
+Status: **Opt-in source-to-object CLI slice implemented; production runtime loading remains out of scope**
 Base: PR #139, stacked on PR #128.
 Purpose: move the verified-IR Cranelift work from an isolated spike toward a reusable backend crate without coupling the stable runtime core to a code-generator dependency.
 
@@ -46,7 +46,7 @@ cranelift-backend (separate crate, newer Rust toolchain)
 ObjectArtifact (owned bytes + target metadata)
 ```
 
-The existing VM remains the execution fallback and semantic reference. No default CLI/runtime switch is part of this integration.
+The existing VM remains the default execution path and semantic reference. Native object generation is an explicit opt-in build command; it does not change runtime dispatch.
 
 ## 3. Public adapter contract
 
@@ -57,6 +57,7 @@ The existing VM remains the execution fallback and semantic reference. No defaul
 - `ObjectArtifact`: owns bytes and target-triple metadata; callers cannot mutate the backend's internal state.
 - `BackendError`: distinguishes invalid core IR, THXB decode failures, valid-but-unsupported bytecode/IR construction failures, unsupported targets, backend failures, and invalid emitted ELF.
 - `ENTRY_SYMBOL`: the stable object entry symbol `thangix_entry`; additional functions use local `thangix_function_N` symbols.
+- `thangix-native`: a bounded stdin-to-ELF CLI that validates THXB through the adapter and atomically replaces the requested output only after successful compilation.
 
 Cranelift types remain private. The adapter does not load objects, allocate executable memory, or expose generated function pointers. The entry symbol is an object-level ABI contract for the current harness, not yet a public application ABI.
 
@@ -73,7 +74,10 @@ The following work is now present in `native/cranelift-backend`:
 7. `emit_bytecode_object` connects the existing THXB v1 decoder and IR builder to the Cranelift object backend without introducing another compiler crate or adding Cranelift to core.
 8. End-to-end tests compile THXB arithmetic and conditional-control-flow programs into native objects, execute them at `-O0` and `-O2`, and compare results with the core VM.
 9. Invalid THXB input is rejected before code generation.
-10. CI runs the adapter contract on native x86-64 and AArch64 Linux runners and separately confirms that the core remains independently buildable with no third-party dependencies.
+10. `thangix-native` accepts THXB from stdin, enforces the core bytecode size limit, and writes the ELF artifact through a same-directory temporary file followed by rename; invalid input leaves an existing output untouched.
+11. The Python CLI adds opt-in `--emit-native --output ... --target ...`. Its conservative source bridge accepts exactly one integer/boolean expression, compiles it with the existing AST bytecode compiler, and streams THXB to `thangix-native`.
+12. Unsupported source remains on the normal interpreter path; native compilation never silently approximates unsupported syntax.
+13. CI runs the adapter contract on native x86-64 and AArch64 Linux runners and separately confirms that the core remains independently buildable with no third-party dependencies.
 
 Do not copy the entire VM into the backend crate. Do not make the backend depend on private source paths from the spike.
 
@@ -103,7 +107,7 @@ This adapter milestone does not include:
 - JIT compilation or executable-memory allocation.
 - Dynamic library loading or symbol resolution in the production runtime.
 - A public C ABI for generated functions.
-- Python runtime auto-selection or default backend switching.
+- Python runtime auto-selection or default backend switching. Native compilation is explicit and opt-in.
 - Fallback after partially executing side-effecting programs.
 - Android/Termux support claims.
 - Performance claims based only on object-emission tests.
@@ -130,7 +134,17 @@ The adapter now also exposes `emit_bytecode_object(&[u8], target_triple)`. This 
 3. The adapter wraps that function in a core IR module and calls the same `emit_object` verification/lowering path.
 4. The caller receives an owned relocatable ELF artifact or a typed error. No generated code is loaded or executed by the library.
 
-The integration tests exercise arithmetic and both conditional branch outcomes. Native results are checked against the core VM at `-O0` and `-O2` on each supported host architecture. This connects the bytecode-to-IR and IR-to-object stages, but does not yet prove direct Python source compilation or production runtime dispatch.
+The integration tests exercise arithmetic and both conditional branch outcomes. Native results are checked against the core VM at `-O0` and `-O2` on each supported host architecture.
+
+The current end-user build route is now connected:
+
+```sh
+cargo build --release --manifest-path native/cranelift-backend/Cargo.toml --bin thangix-native
+export PATH="$PWD/native/cranelift-backend/target/release:$PATH"
+thangix program.thx --emit-native --output program.o --target x86_64-unknown-linux-gnu
+```
+
+The Python CLI compiles one supported integer/boolean expression into THXB, passes the bytes to `thangix-native` over stdin, and reports the resulting object path. Set `THANGIX_NATIVE_COMPILER` if the executable is installed under a different path. This first source bridge intentionally rejects programs outside the existing expression compiler's supported subset. It does not prove general Python frontend coverage or production runtime dispatch.
 
 ## 9. Acceptance evidence
 
@@ -144,4 +158,4 @@ Exact-head evidence recorded for adapter commit `852ce286938f71c9850ab24dc2bf315
 
 The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
 
-The next milestone is runtime integration design and a safe, versioned invocation boundary. Object emission and test-harness execution alone do not authorize loading arbitrary generated code in the production runtime.
+The next milestone is expanding source coverage beyond a single expression, then designing a safe, versioned invocation boundary. Object emission and test-harness execution alone do not authorize loading arbitrary generated code in the production runtime.
