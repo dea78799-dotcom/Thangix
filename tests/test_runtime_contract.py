@@ -2,7 +2,12 @@ import unittest
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
-from thangix.runtime import Interpreter, RuntimeErrorThangix
+from thangix.runtime import (
+    MAX_TOTAL_VALUE_ITEMS,
+    Interpreter,
+    RuntimeErrorThangix,
+    _queue_comparisons,
+)
 
 
 class RuntimeContractTests(unittest.TestCase):
@@ -294,6 +299,16 @@ class RuntimeContractTests(unittest.TestCase):
             "print(left == right)"
         )
         self.assertEqual(self.execute(source), ["true", "false"])
+
+
+    def test_equality_pending_limit_is_checked_before_appending(self):
+        pending = [None] * MAX_TOTAL_VALUE_ITEMS
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "pending comparison limit") as caught:
+            _queue_comparisons(pending, [(1, 1)])
+
+        self.assertEqual(caught.exception.code, "E2007")
+        self.assertEqual(len(pending), MAX_TOTAL_VALUE_ITEMS)
 
 if __name__ == "__main__":
     unittest.main()
