@@ -1576,6 +1576,37 @@ class TypeChecker:
                 if not changed:
                     break
 
+            for _ in range(len(recursive) + 1):
+                aliases_changed = False
+                for index in order:
+                    if index not in recursive:
+                        continue
+                    name, declaration = methods[index]
+                    self._infer_return_type(
+                        declaration,
+                        method=True,
+                        struct_name=struct_name,
+                    )
+                    alias_summary = self._last_return_alias_summary
+                    if alias_summary is None:
+                        continue
+                    key = (struct_name, name)
+                    previous_alias_summary = self._method_return_aliases.get(key)
+                    alias_sources = []
+                    for summary in (previous_alias_summary, alias_summary):
+                        if summary is not None:
+                            self._flatten_return_alias_sources(summary, alias_sources)
+                    merged_alias_summary = (
+                        alias_sources[0]
+                        if len(alias_sources) == 1
+                        else ("ambiguous", tuple(alias_sources))
+                    )
+                    if merged_alias_summary != previous_alias_summary:
+                        self._method_return_aliases[key] = merged_alias_summary
+                        aliases_changed = True
+                if not aliases_changed:
+                    break
+
         finally:
             self._recursive_method_names = previous_names
             self._recursive_method_struct = previous_struct
@@ -2146,7 +2177,16 @@ class TypeChecker:
                             results.append(value_type)
                             self._active_return_aliases.append(alias_source)
                         else:
-                            self._active_return_aliases.append(("unknown", None))
+                            unresolved_method_cycle = (
+                                isinstance(node.value, ast.MethodCall)
+                                and isinstance(node.value.object, ast.Variable)
+                                and node.value.object.name == "self"
+                                and node.value.name in self._recursive_method_names
+                                and self._recursive_method_struct is not None
+                            )
+                            self._active_return_aliases.append(
+                                None if unresolved_method_cycle else ("unknown", None)
+                            )
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
