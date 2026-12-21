@@ -334,5 +334,16 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertEqual(checker.scope.get("item_at").parameters, (INT,))
 
+
+    def test_branch_rebinding_keeps_ambiguous_parameter_alias_for_mutation(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(flag, values) { let alias = []\n'
+            'if flag { alias = values } else { alias = [] }\n'
+            'let text = string.join("", values)\n'
+            'push(alias, 1)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[1], UNKNOWN)
+
 if __name__ == "__main__":
     unittest.main()
