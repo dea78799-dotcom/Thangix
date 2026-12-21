@@ -492,3 +492,106 @@ fn admission_rejects_call_relocations_with_unexpected_addends_on_both_architectu
         );
     }
 }
+
+
+fn section_header_offset(bytes: &[u8], section_name: &str) -> usize {
+    use object::{Object, ObjectSection};
+
+    let file = object::File::parse(bytes).expect("parse emitted ELF");
+    let section_index = file
+        .sections()
+        .find(|section| section.name().ok() == Some(section_name))
+        .expect("find section to mutate")
+        .index()
+        .0;
+    let table_offset =
+        u64::from_le_bytes(bytes[40..48].try_into().expect("ELF e_shoff field")) as usize;
+    table_offset + section_index * 64
+}
+
+fn mutate_section_type_by_name(bytes: &mut [u8], section_name: &str, section_type: u32) {
+    let header = section_header_offset(bytes, section_name);
+    bytes[header + 4..header + 8].copy_from_slice(&section_type.to_le_bytes());
+}
+
+fn mutate_named_section_flags(bytes: &mut [u8], section_name: &str, flags: u64) {
+    let header = section_header_offset(bytes, section_name);
+    let original = u64::from_le_bytes(
+        bytes[header + 8..header + 16]
+            .try_into()
+            .expect("ELF sh_flags field"),
+    );
+    bytes[header + 8..header + 16].copy_from_slice(&(original | flags).to_le_bytes());
+}
+
+fn rename_section(bytes: &mut [u8], old_name: &str, new_name: &str) {
+    use object::{Object, ObjectSection};
+
+    let file = object::File::parse(&*bytes).expect("parse emitted ELF");
+    let section = file
+        .sections()
+        .find(|section| section.name().ok() == Some(old_name))
+        .expect("find section to rename");
+    let header = section_header_offset(bytes, old_name);
+    let name_offset = u32::from_le_bytes(
+        bytes[header..header + 4]
+            .try_into()
+            .expect("ELF sh_name field"),
+    ) as usize;
+    let names = file
+        .sections()
+        .find(|candidate| candidate.name().ok() == Some(".shstrtab"))
+        .expect("find section-name string table");
+    let table_header = section_header_offset(bytes, ".shstrtab");
+    let data_offset = u64::from_le_bytes(
+        bytes[table_header + 24..table_header + 32]
+            .try_into()
+            .expect("ELF shstrtab offset"),
+    ) as usize;
+    let old_length = old_name.len();
+    assert!(new_name.len() <= old_length, "replacement name must fit");
+    let start = data_offset + name_offset;
+    bytes[start..start + new_name.len()].copy_from_slice(new_name.as_bytes());
+    bytes[start + new_name.len()] = 0;
+    drop(names);
+}
+
+#[test]
+fn admission_rejects_executable_gnu_stack_sections() {
+    let artifact =
+        emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_named_section_flags(&mut bytes, ".note.GNU-stack", 0x4);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_constructor_and_destructor_sections() {
+    for section_name in [".init_array", ".fini_array", ".preinit_array"] {
+        let artifact =
+            emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+        let mut bytes = artifact.bytes().to_vec();
+        rename_section(&mut bytes, ".note.GNU-stack", section_name);
+
+        assert!(
+            validate_elf_object(&bytes, 62).is_err(),
+            "constructor/destructor section {section_name} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn admission_rejects_forbidden_elf_section_types() {
+    for section_type in [6_u32, 14, 15, 16] {
+        let artifact =
+            emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+        let mut bytes = artifact.bytes().to_vec();
+        mutate_section_type_by_name(&mut bytes, ".note.GNU-stack", section_type);
+
+        assert!(
+            validate_elf_object(&bytes, 62).is_err(),
+            "forbidden ELF section type {section_type} must be rejected"
+        );
+    }
+}
