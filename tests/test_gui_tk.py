@@ -1,4 +1,4 @@
-import types
+import threading
 import unittest
 
 from thangix.gui import GUIEvent
@@ -93,6 +93,7 @@ class TkinterGUIProviderTests(unittest.TestCase):
 
         self.assertEqual(state["window"].title_text, "Thangix")
         self.assertEqual(state["window"].geometry_text, "480x360")
+        self.assertTrue(state["window"].withdrawn)
         self.assertTrue(state["root"].withdrawn)
 
         self.provider.show_window(handle)
@@ -143,6 +144,29 @@ class TkinterGUIProviderTests(unittest.TestCase):
         self.assertTrue(first_window.destroyed)
         self.assertFalse(second_window.destroyed)
         self.assertIn(second, self.provider._windows)
+
+    def test_tkinter_is_not_imported_until_a_window_is_created(self):
+        provider = TkinterGUIProvider()
+        self.assertIsNone(provider._tk)
+
+    def test_toolkit_operations_are_confined_to_the_creating_thread(self):
+        handle = self.provider.create_window("Test", 320, 240)
+        errors = []
+
+        def use_provider_from_another_thread():
+            try:
+                self.provider.show_window(handle)
+            except RuntimeError as error:
+                errors.append(str(error))
+
+        worker = threading.Thread(target=use_provider_from_another_thread)
+        worker.start()
+        worker.join()
+
+        self.assertEqual(
+            errors,
+            ["Tkinter GUI operations must stay on the creating thread"],
+        )
 
 
 if __name__ == "__main__":
