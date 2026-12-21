@@ -149,15 +149,13 @@ The Python CLI compiles supported top-level `let` declarations, assignments, and
 
 ## 9. Acceptance evidence
 
-Validated implementation evidence for commit `d26c1803125b5ac478bfbbf19bd1f3b8a1d38298` (the subsequent change only updates this acceptance record):
+Validated implementation commit `a7469e8f5f8567aae0d4fe49b2f17950877f7bed`:
 
-- Cranelift PR workflow run `50727011961` and push workflow run `50727005883` both passed on x86-64 and AArch64.
-- Each architecture passed all 9 adapter contract tests, all 5 native CLI integration tests, and all 49 `thangix-core` tests.
-- The Python-source-to-native-object integration test passed on both architectures. It compiled a multi-statement `.thx` program with a mutable local, invoked `thangix-native`, and produced a validated ELF object.
-- Both architecture jobs passed Rust formatting, Clippy with warnings denied, and the core dependency-isolation assertion.
-- Python workflow run `50727011886` passed on Python 3.10 Ubuntu, Python 3.12 Ubuntu, and Python 3.12 Windows; each matrix job ran 282 tests.
-- Rust core workflow run `50727012010` passed, including formatting, 49 core tests, and Clippy with warnings denied.
-- Core IR mutable-local dataflow is supported across CFG edges, including branch merges and loop-carried values. The Python source bridge remains intentionally more conservative and rejects short-circuit control flow when local slots are present.
+- Rust core workflow run `50729041158` passed: 53 unit tests, Rust formatting, Clippy with warnings denied, and release build.
+- Python workflow run `50729041037` passed on Python 3.10 Ubuntu, Python 3.12 Ubuntu, and Python 3.12 Windows; each matrix job ran 282 tests.
+- The new CFG regression tests passed for branch merges, loop-carried locals, uninitialized reads on one incoming path, and bounded local-state storage.
+- Native adapter PR workflow run `50729041063` and push workflow run `50729034700` are still running on x86-64 and AArch64. The latest native adapter validation is not considered green until both architecture jobs complete successfully.
+- Earlier implementation commits passed the full native source-to-ELF integration on both architectures; this update preserves the same adapter contract and expands core CFG lowering.
 - Native generation remains opt-in. The VM remains the default production execution path.
 
 The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
