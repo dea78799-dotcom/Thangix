@@ -65,7 +65,7 @@ fn python_source_cli_builds_a_native_object_end_to_end() {
     let directory = TestDirectory::new();
     let source_path = directory.0.join("answer.thx");
     let output_path = directory.0.join("answer.o");
-    fs::write(&source_path, "40 + 2 * 1\\n").expect("write Thangix source");
+    fs::write(&source_path, "40 + 2 * 1\n").expect("write Thangix source");
 
     let repository_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let result = Command::new("python3")
@@ -93,7 +93,7 @@ fn python_source_cli_builds_a_native_object_end_to_end() {
         String::from_utf8_lossy(&result.stderr)
     );
     let object = fs::read(output_path).expect("Python CLI emitted native object");
-    assert_eq!(&object[..4], b"\\x7fELF");
+    assert_eq!(&object[..4], b"\x7fELF");
     assert_eq!(u16::from_le_bytes([object[18], object[19]]), 62);
 }
 
