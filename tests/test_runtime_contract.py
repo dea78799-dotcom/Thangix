@@ -1,4 +1,9 @@
+import builtins
 import unittest
+from unittest.mock import patch
+
+from thangix import parser as ast
+import thangix.runtime as runtime_module
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
@@ -188,6 +193,22 @@ class RuntimeContractTests(unittest.TestCase):
 
         self.assertEqual(interpreter.env.get("values"), [1, 9, 3])
         self.assertEqual(interpreter.env.get("record"), {"count": 7})
+
+
+    def test_common_ast_dispatch_uses_fewer_type_checks(self):
+        interpreter = Interpreter(output=lambda value: None)
+        expression = ast.Binary(ast.Literal(1), "+", ast.Literal(2))
+        calls = 0
+
+        def counted_isinstance(value, classinfo):
+            nonlocal calls
+            calls += 1
+            return builtins.isinstance(value, classinfo)
+
+        with patch.object(runtime_module, "isinstance", counted_isinstance, create=True):
+            self.assertEqual(interpreter.evaluate(expression), 3)
+
+        self.assertLessEqual(calls, 7)
 
 if __name__ == "__main__":
     unittest.main()
