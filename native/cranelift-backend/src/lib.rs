@@ -583,17 +583,16 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
         ));
     }
 
-    if let Some(&rela_index) = section_indices.get(".rela.text") {
-        if elf_section_header_u32(bytes, rela_index, 40)? != symtab_index as u32
+    if let Some(&rela_index) = section_indices.get(".rela.text")
+        && (elf_section_header_u32(bytes, rela_index, 40)? != symtab_index as u32
             || elf_section_header_u32(bytes, rela_index, 44)? != text_index as u32
             || elf_section_header_u64(bytes, rela_index, 48)? != 8
-            || elf_section_header_u64(bytes, rela_index, 56)? != 24
-        {
-            return Err(BackendError::InvalidArtifact(
-                "ELF relocation section has invalid symbol-table linkage or entry metadata"
-                    .to_owned(),
-            ));
-        }
+            || elf_section_header_u64(bytes, rela_index, 56)? != 24)
+    {
+        return Err(BackendError::InvalidArtifact(
+            "ELF relocation section has invalid symbol-table linkage or entry metadata"
+                .to_owned(),
+        ));
     }
 
     Ok(())
