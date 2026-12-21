@@ -1893,7 +1893,7 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
             'if flag { return first } else { return self.beta(false, second, third, first) } '
             '} '
             'fn beta(flag, first, second, third) { '
-            'if flag { return second } else { return self.gamma(false, third, first, second) } '
+            'if flag { return first } else { return self.gamma(false, third, first, second) } '
             '} '
             'fn gamma(flag, first, second, third) { '
             'if flag { return third } else { return self.alpha(false, first, second, third) } '
