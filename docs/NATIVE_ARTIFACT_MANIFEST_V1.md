@@ -1,11 +1,11 @@
 # Native Artifact Manifest v1
 
-Status: **Implemented metadata and validation contract; no runtime loader**
+Status: **Legacy compatibility format; new artifacts use THXM v2**
 Scope: identify and validate a generated native object before any future link/load step. The manifest does not load, link, or execute code.
 
 ## 1. Manifest fields
 
-THXM v1 records:
+THXM v1 records (retained for decoding existing artifacts):
 
 | Field | Representation | Rule |
 |---|---|---|
@@ -40,6 +40,8 @@ Before artifacts cross an untrusted distribution boundary, a future version must
 The ABI major must match exactly. An artifact minor version is accepted only when it is less than or equal to the runtime's supported minor version. Unknown manifest versions and unsupported targets are rejected; the loader must never guess or silently reinterpret an artifact.
 
 The ABI version supplied when constructing a manifest is caller-provided metadata. It is not inferred from machine code. Callers must use the ABI version that was actually used to compile the artifact.
+
+New artifacts are emitted as THXM v2 with CRC32 and SHA-256. See [Native Artifact Manifest v2](NATIVE_ARTIFACT_MANIFEST_V2.md) for the current format and integrity boundary.
 
 ## 5. Explicit non-goals
 
