@@ -159,7 +159,6 @@ fn admission_rejects_objects_above_the_size_limit() {
     assert!(validate_elf_object(&bytes, 62).is_err());
 }
 
-
 fn emitted_object_inventory(target: &str) -> String {
     use object::{Object, ObjectSection, ObjectSymbol};
     use std::fmt::Write as _;
