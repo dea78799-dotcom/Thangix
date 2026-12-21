@@ -1461,11 +1461,7 @@ class TypeChecker:
             functions[index][0] for index in recursive
         }
         try:
-            alias_domain_size = sum(
-                len(functions[index][1].parameters) for index in recursive
-            )
-            max_iterations = (len(recursive) + 1) * (alias_domain_size + 1)
-            for _ in range(max_iterations):
+            for _ in range(len(recursive) + 1):
                 changed = False
                 for index in order:
                     if index not in recursive:
@@ -1473,22 +1469,6 @@ class TypeChecker:
                     name, declaration = functions[index]
                     inferred = self._infer_return_type(declaration)
                     current = self.scope.get(name)
-                    binding = self.scope._binding_scope(name)
-                    alias_summary = self._last_return_alias_summary
-                    if binding is not None and alias_summary is not None:
-                        previous_alias_summary = binding.function_return_aliases.get(name)
-                        alias_sources = []
-                        for summary in (previous_alias_summary, alias_summary):
-                            if summary is not None:
-                                self._flatten_return_alias_sources(summary, alias_sources)
-                        merged_alias_summary = (
-                            alias_sources[0]
-                            if len(alias_sources) == 1
-                            else ("ambiguous", tuple(alias_sources))
-                        )
-                        if merged_alias_summary != previous_alias_summary:
-                            binding.function_return_aliases[name] = merged_alias_summary
-                            changed = True
                     if inferred == UNKNOWN:
                         continue
                     result = (
@@ -1503,6 +1483,34 @@ class TypeChecker:
                         )
                         changed = True
                 if not changed:
+                    break
+
+            alias_iterations = len(recursive) + 1
+            for _ in range(alias_iterations):
+                aliases_changed = False
+                for index in order:
+                    if index not in recursive:
+                        continue
+                    name, declaration = functions[index]
+                    self._infer_return_type(declaration)
+                    binding = self.scope._binding_scope(name)
+                    alias_summary = self._last_return_alias_summary
+                    if binding is None or alias_summary is None:
+                        continue
+                    previous_alias_summary = binding.function_return_aliases.get(name)
+                    alias_sources = []
+                    for summary in (previous_alias_summary, alias_summary):
+                        if summary is not None:
+                            self._flatten_return_alias_sources(summary, alias_sources)
+                    merged_alias_summary = (
+                        alias_sources[0]
+                        if len(alias_sources) == 1
+                        else ("ambiguous", tuple(alias_sources))
+                    )
+                    if merged_alias_summary != previous_alias_summary:
+                        binding.function_return_aliases[name] = merged_alias_summary
+                        aliases_changed = True
+                if not aliases_changed:
                     break
         finally:
             self._recursive_function_names = previous_names
