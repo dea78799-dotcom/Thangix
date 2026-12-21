@@ -1254,6 +1254,7 @@ mod tests {
             "fn -> i64 {\n  block0():\n    %0 = const_i64 20\n    %1 = const_i64 22\n    %2 = add_checked %0, %1\n    return %2\n}"
         );
     }
+
     #[test]
     fn call_graph_cycle_detection_handles_duplicate_edges_and_disconnected_nodes() {
         let acyclic = vec![vec![1, 1], vec![], vec![]];
@@ -1273,5 +1274,4 @@ mod tests {
 
         assert!(!has_recursive_call_cycle(&callees));
     }
-
 }
