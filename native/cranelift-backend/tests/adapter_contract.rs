@@ -332,10 +332,32 @@ fn thxb_control_flow_compiles_to_native_and_matches_vm() {
 }
 
 #[test]
+fn thxb_compilation_distinguishes_valid_but_unsupported_opcodes() {
+    let mut bytecode = Vec::from(*thangix_core::bytecode::MAGIC);
+    bytecode.extend_from_slice(&thangix_core::bytecode::FORMAT_MAJOR.to_le_bytes());
+    bytecode.extend_from_slice(&thangix_core::bytecode::FORMAT_MINOR.to_le_bytes());
+    bytecode.extend_from_slice(&4_u32.to_le_bytes());
+    bytecode.extend_from_slice(&0_u32.to_le_bytes());
+    for (opcode, operand) in [
+        (thangix_core::vm::Opcode::ConstInt as u8, 9_i64),
+        (thangix_core::vm::Opcode::ConstInt as u8, 3_i64),
+        (thangix_core::vm::Opcode::Div as u8, 0_i64),
+        (thangix_core::vm::Opcode::Halt as u8, 0_i64),
+    ] {
+        bytecode.push(opcode);
+        bytecode.extend_from_slice(&operand.to_le_bytes());
+    }
+
+    let error = emit_bytecode_object(&bytecode, "x86_64-unknown-linux-gnu")
+        .expect_err("valid but unsupported bytecode must fail during IR construction");
+    assert!(matches!(error, BackendError::BytecodeLowering(_)));
+}
+
+#[test]
 fn thxb_compilation_rejects_invalid_bytecode_before_codegen() {
     let error = emit_bytecode_object(b"not THXB", "x86_64-unknown-linux-gnu")
         .expect_err("invalid bytecode must not reach code generation");
-    assert!(matches!(error, BackendError::InvalidBytecode(_)));
+    assert!(matches!(error, BackendError::BytecodeDecode(_)));
 }
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
