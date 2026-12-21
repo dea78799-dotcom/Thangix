@@ -1859,11 +1859,11 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
             'fn beta(flag, first, second) { '
             'if flag { return second } else { return self.alpha(true, second, first) } '
             '} '
-            '}\\n'
-            'let box = Box()\\n'
-            'let first = [1]\\n'
-            'let second = [2]\\n'
-            'let result = box.alpha(false, first, second)\\n'
+            '}\n'
+            'let box = Box()\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let result = box.alpha(false, first, second)\n'
             'push(result, "text")'
         )
         checker = TypeChecker()
@@ -1874,10 +1874,10 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
 
     def test_struct_method_nested_parameter_return_invalidates_parent_collection(self):
         source = (
-            'struct Box { fn first_row(matrix) { return matrix[0] } }\\n'
-            'let box = Box()\\n'
-            'let matrix = [[1]]\\n'
-            'let row = box.first_row(matrix)\\n'
+            'struct Box { fn first_row(matrix) { return matrix[0] } }\n'
+            'let box = Box()\n'
+            'let matrix = [[1]]\n'
+            'let row = box.first_row(matrix)\n'
             'push(row, "text")'
         )
         checker = TypeChecker()
