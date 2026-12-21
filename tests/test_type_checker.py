@@ -1779,5 +1779,20 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second_alias"), ANY)
 
 
+
+    def test_recursive_struct_method_collection_return_is_conservative(self):
+        source = (
+            'struct Box { items fn get_items(flag) { if flag { return self.items } else { return self.get_items(true) } } }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'let alias = box.get_items(false)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
