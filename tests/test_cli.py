@@ -85,7 +85,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "answer.thx"
             output = Path(directory) / "answer.o"
-            source.write_text("40 + 2 * 1\\n", encoding="utf-8")
+            source.write_text("40 + 2 * 1\n", encoding="utf-8")
             with patch("thangix.cli.subprocess.run") as run:
                 run.return_value.returncode = 0
                 run.return_value.stderr = b""
@@ -110,7 +110,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "unsupported.thx"
             output = Path(directory) / "unsupported.o"
-            source.write_text('print("not supported by native v1")\\n', encoding="utf-8")
+            source.write_text('print("not supported by native v1")\n', encoding="utf-8")
             with patch("thangix.cli.subprocess.run") as run:
                 result, _, stderr = self.invoke([
                     str(source), "--emit-native", "--output", str(output),
@@ -123,7 +123,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
     def test_native_build_requires_output_path(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "answer.thx"
-            source.write_text("42\\n", encoding="utf-8")
+            source.write_text("42\n", encoding="utf-8")
             result, _, stderr = self.invoke([str(source), "--emit-native"])
         self.assertEqual(result, 1)
         self.assertIn("error[E4007]", stderr)
@@ -132,7 +132,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "answer.thx"
             output = Path(directory) / "answer.o"
-            source.write_text("42\\n", encoding="utf-8")
+            source.write_text("42\n", encoding="utf-8")
             with patch("thangix.cli.subprocess.run", side_effect=FileNotFoundError):
                 result, _, stderr = self.invoke([
                     str(source), "--emit-native", "--output", str(output),
