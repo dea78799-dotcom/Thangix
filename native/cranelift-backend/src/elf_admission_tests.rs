@@ -108,7 +108,6 @@ fn admission_rejects_out_of_range_section_name_table_index() {
     assert!(validate_elf_object(&bytes, 62).is_err());
 }
 
-
 fn mutate_section_flags(bytes: &mut [u8], section_kind: object::SectionKind, flags: u64) {
     use object::{Object, ObjectSection};
 
