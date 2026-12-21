@@ -34,7 +34,7 @@ Matched array diagnostics:
 - `array_2d_read` and `array_2d_control`: same nested-loop bounds and accumulation shape; the first reads a two-dimensional array element and the second accumulates the column variable instead.
 - `array_1d_update`: indexed array read-modify-write, using `values[index] = values[index] + 1`.
 
-The matched pairs improve control of loop structure and accumulation, but they are not perfectly identical: array indexing evaluates additional AST nodes and values differ. Timing deltas are evidence about the combined cost of those code paths, not exact costs for an individual operation. The update workload measures read-modify-write behavior, not an isolated write primitive.
+The matched pairs improve control of loop structure and accumulation, but they are not perfectly identical: array indexing evaluates additional AST nodes and values differ. Timing deltas are evidence about the combined cost of those code paths, not exact costs for an individual operation. The update workload measures read-modify-write behavior, not an isolated write primitive. The current runtime has a scalar replacement fast path for existing array slots and dictionary keys (`null`, booleans, integers, and floats); non-scalar replacements and new dictionary keys still use full value-graph validation. Compare `array_1d_update` across revisions to assess this targeted change, while retaining the other workloads as regression controls.
 
 Compare execution medians, p95, interpreter step counts, and `execute_ms_per_1000_steps`. The normalized metric is diagnostic only because one interpreter step does not represent a fixed amount of Python work. Never interpret it as the cost of one array operation.
 
