@@ -92,10 +92,10 @@ impl ArtifactManifest {
         let entry = self.entry_symbol.as_bytes();
         let target_len = u16::try_from(target.len())
             .map_err(|_| invalid_manifest("target triple is too long"))?;
-        let entry_len = u16::try_from(entry.len())
-            .map_err(|_| invalid_manifest("entry symbol is too long"))?;
+        let entry_len =
+            u16::try_from(entry.len()).map_err(|_| invalid_manifest("entry symbol is too long"))?;
 
-        let mut bytes = Vec::with_capacity(25 + target.len() + entry.len());
+        let mut bytes = Vec::with_capacity(27 + target.len() + entry.len());
         bytes.extend_from_slice(MANIFEST_MAGIC);
         bytes.extend_from_slice(&self.manifest_version.to_le_bytes());
         bytes.extend_from_slice(&self.abi_version.major.to_le_bytes());
@@ -174,7 +174,9 @@ impl ArtifactManifest {
             return Err(invalid_manifest("artifact ABI version is not supported"));
         }
         if self.target_triple != target_triple {
-            return Err(invalid_manifest("artifact target triple does not match manifest"));
+            return Err(invalid_manifest(
+                "artifact target triple does not match manifest",
+            ));
         }
         if self.object_size != object_bytes.len() as u64 {
             return Err(invalid_manifest("artifact size does not match manifest"));
@@ -244,15 +246,21 @@ impl<'a> Cursor<'a> {
     }
 
     fn u16(&mut self) -> Result<u16, BackendError> {
-        Ok(u16::from_le_bytes(self.take(2)?.try_into().expect("two-byte slice")))
+        Ok(u16::from_le_bytes(
+            self.take(2)?.try_into().expect("two-byte slice"),
+        ))
     }
 
     fn u32(&mut self) -> Result<u32, BackendError> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().expect("four-byte slice")))
+        Ok(u32::from_le_bytes(
+            self.take(4)?.try_into().expect("four-byte slice"),
+        ))
     }
 
     fn u64(&mut self) -> Result<u64, BackendError> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().expect("eight-byte slice")))
+        Ok(u64::from_le_bytes(
+            self.take(8)?.try_into().expect("eight-byte slice"),
+        ))
     }
 
     fn is_empty(&self) -> bool {
