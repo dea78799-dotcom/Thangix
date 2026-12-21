@@ -1794,5 +1794,19 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertIs(checker.scope.get("alias"), ANY)
 
 
+    def test_struct_method_returning_parameter_preserves_collection_alias(self):
+        source = (
+            'struct Box { fn identity(items) { return items } }\\n'
+            'let box = Box()\\n'
+            'let values = [1]\\n'
+            'let alias = box.identity(values)\\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
