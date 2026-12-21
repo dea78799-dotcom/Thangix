@@ -74,6 +74,7 @@ with normal dictionary indexing, including nested objects and arrays.
 The `security` module exposes cryptographic primitives from Python's standard library:
 
 - `security.token([byte_length])`: generates a cryptographically secure URL-safe token. The default is 32 random bytes; the accepted range is 16–64 bytes.
+- `security.random_number(length)`: generates a cryptographically secure numeric code as a string. `length` must be an integer from 6 to 10; leading zeroes are preserved.
 - `security.sha256(text)`: returns a SHA-256 hexadecimal digest. This is one-way hashing, not encryption.
 - `security.hmac_sha256(message, key)`: returns an HMAC-SHA-256 signature.
 - `security.verify_hmac(message, key, signature)`: verifies an HMAC using constant-time comparison.
@@ -86,10 +87,12 @@ Example:
 import security
 
 let access_token = security.token()
+let verification_code = security.random_number(6)
 let digest = security.sha256("thangix_xin_chao")
 let signature = security.hmac_sha256("payload", "replace-with-a-secret-key")
 
 print(access_token)
+print(verification_code)
 print(digest)
 print(security.verify_hmac("payload", "replace-with-a-secret-key", signature))
 ```
