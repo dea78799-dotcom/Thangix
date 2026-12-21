@@ -1550,6 +1550,25 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
 
 
+    def test_returned_local_alias_merges_branch_rebindings(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose(flag) {\n'
+            '  let selected = first\n'
+            '  if flag { selected = second }\n'
+            '  return selected\n'
+            '}\n'
+            'let result = choose(true)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("result"), ANY)
+
+
 class TypeCheckerRobustnessTests(unittest.TestCase):
     def test_nested_type_error_reports_exact_statement_location(self):
         source = (
