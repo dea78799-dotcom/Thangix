@@ -1,7 +1,7 @@
 use super::{emit_object, ir, validate_elf_object};
 use ir::{
-    BasicBlock, BlockId, Function, Instruction, InstructionKind, Module, Terminator, ValueId,
-    ValueType,
+    BasicBlock, BlockId, Function, FunctionId, FunctionSignature, Instruction, InstructionKind,
+    Module, Terminator, ValueId, ValueType,
 };
 
 fn sample_module() -> Module {
@@ -22,6 +22,52 @@ fn sample_module() -> Module {
                 }),
             }],
         }],
+    }
+}
+
+fn sample_call_module() -> Module {
+    Module {
+        functions: vec![
+            Function {
+                params: Vec::new(),
+                entry: BlockId(0),
+                result_type: ValueType::I64,
+                blocks: vec![BasicBlock {
+                    id: BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: Vec::new(),
+                            signature: FunctionSignature {
+                                params: Vec::new(),
+                                result_type: ValueType::I64,
+                            },
+                        },
+                    }],
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(0)),
+                    }),
+                }],
+            },
+            Function {
+                params: Vec::new(),
+                entry: BlockId(0),
+                result_type: ValueType::I64,
+                blocks: vec![BasicBlock {
+                    id: BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(7),
+                    }],
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(0)),
+                    }),
+                }],
+            },
+        ],
     }
 }
 
@@ -157,4 +203,141 @@ fn admission_rejects_objects_above_the_size_limit() {
     bytes[..artifact.bytes().len()].copy_from_slice(artifact.bytes());
 
     assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+fn emitted_object_inventory(module: &Module, target: &str) -> String {
+    use object::{Object, ObjectSection, ObjectSymbol};
+    use std::fmt::Write as _;
+
+    let artifact = emit_object(module, target).expect("emit inventory object");
+    let file = object::File::parse(artifact.bytes()).expect("parse inventory object");
+    let mut inventory = String::new();
+
+    writeln!(&mut inventory, "target={target}").unwrap();
+    writeln!(&mut inventory, "format={:?}", file.format()).unwrap();
+    writeln!(&mut inventory, "architecture={:?}", file.architecture()).unwrap();
+    writeln!(&mut inventory, "kind={:?}", file.kind()).unwrap();
+
+    for section in file.sections() {
+        writeln!(
+            &mut inventory,
+            "section index={} name={:?} kind={:?} flags={:?} size={} align={}",
+            section.index().0,
+            section.name().unwrap_or("<invalid-name>"),
+            section.kind(),
+            section.flags(),
+            section.size(),
+            section.align()
+        )
+        .unwrap();
+
+        for (offset, relocation) in section.relocations() {
+            writeln!(
+                &mut inventory,
+                "  relocation offset={offset:#x} kind={:?} encoding={:?} flags={:?} size={} target={:?} addend={} implicit={}",
+                relocation.kind(),
+                relocation.encoding(),
+                relocation.flags(),
+                relocation.size(),
+                relocation.target(),
+                relocation.addend(),
+                relocation.has_implicit_addend()
+            )
+            .unwrap();
+        }
+    }
+
+    for symbol in file.symbols() {
+        writeln!(
+            &mut inventory,
+            "symbol index={} name={:?} kind={:?} scope={:?} section={:?} undefined={} definition={} weak={} size={}",
+            symbol.index().0,
+            symbol.name().unwrap_or("<invalid-name>"),
+            symbol.kind(),
+            symbol.scope(),
+            symbol.section(),
+            symbol.is_undefined(),
+            symbol.is_definition(),
+            symbol.is_weak(),
+            symbol.size()
+        )
+        .unwrap();
+    }
+
+    inventory
+}
+
+#[test]
+fn emitted_elf_symbol_and_relocation_inventory_is_reviewed_for_both_targets() {
+    const EXPECTED_X86_64: &str = r#"target=x86_64-unknown-linux-gnu
+format=Elf
+architecture=X86_64
+kind=Relocatable
+section index=1 name=".text" kind=Text flags=Elf { sh_type: 1, sh_flags: 0x6 } size=37 align=1
+section index=2 name=".note.GNU-stack" kind=Other flags=Elf { sh_type: 1, sh_flags: 0 } size=0 align=1
+section index=3 name=".symtab" kind=Metadata flags=Elf { sh_type: 2, sh_flags: 0 } size=72 align=8
+section index=4 name=".strtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=38 align=1
+section index=5 name=".shstrtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=49 align=1
+symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section=None undefined=false definition=false weak=false size=0
+symbol index=2 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=37
+"#;
+    const EXPECTED_AARCH64: &str = r#"target=aarch64-unknown-linux-gnu
+format=Elf
+architecture=Aarch64
+kind=Relocatable
+section index=1 name=".text" kind=Text flags=Elf { sh_type: 1, sh_flags: 0x6 } size=28 align=4
+section index=2 name=".note.GNU-stack" kind=Other flags=Elf { sh_type: 1, sh_flags: 0 } size=0 align=1
+section index=3 name=".symtab" kind=Metadata flags=Elf { sh_type: 2, sh_flags: 0 } size=72 align=8
+section index=4 name=".strtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=38 align=1
+section index=5 name=".shstrtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=49 align=1
+symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section=None undefined=false definition=false weak=false size=0
+symbol index=2 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=28
+"#;
+    const EXPECTED_X86_64_CALLS: &str = r#"target=x86_64-unknown-linux-gnu
+format=Elf
+architecture=X86_64
+kind=Relocatable
+section index=1 name=".text" kind=Text flags=Elf { sh_type: 1, sh_flags: 0x6 } size=138 align=1
+  relocation offset=0x1e kind=PltRelative encoding=X86Branch flags=Elf { r_type: 4 } size=32 target=Symbol(SymbolIndex(2)) addend=-4 implicit=false
+section index=2 name=".rela.text" kind=Metadata flags=Elf { sh_type: 4, sh_flags: 0x40 } size=24 align=8
+section index=3 name=".note.GNU-stack" kind=Other flags=Elf { sh_type: 1, sh_flags: 0 } size=0 align=1
+section index=4 name=".symtab" kind=Metadata flags=Elf { sh_type: 2, sh_flags: 0 } size=96 align=8
+section index=5 name=".strtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=57 align=1
+section index=6 name=".shstrtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=54 align=1
+symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section=None undefined=false definition=false weak=false size=0
+symbol index=2 name="thangix_function_1" kind=Text scope=Compilation section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=37
+symbol index=3 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=101
+"#;
+    const EXPECTED_AARCH64_CALLS: &str = r#"target=aarch64-unknown-linux-gnu
+format=Elf
+architecture=Aarch64
+kind=Relocatable
+section index=1 name=".text" kind=Text flags=Elf { sh_type: 1, sh_flags: 0x6 } size=132 align=4
+  relocation offset=0x1c kind=PltRelative encoding=AArch64Call flags=Elf { r_type: 283 } size=26 target=Symbol(SymbolIndex(2)) addend=0 implicit=false
+section index=2 name=".rela.text" kind=Metadata flags=Elf { sh_type: 4, sh_flags: 0x40 } size=24 align=8
+section index=3 name=".note.GNU-stack" kind=Other flags=Elf { sh_type: 1, sh_flags: 0 } size=0 align=1
+section index=4 name=".symtab" kind=Metadata flags=Elf { sh_type: 2, sh_flags: 0 } size=96 align=8
+section index=5 name=".strtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=57 align=1
+section index=6 name=".shstrtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=54 align=1
+symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section=None undefined=false definition=false weak=false size=0
+symbol index=2 name="thangix_function_1" kind=Text scope=Compilation section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=28
+symbol index=3 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=104
+"#;
+
+    let x86_64 = emitted_object_inventory(&sample_module(), "x86_64-unknown-linux-gnu");
+    let aarch64 = emitted_object_inventory(&sample_module(), "aarch64-unknown-linux-gnu");
+    let x86_64_calls = emitted_object_inventory(&sample_call_module(), "x86_64-unknown-linux-gnu");
+    let aarch64_calls =
+        emitted_object_inventory(&sample_call_module(), "aarch64-unknown-linux-gnu");
+
+    assert_eq!(x86_64, EXPECTED_X86_64, "review x86-64 ELF inventory");
+    assert_eq!(aarch64, EXPECTED_AARCH64, "review AArch64 ELF inventory");
+    assert_eq!(
+        x86_64_calls, EXPECTED_X86_64_CALLS,
+        "review x86-64 ELF inventory with a direct call"
+    );
+    assert_eq!(
+        aarch64_calls, EXPECTED_AARCH64_CALLS,
+        "review AArch64 ELF inventory with a direct call"
+    );
 }
