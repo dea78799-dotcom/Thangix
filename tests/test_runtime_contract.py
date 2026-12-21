@@ -205,6 +205,22 @@ class RuntimeContractTests(unittest.TestCase):
 
         self.assertEqual(interpreter.evaluate(expression), 9)
 
+
+    def test_evaluate_caches_ast_node_type_once_per_node(self):
+        interpreter = Interpreter(output=lambda value: None)
+        expression = ast.Binary(ast.Literal(True), "and", ast.Literal(True))
+        calls = 0
+
+        def counted_type(value):
+            nonlocal calls
+            calls += 1
+            return builtins.type(value)
+
+        with patch.object(runtime_module, "type", counted_type, create=True):
+            self.assertTrue(interpreter.evaluate(expression))
+
+        self.assertLessEqual(calls, 7)
+
     def test_common_ast_dispatch_uses_fewer_type_checks(self):
         interpreter = Interpreter(output=lambda value: None)
         expression = ast.Binary(ast.Literal(1), "+", ast.Literal(2))
