@@ -218,6 +218,23 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
         self.assertIn(("show_window", 11), provider.operations)
         self.assertIn(("close_window", 11), provider.operations)
 
+    def test_open_windows_are_closed_when_program_finishes(self):
+        provider = FakeGUIProvider()
+        source = 'import gui\nlet window = gui.window("Test", 320, 240)'
+        _, interpreter = self.execute(source, provider)
+
+        self.assertIn(("close_window", 11), provider.operations)
+        self.assertEqual(interpreter.gui_module._windows, {})
+
+    def test_open_windows_are_closed_when_program_raises(self):
+        provider = FakeGUIProvider()
+        source = 'import gui\nlet window = gui.window("Test", 320, 240)\nthrow "stop"'
+
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Uncaught throw: stop"):
+            self.execute(source, provider)
+
+        self.assertIn(("close_window", 11), provider.operations)
+
 
 if __name__ == "__main__":
     unittest.main()
