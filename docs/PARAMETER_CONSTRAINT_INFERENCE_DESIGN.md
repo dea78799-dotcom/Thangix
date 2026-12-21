@@ -1,6 +1,6 @@
 # Parameter Constraint Inference v1 — Design
 
-**Status:** Implemented candidate; exact-head CI validation required  
+**Status:** Implemented candidate; exact-head CI Run #50703519059 passed on `9a3ae28c0993d87d726a88c12acd0f93c026e5cd` across three matrix jobs  
 **Target:** Thangix Type System v1  
 **Compatibility:** Static-analysis precision only; no parser, syntax, interpreter, or runtime changes
 
