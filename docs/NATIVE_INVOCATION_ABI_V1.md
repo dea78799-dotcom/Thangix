@@ -33,7 +33,7 @@ Constraints in the current lowering:
 - The result slot must be non-null, writable, and aligned for `int64_t`.
 - The result slot is caller-owned and must remain writable for the duration of the call.
 - The callee does not retain the result pointer.
-- The caller must treat the result slot as valid only when the returned status is `THANGIX_STATUS_OK`.
+- The caller must treat the result slot as valid only when the returned status is `EXEC_STATUS_OK`.
 - Integer results are written as signed 64-bit values. Boolean results are widened to 64-bit zero or one.
 - A unit-returning function does not write a result value; callers must ignore the slot on success.
 - The current generated code leaves the result slot unchanged on failure. Callers must not depend on its previous contents as a result.
@@ -42,13 +42,13 @@ The ABI is target-specific: the object and caller must use the same target archi
 
 ## 3. Status model
 
-The generated entry function returns a signed 32-bit status:
+The generated entry function returns a signed 32-bit status. The symbolic names below match private constants in the current lowering implementation; they are not yet published in a public C header:
 
 | Status | Value | Meaning |
 |---|---:|---|
-| `THANGIX_STATUS_OK` | 0 | Execution completed successfully |
-| `THANGIX_STATUS_ARITHMETIC_OVERFLOW` | 13 | Checked integer arithmetic overflow |
-| `THANGIX_STATUS_INVALID_ARGUMENT` | 14 | Required result pointer is null |
+| `EXEC_STATUS_OK` | 0 | Execution completed successfully |
+| `EXEC_STATUS_ARITHMETIC_OVERFLOW` | 13 | Checked integer arithmetic overflow |
+| `EXEC_STATUS_INVALID_ARGUMENT` | 14 | Required result pointer is null |
 
 A nonzero status means no result is available. Internal direct calls propagate a callee's nonzero status to the entry caller. These are generated-code invocation statuses, not compiler diagnostics and not the separate THXB VM C-ABI status table.
 
