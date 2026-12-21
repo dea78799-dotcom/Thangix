@@ -1,6 +1,6 @@
 # Thangix GUI Host Bridge v1
 
-Status: proposal. This document defines the first GUI integration boundary; it does not claim that a GUI backend or GUI standard-library module is implemented.
+Status: Gate 1 runtime foundation implemented. The interpreter API and provider contract are present; no real desktop, Android, or Termux backend is included.
 
 ## 1. Goals
 
@@ -18,7 +18,7 @@ Status: proposal. This document defines the first GUI integration boundary; it d
 
 ## 3. Proposed Thangix API
 
-The names below are proposed until the API review is complete.
+The following source-level API is implemented when the embedding host injects a `GUIProvider`.
 
 ```thangix
 import gui
@@ -48,11 +48,11 @@ Callback handlers must be declared zero-argument functions and passed by name. `
 
 The interpreter receives an optional GUI provider from its embedding host, similar to the existing host-injected language translation provider. Thangix source code cannot import Python modules or construct a provider.
 
-The provider contract should expose only the operations required by the API:
+The provider contract exposes only the operations required by the API:
 - create and close a window;
 - add a label or button;
 - register a callback token;
-- show a window and block while pumping events until the window closes;
+- show a window and block while pumping events until the window closes; `poll_events` returns an empty sequence only after close;
 - deliver click events to the interpreter's callback queue.
 
 The provider owns toolkit objects. The interpreter sees opaque integer handles only. Handles are scoped to one interpreter instance and must not be reusable across instances.
@@ -70,13 +70,13 @@ The language runtime must not import a GUI toolkit at module import time. A miss
 
 ## 6. Resource and safety limits
 
-Initial proposed limits:
+Enforced limits:
 - at most 8 windows per interpreter;
 - at most 128 widgets per window;
 - width and height from 100 to 4096 logical pixels;
 - window title up to 128 Unicode code points;
 - label/button text up to 4096 Unicode code points;
-- no unbounded event queue; repeated identical pending click events may be coalesced or rejected;
+- each provider event batch is limited to 256 events; the provider must also bound its internal pending-event queue;
 - callbacks run serially under the interpreter's existing execution and call-depth limits.
 
 The provider must validate handles and reject operations on closed windows. Closing a window invalidates all child widget handles. Provider exceptions must be converted to stable Thangix diagnostics without leaking Python tracebacks or toolkit internals.
@@ -90,7 +90,7 @@ The provider must validate handles and reject operations on closed windows. Clos
 - `gui.run` must terminate when the window is closed and must not leave background threads behind.
 - A program with no configured provider receives a deterministic `GUI provider is not configured` error.
 
-## 8. Diagnostics proposal
+## 8. Diagnostics
 
 - `E3016`: GUI provider is unavailable or not configured.
 - `E3017`: invalid, stale, or foreign GUI handle.
@@ -100,7 +100,7 @@ The provider must validate handles and reject operations on closed windows. Clos
 
 ## 9. Test plan
 
-Before implementation, add tests for:
+The test suite covers:
 1. Importing `gui` without a provider remains safe; calling a GUI function fails deterministically.
 2. The fake provider receives the expected window, label, and button configuration.
 3. Handles are scoped to one interpreter and invalidated on close.
@@ -115,7 +115,7 @@ Run focused tests first, then the full test suite on the repository's supported 
 ## 10. Delivery gates
 
 - Gate 0: approve API names, callback semantics, limits, and provider boundary.
-- Gate 1: implement provider contract, fake provider, diagnostics, and deterministic unit tests.
+- Gate 1: provider contract, interpreter injection, callback dispatch, bounded resources, diagnostics, and deterministic fake-provider tests are implemented. No real GUI backend is included.
 - Gate 2: implement one desktop adapter and verify it on a real display.
 - Gate 3: implement Android host bridge and verify on a physical Android device.
 - Gate 4: add the Christmas-tree GUI example only after a real backend passes runtime tests.
