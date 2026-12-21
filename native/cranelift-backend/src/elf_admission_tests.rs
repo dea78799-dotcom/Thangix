@@ -222,7 +222,18 @@ fn emitted_object_inventory(target: &str) -> String {
 
 #[test]
 fn emitted_elf_symbol_and_relocation_inventory_is_reviewed_for_both_targets() {
-    const EXPECTED_X86_64: &str = "";
+    const EXPECTED_X86_64: &str = r#"target=x86_64-unknown-linux-gnu
+format=Elf
+architecture=X86_64
+kind=Relocatable
+section index=1 name=".text" kind=Text flags=Elf { sh_type: 1, sh_flags: 0x6 } size=37 align=1
+section index=2 name=".note.GNU-stack" kind=Other flags=Elf { sh_type: 1, sh_flags: 0 } size=0 align=1
+section index=3 name=".symtab" kind=Metadata flags=Elf { sh_type: 2, sh_flags: 0 } size=72 align=8
+section index=4 name=".strtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=38 align=1
+section index=5 name=".shstrtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=49 align=1
+symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section=None undefined=false definition=false weak=false size=0
+symbol index=2 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=37
+"#;
     const EXPECTED_AARCH64: &str = "";
 
     let x86_64 = emitted_object_inventory("x86_64-unknown-linux-gnu");
