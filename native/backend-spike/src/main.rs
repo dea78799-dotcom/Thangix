@@ -1642,6 +1642,68 @@ mod tests {
             }
         }
 
+        #[test]
+        fn direct_call_modules_match_vm_at_o0_and_o2() {
+            let cases = [
+                ("i64", direct_call_module(40, 2), Some(vm::Value::Int(42))),
+                (
+                    "bool",
+                    bool_direct_call_module(),
+                    Some(vm::Value::Bool(true)),
+                ),
+                (
+                    "unit",
+                    unit_direct_call_module(),
+                    Some(vm::Value::Int(42)),
+                ),
+            ];
+
+            for (name, module, expected) in cases {
+                assert_eq!(module.verify(), Ok(()), "{name} module verification");
+                let vm_result = vm::execute_module(
+                    &module,
+                    ir::FunctionId(0),
+                    &[],
+                    vm::DEFAULT_MAX_STEPS,
+                )
+                .expect("VM module execution should succeed");
+                assert_eq!(vm_result.value, expected, "{name} VM result");
+
+                for optimization in ["-O0", "-O2"] {
+                    let native_result = run_native_module(&module, optimization);
+                    let expected_output = match expected {
+                        Some(vm::Value::Int(value)) => value,
+                        Some(vm::Value::Bool(value)) => i64::from(value),
+                        None => -1_234_567_890_123_456_789,
+                    };
+                    assert_eq!(
+                        native_result,
+                        (0, expected_output),
+                        "{name} native result at {optimization}"
+                    );
+                }
+            }
+
+            let overflow = direct_call_module(i64::MAX, 1);
+            assert_eq!(
+                vm::execute_module(
+                    &overflow,
+                    ir::FunctionId(0),
+                    &[],
+                    vm::DEFAULT_MAX_STEPS,
+                ),
+                Err(vm::VmError::ArithmeticOverflow),
+                "VM must report checked overflow from callee"
+            );
+            for optimization in ["-O0", "-O2"] {
+                assert_eq!(
+                    run_native_module(&overflow, optimization),
+                    (13, -1_234_567_890_123_456_789),
+                    "native must propagate callee overflow at {optimization}"
+                );
+            }
+        }
+
     }
 
 }
