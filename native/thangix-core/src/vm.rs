@@ -3,12 +3,14 @@
 //! Version 1 intentionally supports integer and boolean values only. The VM is
 //! isolated from the host: it has no filesystem, network, process, or FFI imports.
 
+use std::collections::HashMap;
 use std::fmt;
 
 pub const MAX_INSTRUCTIONS: usize = 1_000_000;
 pub const MAX_LOCALS: usize = 100_000;
 pub const MAX_STACK: usize = 65_536;
 pub const DEFAULT_MAX_STEPS: u64 = 1_000_000;
+pub const MAX_MODULE_CALL_DEPTH: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Value {
@@ -73,6 +75,9 @@ pub enum VmError {
     DivisionByZero,
     ArithmeticOverflow,
     MissingHalt,
+    InvalidModule,
+    InvalidFunction,
+    CallDepthExceeded,
 }
 
 impl fmt::Display for VmError {
@@ -282,6 +287,277 @@ fn execute_internal(
             return Err(VmError::StackOverflow);
         }
         max_stack_depth = max_stack_depth.max(stack.len());
+    }
+}
+
+
+/// Execute a verified target-independent IR module with a shared instruction budget.
+///
+/// Function calls are direct and statically non-recursive (enforced by module
+/// verification). Runtime call depth is additionally capped to keep host stack
+/// consumption bounded even for very long acyclic call chains.
+pub fn execute_module(
+    module: &crate::ir::Module,
+    entry: crate::ir::FunctionId,
+    args: &[Value],
+    max_steps: u64,
+) -> Result<VmResult, VmError> {
+    module.verify().map_err(|_| VmError::InvalidModule)?;
+    let function = module
+        .functions
+        .get(entry.0 as usize)
+        .ok_or(VmError::InvalidFunction)?;
+    if function.params.len() != args.len() {
+        return Err(VmError::InvalidArgumentCount);
+    }
+    for (expected, actual) in function.params.iter().zip(args) {
+        if !value_matches_type(*actual, *expected) {
+            return Err(VmError::TypeMismatch);
+        }
+    }
+
+    let mut steps = 0_u64;
+    let value = execute_ir_function(module, entry, args, &mut steps, max_steps, 0)?;
+    Ok(VmResult {
+        value,
+        steps,
+        max_stack_depth: 0,
+    })
+}
+
+fn value_matches_type(value: Value, ty: crate::ir::ValueType) -> bool {
+    matches!(
+        (value, ty),
+        (Value::Int(_), crate::ir::ValueType::I64)
+            | (Value::Bool(_), crate::ir::ValueType::Bool)
+    )
+}
+
+fn read_ir_value(
+    values: &HashMap<crate::ir::ValueId, Option<Value>>,
+    id: crate::ir::ValueId,
+) -> Result<Value, VmError> {
+    values
+        .get(&id)
+        .copied()
+        .flatten()
+        .ok_or(VmError::TypeMismatch)
+}
+
+fn read_ir_optional_value(
+    values: &HashMap<crate::ir::ValueId, Option<Value>>,
+    id: crate::ir::ValueId,
+) -> Result<Option<Value>, VmError> {
+    values.get(&id).copied().ok_or(VmError::TypeMismatch)
+}
+
+fn charge_module_step(steps: &mut u64, max_steps: u64) -> Result<(), VmError> {
+    if *steps >= max_steps {
+        return Err(VmError::StepLimitExceeded);
+    }
+    *steps += 1;
+    Ok(())
+}
+
+fn execute_ir_function(
+    module: &crate::ir::Module,
+    function_id: crate::ir::FunctionId,
+    args: &[Value],
+    steps: &mut u64,
+    max_steps: u64,
+    depth: usize,
+) -> Result<Option<Value>, VmError> {
+    use crate::ir::{InstructionKind, Terminator};
+
+    if depth >= MAX_MODULE_CALL_DEPTH {
+        return Err(VmError::CallDepthExceeded);
+    }
+    let function = module
+        .functions
+        .get(function_id.0 as usize)
+        .ok_or(VmError::InvalidFunction)?;
+    if function.params.len() != args.len()
+        || function
+            .params
+            .iter()
+            .zip(args)
+            .any(|(ty, value)| !value_matches_type(*value, *ty))
+    {
+        return Err(VmError::InvalidArgumentCount);
+    }
+
+    let mut values: HashMap<crate::ir::ValueId, Option<Value>> = HashMap::new();
+    let mut block_id = function.entry;
+    let mut incoming = Vec::new();
+
+    loop {
+        let block = function
+            .blocks
+            .iter()
+            .find(|block| block.id == block_id)
+            .ok_or(VmError::InvalidModule)?;
+        if incoming.len() != block.params.len() {
+            return Err(VmError::InvalidModule);
+        }
+        for (parameter, value) in block.params.iter().zip(incoming.drain(..)) {
+            values.insert(parameter.value, Some(value));
+        }
+
+        for instruction in &block.instructions {
+            charge_module_step(steps, max_steps)?;
+            let result = match &instruction.kind {
+                InstructionKind::FunctionParam { index } => {
+                    Some(*args.get(*index as usize).ok_or(VmError::InvalidArgumentCount)?)
+                }
+                InstructionKind::Call {
+                    function,
+                    args: call_args,
+                    ..
+                } => {
+                    let call_values = call_args
+                        .iter()
+                        .map(|id| read_ir_value(&values, *id))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    execute_ir_function(
+                        module,
+                        *function,
+                        &call_values,
+                        steps,
+                        max_steps,
+                        depth + 1,
+                    )?
+                }
+                InstructionKind::ConstI64(value) => Some(Value::Int(*value)),
+                InstructionKind::ConstBool(value) => Some(Value::Bool(*value)),
+                InstructionKind::AddChecked { lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        lhs.checked_add(rhs).ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::SubChecked { lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        lhs.checked_sub(rhs).ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::MulChecked { lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        lhs.checked_mul(rhs).ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::NegChecked { value } => {
+                    let value = match read_ir_value(&values, *value)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    Some(Value::Int(
+                        value.checked_neg().ok_or(VmError::ArithmeticOverflow)?,
+                    ))
+                }
+                InstructionKind::EqI64 { lhs, rhs } => {
+                    let lhs = read_ir_value(&values, *lhs)?;
+                    let rhs = read_ir_value(&values, *rhs)?;
+                    match (lhs, rhs) {
+                        (Value::Int(lhs), Value::Int(rhs)) => Some(Value::Bool(lhs == rhs)),
+                        _ => return Err(VmError::TypeMismatch),
+                    }
+                }
+                InstructionKind::EqBool { lhs, rhs } => {
+                    let lhs = read_ir_value(&values, *lhs)?;
+                    let rhs = read_ir_value(&values, *rhs)?;
+                    match (lhs, rhs) {
+                        (Value::Bool(lhs), Value::Bool(rhs)) => Some(Value::Bool(lhs == rhs)),
+                        _ => return Err(VmError::TypeMismatch),
+                    }
+                }
+                InstructionKind::CompareI64 { op, lhs, rhs } => {
+                    let lhs = match read_ir_value(&values, *lhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let rhs = match read_ir_value(&values, *rhs)? {
+                        Value::Int(value) => value,
+                        Value::Bool(_) => return Err(VmError::TypeMismatch),
+                    };
+                    let result = match op {
+                        crate::ir::IntCompare::Lt => lhs < rhs,
+                        crate::ir::IntCompare::Le => lhs <= rhs,
+                        crate::ir::IntCompare::Gt => lhs > rhs,
+                        crate::ir::IntCompare::Ge => lhs >= rhs,
+                    };
+                    Some(Value::Bool(result))
+                }
+                InstructionKind::NotBool { value } => {
+                    match read_ir_value(&values, *value)? {
+                        Value::Bool(value) => Some(Value::Bool(!value)),
+                        Value::Int(_) => return Err(VmError::TypeMismatch),
+                    }
+                }
+            };
+            values.insert(instruction.result, result);
+        }
+
+        charge_module_step(steps, max_steps)?;
+        match block.terminator.as_ref().ok_or(VmError::InvalidModule)? {
+            Terminator::Return { value } => {
+                return match value {
+                    Some(value) => read_ir_optional_value(&values, *value),
+                    None => Ok(None),
+                };
+            }
+            Terminator::Jump { target, args } => {
+                incoming = args
+                    .iter()
+                    .map(|id| read_ir_value(&values, *id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                block_id = *target;
+            }
+            Terminator::BranchBool {
+                condition,
+                then_target,
+                then_args,
+                else_target,
+                else_args,
+            } => {
+                let condition = match read_ir_value(&values, *condition)? {
+                    Value::Bool(value) => value,
+                    Value::Int(_) => return Err(VmError::TypeMismatch),
+                };
+                let (target, target_args) = if condition {
+                    (then_target, then_args)
+                } else {
+                    (else_target, else_args)
+                };
+                incoming = target_args
+                    .iter()
+                    .map(|id| read_ir_value(&values, *id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                block_id = *target;
+            }
+        }
     }
 }
 
