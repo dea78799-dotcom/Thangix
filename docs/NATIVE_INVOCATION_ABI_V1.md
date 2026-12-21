@@ -66,7 +66,7 @@ Future additions must allocate new numeric values without changing the meaning o
 - Loading or linking an object inside the Thangix runtime.
 - Mapping executable pages or changing memory permissions.
 - Resolving runtime symbols, unloading modules, or tracking loaded-code handles.
-- A public artifact container/manifest that binds ABI version, target triple, entry symbol, and object hash.
+- A runtime loader that consumes and validates the THXM v2 artifact manifest before linking; the CLI now emits this manifest with ABI version, target triple, entry symbol, object size, CRC32, and SHA-256.
 - A runtime-owned invocation context, cancellation handle, or resource-accounting object.
 
 The future loader must own the loaded module handle and keep executable mappings alive for every in-flight call. Unload must not occur while a call can still execute code from that module. Object bytes may be released after a successful link only when the linker no longer references them.
@@ -84,7 +84,7 @@ No fallback may replay a program after native execution has begun unless the run
 - Treat the current entry signature and status meanings as **proposed V1**, not as a promise that every future backend already implements them.
 - Do not silently change parameter order, widths, result-slot semantics, calling convention, entry symbol, or status meanings.
 - Any incompatible change requires a new ABI major version and a separately named entry contract; old artifacts must be rejected rather than guessed.
-- The initial THXM v1 metadata and validation contract is documented in [Native Artifact Manifest v1](NATIVE_ARTIFACT_MANIFEST_V1.md). Its CRC32 field detects accidental corruption only; it is not a cryptographic content digest or producer authentication.
+- The current THXM v2 metadata and validation contract is documented in [Native Artifact Manifest v2](NATIVE_ARTIFACT_MANIFEST_V2.md), with v1 retained for backward decoding. SHA-256 detects content changes when the manifest is trusted, but neither SHA-256 nor CRC32 authenticates the producer.
 - The loader must reject unknown ABI majors, unsupported targets, malformed manifests, mismatched hashes, and missing entry symbols before execution.
 
 ## 7. Required gates before runtime integration
@@ -94,7 +94,7 @@ The following work is still required before this proposal can become a supported
 1. Publish a C header that declares the generated entry contract and fixed-width status constants.
 2. Add cross-language layout and calling-convention tests for zero through five parameters, all supported scalar types, integer/boolean/unit results, and invalid argument cases.
 3. Add tests proving output-slot behavior on success, overflow, and propagated callee failure.
-4. Add a cryptographic digest and, where required, authenticated provenance; the current manifest uses CRC32 only for accidental-corruption detection.
+4. Add and verify authenticated provenance (for example, signed manifests or a trusted distribution channel); SHA-256 content integrity is implemented, but producer authenticity is not.
 5. Select and review a linker/loader strategy for Linux x86-64 and AArch64, including relocation policy and W^X memory permissions.
 6. Define loaded-module ownership, concurrent invocation, in-flight call tracking, unload safety, and deterministic cleanup.
 7. Define enforceable native resource limits and cancellation behavior; do not reuse VM step-limit claims without equivalent enforcement.
