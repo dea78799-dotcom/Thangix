@@ -12,7 +12,7 @@ use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use crate::ir::{
-    BasicBlock, BlockId, Function as ThangixFunction, FunctionId as IrFunctionId,
+    BasicBlock, BlockId, FunctionId as IrFunctionId,
     InstructionKind, IntCompare, Module as ThangixModule, Terminator, ValueId, ValueType,
 };
 
@@ -550,26 +550,6 @@ fn define_function_body(
         .define_function(function_id, &mut context)
         .map_err(|error| LowerError::InvalidIr(format!("{error:?}")))?;
     Ok(())
-}
-
-/// Lower one function using the established standalone C ABI. Direct calls
-/// require module lowering, which declares all functions before lowering bodies.
-pub fn define_function(
-    module: &mut ObjectModule,
-    source: &ThangixFunction,
-    symbol: &str,
-) -> Result<(), LowerError> {
-    source
-        .verify()
-        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
-    if source.params.len() > MAX_C_ABI_FUNCTION_PARAMS {
-        return Err(LowerError::UnsupportedFunctionParameterCount);
-    }
-    let signature = c_abi_signature(module, source)?;
-    let function_id = module
-        .declare_function(symbol, Linkage::Export, &signature)
-        .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
-    define_function_body(module, function_id, source, signature, &[])
 }
 
 /// Declare a complete verified module before defining any body, allowing
