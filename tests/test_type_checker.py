@@ -1725,18 +1725,18 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
 
     def test_nested_mutual_recursion_converges_swapped_parameter_aliases(self):
         source = (
-            'let first = [1]\\n'
-            'let second = [2]\\n'
-            'fn outer(flag) {\\n'
-            '  fn alpha(value, left, right) {\\n'
-            '    if value { return left } else { return beta(true, right, left) }\\n'
-            '  }\\n'
-            '  fn beta(value, left, right) {\\n'
-            '    if value { return left } else { return alpha(true, right, left) }\\n'
-            '  }\\n'
-            '  return alpha(flag, first, second)\\n'
-            '}\\n'
-            'let result = outer(false)\\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn outer(flag) {\n'
+            '  fn alpha(value, left, right) {\n'
+            '    if value { return left } else { return beta(true, right, left) }\n'
+            '  }\n'
+            '  fn beta(value, left, right) {\n'
+            '    if value { return left } else { return alpha(true, right, left) }\n'
+            '  }\n'
+            '  return alpha(flag, first, second)\n'
+            '}\n'
+            'let result = outer(false)\n'
             'push(result, "text")'
         )
         checker = TypeChecker()
