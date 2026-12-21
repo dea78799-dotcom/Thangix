@@ -1762,5 +1762,22 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertIs(checker.scope.get("sibling"), ANY)
 
 
+
+    def test_recursive_mutation_effect_follows_swapped_parameter_position(self):
+        source = (
+            'fn alpha(flag, left, right) { if flag { return beta(true, right, left) } else { return null } }\n'
+            'fn beta(flag, left, right) { if flag { push(left, "text") } else { return alpha(true, right, left) } }\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let second_alias = second\n'
+            'alpha(true, first, second)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("first"), array_of(INT))
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("second_alias"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
