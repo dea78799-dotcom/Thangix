@@ -11,6 +11,7 @@ MAX_TOTAL_VALUE_ITEMS = 100_000
 MAX_TOTAL_VALUE_STRING_LENGTH = 1_000_000
 MAX_VALUE_NESTING_DEPTH = 100
 MAX_INTEGER_BITS = 4096
+_SCALAR_VALUE_TYPES = (type(None), bool, int, float)
 BUILTIN_FUNCTION_NAMES = (
     "print", "len", "push", "pop", "upper", "lower", "trim",
     "to_string", "to_number", "contains", "starts_with", "ends_with",
@@ -342,7 +343,10 @@ class Interpreter:
                 previous = collection.get(index)
                 collection[index] = value
                 try:
-                    self._validate_value(collection)
+                    if had_key and type(previous) in _SCALAR_VALUE_TYPES and type(value) in _SCALAR_VALUE_TYPES:
+                        self._validate_value(value)
+                    else:
+                        self._validate_value(collection)
                 except RuntimeErrorThangix:
                     if had_key:
                         collection[index] = previous
@@ -359,7 +363,10 @@ class Interpreter:
                     raise RuntimeErrorThangix("Array index out of range", code="E2004") from None
                 collection[index] = value
                 try:
-                    self._validate_value(collection)
+                    if type(previous) in _SCALAR_VALUE_TYPES and type(value) in _SCALAR_VALUE_TYPES:
+                        self._validate_value(value)
+                    else:
+                        self._validate_value(collection)
                 except RuntimeErrorThangix:
                     collection[index] = previous
                     raise
