@@ -218,7 +218,7 @@ class RuntimeContractTests(unittest.TestCase):
         with patch.object(runtime_module, "isinstance", counted_isinstance, create=True):
             self.assertEqual(interpreter.evaluate(expression), 3)
 
-        self.assertLessEqual(calls, 7)
+        self.assertLessEqual(calls, 4)
 
 if __name__ == "__main__":
     unittest.main()
