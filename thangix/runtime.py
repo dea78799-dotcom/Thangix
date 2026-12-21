@@ -414,88 +414,8 @@ class Interpreter:
 
     def evaluate(self, node):
         self.tick()
-        if isinstance(node, ast.Literal):
-            if type(node.value) is str:
-                self._validate_string_size(node.value)
-            elif type(node.value) in (int, float):
-                self._validate_number_result(node.value)
-            return node.value
-        if isinstance(node, ast.ArrayLiteral):
-            if len(node.elements) > MAX_COLLECTION_ITEMS:
-                raise RuntimeErrorThangix("Array exceeds 100000 item limit", code="E2007")
-            result = [self.evaluate(element) for element in node.elements]
-            self._validate_value(result)
-            return result
-        if isinstance(node, ast.DictionaryLiteral):
-            if len(node.entries) > MAX_COLLECTION_ITEMS:
-                raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
-            for key, _ in node.entries:
-                self._validate_string_size(key)
-            result = {key: self.evaluate(value) for key, value in node.entries}
-            self._validate_value(result)
-            return result
-        if isinstance(node, ast.Index):
-            collection = self.evaluate(node.collection)
-            index = self.evaluate(node.index)
-            if isinstance(collection, dict):
-                self.validate_dictionary_key(index)
-                if index not in collection:
-                    raise RuntimeErrorThangix(f"Dictionary key not found: '{index}'", code="E2004")
-                return collection[index]
-            self.validate_index(collection, index)
-            try:
-                return collection[index]
-            except IndexError:
-                label = "String" if type(collection) is str else "Array"
-                raise RuntimeErrorThangix(f"{label} index out of range", code="E2004") from None
-        if isinstance(node, ast.Variable):
-            return self.env.get(node.name)
-        if isinstance(node, ast.Get):
-            instance = self.evaluate(node.object)
-            if isinstance(instance, StandardModule):
-                try:
-                    return instance.get(node.name)
-                except StandardLibraryError as error:
-                    raise self.standard_library_error(error) from None
-            if not isinstance(instance, ThangixInstance):
-                raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
-            if node.name not in instance.fields:
-                raise RuntimeErrorThangix(
-                    f"Undefined property '{node.name}'",
-                    code="E2008",
-                    suggestion=suggest_name(node.name, instance.fields),
-                )
-            return instance.fields[node.name]
-        if isinstance(node, ast.MethodCall):
-            instance = self.evaluate(node.object)
-            arguments = [self.evaluate(arg) for arg in node.arguments]
-            if isinstance(instance, StandardModule):
-                try:
-                    if instance.name == "list" and node.name == "push" and len(arguments) == 2 and isinstance(arguments[0], list) and len(arguments[0]) < MAX_COLLECTION_ITEMS:
-                        self._validate_value(arguments[0], additional_items=(arguments[1],))
-                    result = instance.call(node.name, arguments)
-                    self._validate_value(result)
-                    return result
-                except StandardLibraryError as error:
-                    raise self.standard_library_error(error) from None
-            if not isinstance(instance, ThangixInstance):
-                raise RuntimeErrorThangix("Only struct instances have methods", code="E2002")
-            method = instance.struct_type.methods.get(node.name)
-            if method is None:
-                raise RuntimeErrorThangix(
-                    f"Undefined method '{node.name}'",
-                    code="E2008",
-                    suggestion=suggest_name(node.name, instance.struct_type.methods),
-                )
-            return BoundMethod(method, instance.struct_type.closure, instance).call(self, arguments)
-        if isinstance(node, ast.Unary):
-            value = self.evaluate(node.right)
-            if node.operator == "-":
-                self.require_number(value, "Unary '-'")
-                return self._validate_number_result(-value)
-            if node.operator == "!":
-                return not self.truthy(value)
-        if isinstance(node, ast.Binary):
+        node_type = type(node)
+        if node_type is ast.Binary or isinstance(node, ast.Binary):
             left = self.evaluate(node.left)
             op = node.operator
             if op == "and":
@@ -539,7 +459,29 @@ class Interpreter:
                 return type(left) is type(right) and left == right
             if op == "!=":
                 return not (type(left) is type(right) and left == right)
-        if isinstance(node, ast.Call):
+        if node_type is ast.Variable or isinstance(node, ast.Variable):
+            return self.env.get(node.name)
+        if node_type is ast.Literal or isinstance(node, ast.Literal):
+            if type(node.value) is str:
+                self._validate_string_size(node.value)
+            elif type(node.value) in (int, float):
+                self._validate_number_result(node.value)
+            return node.value
+        if node_type is ast.Index or isinstance(node, ast.Index):
+            collection = self.evaluate(node.collection)
+            index = self.evaluate(node.index)
+            if isinstance(collection, dict):
+                self.validate_dictionary_key(index)
+                if index not in collection:
+                    raise RuntimeErrorThangix(f"Dictionary key not found: '{index}'", code="E2004")
+                return collection[index]
+            self.validate_index(collection, index)
+            try:
+                return collection[index]
+            except IndexError:
+                label = "String" if type(collection) is str else "Array"
+                raise RuntimeErrorThangix(f"{label} index out of range", code="E2004") from None
+        if node_type is ast.Call or isinstance(node, ast.Call):
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if node.name == "print":
                 self.output(" ".join(self.stringify(value) for value in arguments))
@@ -645,6 +587,65 @@ class Interpreter:
             if not isinstance(function, ThangixFunction):
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function", code="E2001")
             return function.call(self, arguments)
+        if node_type is ast.ArrayLiteral or isinstance(node, ast.ArrayLiteral):
+            if len(node.elements) > MAX_COLLECTION_ITEMS:
+                raise RuntimeErrorThangix("Array exceeds 100000 item limit", code="E2007")
+            result = [self.evaluate(element) for element in node.elements]
+            self._validate_value(result)
+            return result
+        if node_type is ast.DictionaryLiteral or isinstance(node, ast.DictionaryLiteral):
+            if len(node.entries) > MAX_COLLECTION_ITEMS:
+                raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
+            for key, _ in node.entries:
+                self._validate_string_size(key)
+            result = {key: self.evaluate(value) for key, value in node.entries}
+            self._validate_value(result)
+            return result
+        if node_type is ast.Get or isinstance(node, ast.Get):
+            instance = self.evaluate(node.object)
+            if isinstance(instance, StandardModule):
+                try:
+                    return instance.get(node.name)
+                except StandardLibraryError as error:
+                    raise self.standard_library_error(error) from None
+            if not isinstance(instance, ThangixInstance):
+                raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
+            if node.name not in instance.fields:
+                raise RuntimeErrorThangix(
+                    f"Undefined property '{node.name}'",
+                    code="E2008",
+                    suggestion=suggest_name(node.name, instance.fields),
+                )
+            return instance.fields[node.name]
+        if node_type is ast.MethodCall or isinstance(node, ast.MethodCall):
+            instance = self.evaluate(node.object)
+            arguments = [self.evaluate(arg) for arg in node.arguments]
+            if isinstance(instance, StandardModule):
+                try:
+                    if instance.name == "list" and node.name == "push" and len(arguments) == 2 and isinstance(arguments[0], list) and len(arguments[0]) < MAX_COLLECTION_ITEMS:
+                        self._validate_value(arguments[0], additional_items=(arguments[1],))
+                    result = instance.call(node.name, arguments)
+                    self._validate_value(result)
+                    return result
+                except StandardLibraryError as error:
+                    raise self.standard_library_error(error) from None
+            if not isinstance(instance, ThangixInstance):
+                raise RuntimeErrorThangix("Only struct instances have methods", code="E2002")
+            method = instance.struct_type.methods.get(node.name)
+            if method is None:
+                raise RuntimeErrorThangix(
+                    f"Undefined method '{node.name}'",
+                    code="E2008",
+                    suggestion=suggest_name(node.name, instance.struct_type.methods),
+                )
+            return BoundMethod(method, instance.struct_type.closure, instance).call(self, arguments)
+        if node_type is ast.Unary or isinstance(node, ast.Unary):
+            value = self.evaluate(node.right)
+            if node.operator == "-":
+                self.require_number(value, "Unary '-'")
+                return self._validate_number_result(-value)
+            if node.operator == "!":
+                return not self.truthy(value)
         raise RuntimeErrorThangix(f"Unsupported expression: {type(node).__name__}", code="E2099")
 
     @staticmethod

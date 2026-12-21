@@ -1,4 +1,9 @@
+import builtins
 import unittest
+from unittest.mock import patch
+
+from thangix import parser as ast
+import thangix.runtime as runtime_module
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
@@ -94,8 +99,6 @@ class RuntimeContractTests(unittest.TestCase):
         )
         self.assertEqual(self.execute(source), ["caught", "5"])
 
-
-
     def test_stringification_rejects_cyclic_arrays(self):
         source = "let values = [null]\nvalues[0] = values\nprint(values)"
         with self.assertRaisesRegex(RuntimeErrorThangix, "cyclic value") as caught:
@@ -169,8 +172,6 @@ class RuntimeContractTests(unittest.TestCase):
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
-
-
     def test_numeric_array_update_avoids_revalidating_the_entire_graph(self):
         class ScalarUpdateInterpreter(Interpreter):
             @classmethod
@@ -188,6 +189,46 @@ class RuntimeContractTests(unittest.TestCase):
 
         self.assertEqual(interpreter.env.get("values"), [1, 9, 3])
         self.assertEqual(interpreter.env.get("record"), {"count": 7})
+
+    def test_ast_dispatch_preserves_supported_subclasses(self):
+        class ExtendedBinary(ast.Binary):
+            pass
+
+        interpreter = Interpreter(output=lambda value: None)
+        expression = ExtendedBinary(ast.Literal(4), "+", ast.Literal(5))
+
+        self.assertEqual(interpreter.evaluate(expression), 9)
+
+
+    def test_evaluate_caches_ast_node_type_once_per_node(self):
+        interpreter = Interpreter(output=lambda value: None)
+        expression = ast.Binary(ast.Literal(True), "and", ast.Literal(True))
+        calls = 0
+
+        def counted_type(value):
+            nonlocal calls
+            calls += 1
+            return builtins.type(value)
+
+        with patch.object(runtime_module, "type", counted_type, create=True):
+            self.assertTrue(interpreter.evaluate(expression))
+
+        self.assertLessEqual(calls, 7)
+
+    def test_common_ast_dispatch_uses_fewer_type_checks(self):
+        interpreter = Interpreter(output=lambda value: None)
+        expression = ast.Binary(ast.Literal(1), "+", ast.Literal(2))
+        calls = 0
+
+        def counted_isinstance(value, classinfo):
+            nonlocal calls
+            calls += 1
+            return builtins.isinstance(value, classinfo)
+
+        with patch.object(runtime_module, "isinstance", counted_isinstance, create=True):
+            self.assertEqual(interpreter.evaluate(expression), 3)
+
+        self.assertLessEqual(calls, 4)
 
 if __name__ == "__main__":
     unittest.main()
