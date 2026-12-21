@@ -64,6 +64,26 @@ fn thxb_add_program() -> Vec<u8> {
     bytes
 }
 
+fn thxb_branch_program(condition: bool) -> Vec<u8> {
+    let mut bytes = Vec::from(*thangix_core::bytecode::MAGIC);
+    bytes.extend_from_slice(&thangix_core::bytecode::FORMAT_MAJOR.to_le_bytes());
+    bytes.extend_from_slice(&thangix_core::bytecode::FORMAT_MINOR.to_le_bytes());
+    bytes.extend_from_slice(&6_u32.to_le_bytes());
+    bytes.extend_from_slice(&0_u32.to_le_bytes());
+    for (opcode, operand) in [
+        (thangix_core::vm::Opcode::ConstBool as u8, i64::from(condition)),
+        (thangix_core::vm::Opcode::JumpIfFalse as u8, 4_i64),
+        (thangix_core::vm::Opcode::ConstInt as u8, 42_i64),
+        (thangix_core::vm::Opcode::Jump as u8, 5_i64),
+        (thangix_core::vm::Opcode::ConstInt as u8, 0_i64),
+        (thangix_core::vm::Opcode::Halt as u8, 0_i64),
+    ] {
+        bytes.push(opcode);
+        bytes.extend_from_slice(&operand.to_le_bytes());
+    }
+    bytes
+}
+
 fn overflow_module() -> Module {
     Module {
         functions: vec![Function {
@@ -271,6 +291,50 @@ fn thxb_bytecode_compiles_to_native_object_and_matches_vm() {
             (0, 42, 14, 0x1122_3344_5566_7788, 0x8877_6655_4433_2211),
             "compiled bytecode matches VM at {optimization}"
         );
+    }
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn thxb_control_flow_compiles_to_native_and_matches_vm() {
+    let target = if cfg!(target_arch = "aarch64") {
+        "aarch64-unknown-linux-gnu"
+    } else {
+        "x86_64-unknown-linux-gnu"
+    };
+    for (condition, expected) in [(true, 42), (false, 0)] {
+        let bytecode = thxb_branch_program(condition);
+        let decoded = thangix_core::bytecode::decode_program(&bytecode)
+            .expect("branching THXB program decodes");
+        let ir = thangix_core::ir_builder::build_ir(&decoded)
+            .expect("branching THXB program builds verified CFG IR");
+        let module = Module {
+            functions: vec![ir],
+        };
+        let vm_result = vm::execute_module(
+            &module,
+            FunctionId(0),
+            &[],
+            vm::DEFAULT_MAX_STEPS,
+        )
+        .expect("core VM executes branching IR");
+        assert_eq!(vm_result.value, Some(Value::Int(expected)));
+
+        let artifact = emit_bytecode_object(&bytecode, target)
+            .expect("branching THXB compiles to native object");
+        for optimization in ["-O0", "-O2"] {
+            assert_eq!(
+                run_native_entry(artifact.bytes(), optimization),
+                (
+                    0,
+                    expected,
+                    14,
+                    0x1122_3344_5566_7788,
+                    0x8877_6655_4433_2211,
+                ),
+                "native CFG result matches VM for {condition} at {optimization}"
+            );
+        }
     }
 }
 
