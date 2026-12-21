@@ -33,6 +33,11 @@ class NativeCompilerTests(unittest.TestCase):
              (LOAD_LOCAL, 0), (CONST_INT, 1), (MUL, 0), (HALT, 0)],
         )
 
+    def test_rejects_short_circuit_control_flow_with_locals(self):
+        program = Parser(Lexer("let flag = true and false\nflag\n").tokenize()).parse()
+        with self.assertRaisesRegex(CompileError, "short-circuit control flow"):
+            compile_program(program)
+
     def test_rejects_assignment_to_undefined_local(self):
         program = Parser(Lexer("missing = 3\n").tokenize()).parse()
         with self.assertRaises(CompileError):
