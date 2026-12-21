@@ -115,16 +115,11 @@ This adapter milestone does not include:
 
 ## 7. Follow-on runtime integration gate
 
-Only after adapter parity is stable should a separate proposal define:
+The initial generated-object invocation convention is documented as a design proposal in [Native Invocation ABI v1](NATIVE_INVOCATION_ABI_V1.md). It records the currently tested entry signature and status mapping, separates implemented object ownership from the unimplemented runtime loader lifecycle, and lists the acceptance gates for any future runtime integration.
 
-- A versioned invocation ABI and status mapping.
-- Ownership and lifetime for code artifacts and call buffers.
-- Linker and relocation policy.
-- Platform-specific executable loading, permissions, and cleanup.
-- Resource limits and cancellation behavior.
-- A safe fallback boundary that never replays a program after observable side effects.
+That document is not a production runtime contract. The loader, relocation policy, executable-memory permissions, in-flight call tracking, unload safety, native resource limits, cancellation, and safe fallback boundary remain unimplemented.
 
-Until that proposal is reviewed and implemented, the supported production execution path remains the existing VM/Python runtime.
+Until those gates are reviewed, implemented, and validated on both supported architectures, the supported production execution path remains the existing VM/Python runtime.
 
 ## 8. THXB-to-native compilation path
 
