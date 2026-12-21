@@ -1,7 +1,8 @@
 import threading
 import unittest
+from unittest.mock import patch
 
-from thangix.gui import GUIEvent
+from thangix.gui import GUIEvent, GUIProviderUnavailable
 from thangix.gui_tk import TkinterGUIProvider
 
 
@@ -167,6 +168,19 @@ class TkinterGUIProviderTests(unittest.TestCase):
             errors,
             ["Tkinter GUI operations must stay on the creating thread"],
         )
+
+    def test_missing_tkinter_is_reported_as_provider_unavailable(self):
+        provider = TkinterGUIProvider()
+        real_import = __import__
+
+        def import_without_tkinter(name, *args, **kwargs):
+            if name == "tkinter":
+                raise ImportError("Tkinter is unavailable")
+            return real_import(name, *args, **kwargs)
+
+        with patch("builtins.__import__", side_effect=import_without_tkinter):
+            with self.assertRaises(GUIProviderUnavailable):
+                provider.create_window("Test", 320, 240)
 
 
 if __name__ == "__main__":
