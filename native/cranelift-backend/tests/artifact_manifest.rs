@@ -31,13 +31,14 @@ fn manifest_records_artifact_identity_and_supported_abi_version() {
     let artifact = artifact();
     let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
 
-    assert_eq!(manifest.manifest_version(), 1);
+    assert_eq!(manifest.manifest_version(), 2);
     assert_eq!(manifest.abi_version(), AbiVersion::new(1, 0));
     assert_eq!(manifest.target_triple(), "x86_64-unknown-linux-gnu");
     assert_eq!(manifest.object_format(), "elf64-little-endian");
     assert_eq!(manifest.entry_symbol(), "thangix_entry");
     assert_eq!(manifest.object_size(), artifact.bytes().len() as u64);
-    assert_eq!(manifest.checksum_algorithm(), "crc32");
+    assert_eq!(manifest.checksum_algorithm(), "sha256+crc32");
+    assert!(manifest.sha256_digest().is_some());
     manifest
         .validate_artifact(&artifact, AbiVersion::new(1, 0))
         .expect("fresh manifest validates against its artifact");
@@ -106,4 +107,42 @@ fn manifest_rejects_target_triple_mismatch() {
         ),
         Err(BackendError::InvalidManifest(_))
     ));
+}
+
+#[test]
+fn manifest_rejects_sha256_mismatch_even_when_crc32_is_recomputed() {
+    let artifact = artifact();
+    let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
+    let mut object = artifact.bytes().to_vec();
+    let last = object.len() - 1;
+    object[last] ^= 0x01;
+
+    let mut encoded = manifest.to_bytes().expect("encode manifest");
+    let checksum_offset = encoded.len() - 36;
+    encoded[checksum_offset..checksum_offset + 4]
+        .copy_from_slice(&crc32fast::hash(&object).to_le_bytes());
+    let decoded = ArtifactManifest::from_bytes(&encoded).expect("decode modified CRC32");
+
+    assert!(matches!(
+        decoded.validate_bytes(artifact.target_triple(), &object, AbiVersion::new(1, 0)),
+        Err(BackendError::InvalidManifest(_))
+    ));
+}
+
+#[test]
+fn manifest_v2_preserves_validation_of_legacy_v1_manifests() {
+    let artifact = artifact();
+    let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
+    let mut encoded = manifest.to_bytes().expect("encode v2 manifest");
+    encoded[4..6].copy_from_slice(&1_u16.to_le_bytes());
+    encoded.truncate(encoded.len() - 32);
+
+    let legacy = ArtifactManifest::from_bytes(&encoded).expect("decode legacy v1 manifest");
+
+    assert_eq!(legacy.manifest_version(), 1);
+    assert_eq!(legacy.checksum_algorithm(), "crc32");
+    assert!(legacy.sha256_digest().is_none());
+    legacy
+        .validate_artifact(&artifact, AbiVersion::new(1, 0))
+        .expect("legacy v1 manifest remains valid");
 }

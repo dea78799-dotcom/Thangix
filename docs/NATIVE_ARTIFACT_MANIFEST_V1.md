@@ -1,11 +1,11 @@
 # Native Artifact Manifest v1
 
-Status: **Implemented metadata and validation contract; no runtime loader**
+Status: **Legacy compatibility format; new artifacts use THXM v2**
 Scope: identify and validate a generated native object before any future link/load step. The manifest does not load, link, or execute code.
 
 ## 1. Manifest fields
 
-THXM v1 records:
+THXM v1 records (retained for decoding existing artifacts):
 
 | Field | Representation | Rule |
 |---|---|---|
@@ -33,7 +33,7 @@ The current supported target triples are `x86_64-unknown-linux-gnu` and `aarch64
 
 V1 uses CRC32 because the adapter already depends on the small `crc32fast` crate. CRC32 detects accidental corruption and mismatched object bytes. It is **not cryptographic**, does not authenticate a producer, and must not be treated as protection against malicious artifact replacement or collision attacks.
 
-Before artifacts cross an untrusted distribution boundary, a future version must add a cryptographic digest (such as SHA-256) and, where provenance matters, a signature or authenticated distribution channel. Do not describe the current CRC32 field as a secure content hash.
+THXM v1 is retained only for backward compatibility. Newly generated artifacts use THXM v2, which adds SHA-256 for content-integrity checking. SHA-256 does not authenticate the producer; see [Native Artifact Manifest v2](NATIVE_ARTIFACT_MANIFEST_V2.md) for the current security boundary. Do not describe the v1 CRC32 field as a secure content hash.
 
 ## 4. ABI compatibility
 
@@ -41,6 +41,8 @@ The ABI major must match exactly. An artifact minor version is accepted only whe
 
 The ABI version supplied when constructing a manifest is caller-provided metadata. It is not inferred from machine code. Callers must use the ABI version that was actually used to compile the artifact.
 
+New artifacts are emitted as THXM v2 with CRC32 and SHA-256. See [Native Artifact Manifest v2](NATIVE_ARTIFACT_MANIFEST_V2.md) for the current format and integrity boundary.
+
 ## 5. Explicit non-goals
 
-This implementation does not provide a shared-library loader, dynamic symbol resolution, executable-memory allocation, JIT, module lifecycle management, runtime invocation, native resource limits, sandboxing, cryptographic integrity, or artifact signatures. The VM/Python execution path remains the supported default.
+This implementation does not provide a shared-library loader, dynamic symbol resolution, executable-memory allocation, JIT, module lifecycle management, runtime invocation, native resource limits, sandboxing, producer authentication or artifact signatures. The VM/Python execution path remains the supported default.

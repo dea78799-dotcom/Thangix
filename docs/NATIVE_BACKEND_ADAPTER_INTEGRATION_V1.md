@@ -115,9 +115,9 @@ This adapter milestone does not include:
 
 ## 6.1 Native artifact manifest
 
-The Cranelift adapter now exposes a versioned THXM v1 manifest for emitted objects. It records the ABI version, target triple, ELF format, entry symbol, object length, and CRC32 checksum; the binary encoding is deterministic and rejects malformed or trailing data.
+The Cranelift adapter now emits a versioned THXM v2 manifest for generated objects and retains v1 decoding compatibility. It records the ABI version, target triple, ELF format, entry symbol, object length, CRC32, and SHA-256; the binary encoding is deterministic and rejects malformed or trailing data.
 
-The CLI writes the manifest to the requested object's path with the extension replaced by `.thxm` (for example, `program.o` produces `program.thxm`). The manifest is encoded, decoded, and validated against the generated object before either output is written. The checksum is for accidental-corruption detection only. It is not cryptographic integrity or producer authentication. See [Native Artifact Manifest v1](NATIVE_ARTIFACT_MANIFEST_V1.md) for the wire format and trust boundary. This metadata validator does not load or execute objects.
+The CLI writes the manifest to the requested object's path with the extension replaced by `.thxm` (for example, `program.o` produces `program.thxm`). The manifest is encoded, decoded, and validated against the generated object before either output is written. The checksum is for accidental-corruption detection only. It is not cryptographic integrity or producer authentication. New CLI outputs use THXM v2 with CRC32 and SHA-256, while the decoder retains v1 compatibility. See [Native Artifact Manifest v2](NATIVE_ARTIFACT_MANIFEST_V2.md) for the wire format and trust boundary. This metadata validator does not load or execute objects.
 
 ## 7. Follow-on runtime integration gate
 
