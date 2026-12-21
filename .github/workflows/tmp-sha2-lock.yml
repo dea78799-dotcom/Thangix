@@ -1,0 +1,16 @@
+name: Temporary SHA-256 lockfile generation
+on:
+  push:
+    branches:
+      - tmp-generate-sha2-lock-20261221
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile and print encoded contents
+        shell: bash
+        run: |
+          cargo generate-lockfile --manifest-path native/cranelift-backend/Cargo.toml
+          base64 -w0 native/cranelift-backend/Cargo.lock
