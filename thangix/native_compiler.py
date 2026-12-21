@@ -104,14 +104,70 @@ class AstBytecodeCompiler:
                     self._code.append(Instruction(POP))
                 continue
 
+            if isinstance(statement, (ast.If, ast.While)):
+                self._emit_statement(statement)
+                result_type = None
+                continue
+
             raise CompileError(f"Unsupported native statement: {type(statement).__name__}")
 
-        if self._locals and any(
-            item.opcode in (JUMP, JUMP_IF_FALSE) for item in self._code
-        ):
-            raise CompileError("Native v1 does not support short-circuit control flow with local variables")
         self._code.append(Instruction(HALT))
         return CompiledExpression(tuple(self._code), result_type, len(self._locals))
+
+    def _emit_statement(self, statement):
+        if isinstance(statement, ast.If):
+            condition_type = self._emit(statement.condition)
+            if condition_type != "bool":
+                raise CompileError("Native if condition must be boolean")
+            branch_index = len(self._code)
+            self._code.append(Instruction(JUMP_IF_FALSE, 0))
+            self._emit_block(statement.then_branch)
+            if statement.else_branch is None:
+                self._code[branch_index] = Instruction(JUMP_IF_FALSE, len(self._code))
+                return
+            end_jump = len(self._code)
+            self._code.append(Instruction(JUMP, 0))
+            else_target = len(self._code)
+            self._emit_block(statement.else_branch)
+            end_target = len(self._code)
+            self._code[branch_index] = Instruction(JUMP_IF_FALSE, else_target)
+            self._code[end_jump] = Instruction(JUMP, end_target)
+            return
+
+        if isinstance(statement, ast.While):
+            loop_start = len(self._code)
+            condition_type = self._emit(statement.condition)
+            if condition_type != "bool":
+                raise CompileError("Native while condition must be boolean")
+            exit_jump = len(self._code)
+            self._code.append(Instruction(JUMP_IF_FALSE, 0))
+            self._emit_block(statement.body)
+            self._code.append(Instruction(JUMP, loop_start))
+            self._code[exit_jump] = Instruction(JUMP_IF_FALSE, len(self._code))
+            return
+
+        raise CompileError(f"Unsupported native statement: {type(statement).__name__}")
+
+    def _emit_block(self, block):
+        for located in block.statements:
+            statement = located.statement if isinstance(located, ast.Located) else located
+            if isinstance(statement, ast.Assign):
+                local = self._locals.get(statement.name)
+                if local is None:
+                    raise CompileError(f"Assignment to undefined native local '{statement.name}'")
+                value_type = self._emit(statement.value)
+                if value_type != local[1]:
+                    raise CompileError(f"Native v1 assignment changes the type of '{statement.name}'")
+                self._code.append(Instruction(STORE_LOCAL, local[0]))
+            elif isinstance(statement, ast.ExpressionStatement):
+                self._emit(statement.expression)
+                self._code.append(Instruction(POP))
+            elif isinstance(statement, (ast.If, ast.While)):
+                self._emit_statement(statement)
+            elif isinstance(statement, ast.Let):
+                raise CompileError("Native v1 does not support local declarations inside control-flow blocks")
+            else:
+                raise CompileError(f"Unsupported native statement in control-flow block: {type(statement).__name__}")
 
     def _emit(self, node):
         if isinstance(node, ast.Variable):
