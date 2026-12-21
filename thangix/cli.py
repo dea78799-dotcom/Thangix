@@ -4,12 +4,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, parser as ast
+from . import __version__
 from .diagnostics import DiagnosticError, format_diagnostic
 from .lexer import Lexer, MAX_SOURCE_SIZE
 from .parser import Parser
 from .runtime import Interpreter
-from .native_compiler import CompileError, compile_expression
+from .native_compiler import CompileError, compile_program
 from .native_bytecode import BytecodeEncodingError, encode_program
 
 
@@ -25,15 +25,8 @@ def run_source(source, output=print, input_fn=input, file_root=None):
 
 def _compile_native_source(source):
     program = Parser(Lexer(source).tokenize()).parse()
-    if len(program.statements) != 1:
-        raise CompileError("Native v1 currently accepts exactly one expression statement")
-    statement = program.statements[0]
-    if isinstance(statement, ast.Located):
-        statement = statement.statement
-    if not isinstance(statement, ast.ExpressionStatement):
-        raise CompileError("Native v1 currently accepts exactly one expression statement")
-    compiled = compile_expression(statement.expression)
-    return encode_program(compiled.instructions)
+    compiled = compile_program(program)
+    return encode_program(compiled.instructions, local_count=compiled.local_count)
 
 
 def _build_native(source, output_path, target, source_name):
@@ -45,7 +38,7 @@ def _build_native(source, output_path, target, source_name):
         diagnostic = CLIDiagnosticError(
             str(error),
             code="E4007",
-            hint="Use one integer/boolean expression supported by native compiler v1, or run the file with the interpreter.",
+            hint="Use top-level let/assignment statements and integer/boolean expressions supported by native compiler v1, or run the file with the interpreter.",
         )
         return _report_error(diagnostic, source, source_name)
 
@@ -157,7 +150,7 @@ def main(argv=None):
         version=f"%(prog)s {__version__}",
     )
     cli.add_argument("file", help="Path to a .thx source file")
-    cli.add_argument("--emit-native", action="store_true", help="Compile one supported integer/boolean expression to a native object")
+    cli.add_argument("--emit-native", action="store_true", help="Compile the supported integer/boolean subset to a native object")
     cli.add_argument("-o", "--output", help="Native object output path")
     cli.add_argument(
         "--target",
