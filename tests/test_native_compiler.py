@@ -33,10 +33,13 @@ class NativeCompilerTests(unittest.TestCase):
              (LOAD_LOCAL, 0), (CONST_INT, 1), (MUL, 0), (HALT, 0)],
         )
 
-    def test_rejects_short_circuit_control_flow_with_locals(self):
+    def test_compiles_short_circuit_control_flow_with_locals(self):
         program = Parser(Lexer("let flag = true and false\nflag\n").tokenize()).parse()
-        with self.assertRaisesRegex(CompileError, "short-circuit control flow"):
-            compile_program(program)
+        compiled = compile_program(program)
+        self.assertEqual(compiled.local_count, 1)
+        self.assertEqual(compiled.result_type, "bool")
+        self.assertIn(JUMP_IF_FALSE, [item.opcode for item in compiled.instructions])
+        self.assertIn(LOAD_LOCAL, [item.opcode for item in compiled.instructions])
 
     def test_rejects_assignment_to_undefined_local(self):
         program = Parser(Lexer("missing = 3\n").tokenize()).parse()
@@ -100,6 +103,54 @@ class NativeCompilerTests(unittest.TestCase):
     def test_rejects_mixed_type_comparison(self):
         with self.assertRaises(CompileError):
             compile_expression(parse_expression("1 == true"))
+
+
+    def test_compiles_if_else_with_mutable_local_and_merge(self):
+        program = Parser(Lexer(
+            "let value = 0\n"
+            "if value < 3 {\n"
+            "value = value + 1\n"
+            "} else {\n"
+            "value = 9\n"
+            "}\n"
+            "value\n"
+        ).tokenize()).parse()
+        compiled = compile_program(program)
+        code = compiled.instructions
+        self.assertEqual(compiled.local_count, 1)
+        self.assertEqual(compiled.result_type, "int")
+        self.assertEqual(code[0], type(code[0])(CONST_INT, 0))
+        self.assertEqual(code[1], type(code[1])(STORE_LOCAL, 0))
+        self.assertEqual(code[2].opcode, LOAD_LOCAL)
+        self.assertEqual(code[4].opcode, LESS)
+        self.assertEqual(code[5].opcode, JUMP_IF_FALSE)
+        self.assertEqual(code[9].opcode, STORE_LOCAL)
+        self.assertEqual(code[10].opcode, JUMP)
+        self.assertEqual(code[-2], type(code[-2])(LOAD_LOCAL, 0))
+        self.assertEqual(code[-1].opcode, HALT)
+
+    def test_compiles_while_loop_with_loop_carried_mutable_local(self):
+        program = Parser(Lexer(
+            "let count = 0\n"
+            "while count < 3 {\n"
+            "count = count + 1\n"
+            "}\n"
+            "count\n"
+        ).tokenize()).parse()
+        compiled = compile_program(program)
+        code = compiled.instructions
+        self.assertEqual(compiled.local_count, 1)
+        self.assertEqual(compiled.result_type, "int")
+        self.assertEqual(code[0], type(code[0])(CONST_INT, 0))
+        self.assertEqual(code[1], type(code[1])(STORE_LOCAL, 0))
+        self.assertEqual(code[2].opcode, LOAD_LOCAL)
+        self.assertEqual(code[4].opcode, LESS)
+        self.assertEqual(code[5].opcode, JUMP_IF_FALSE)
+        self.assertEqual(code[6].opcode, LOAD_LOCAL)
+        self.assertEqual(code[10].opcode, JUMP)
+        self.assertEqual(code[10].operand, 2)
+        self.assertEqual(code[11].opcode, LOAD_LOCAL)
+        self.assertEqual(code[12].opcode, HALT)
 
 
 if __name__ == "__main__":
