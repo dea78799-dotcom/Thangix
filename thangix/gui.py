@@ -333,3 +333,12 @@ class GUIHostModule:
                 del self._windows[window]
             raise
         return None
+
+    def close_all(self):
+        """Best-effort cleanup for windows left open when a program exits."""
+        for handle in list(self._windows):
+            try:
+                self.provider.close_window(handle.native_handle)
+            except Exception:
+                pass
+            self._windows.pop(handle, None)
