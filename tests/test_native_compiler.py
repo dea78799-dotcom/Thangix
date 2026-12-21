@@ -4,7 +4,8 @@ from thangix.lexer import Lexer
 from thangix.parser import Binary, ExpressionStatement, Located, Parser
 from thangix.native_compiler import (
     ADD, CONST_BOOL, CONST_INT, EQUAL, HALT, JUMP, JUMP_IF_FALSE,
-    LESS, MUL, NEG, NOT, SUB, CompileError, compile_expression,
+    LESS, MUL, NEG, NOT, POP, LOAD_LOCAL, STORE_LOCAL, SUB, CompileError,
+    compile_expression, compile_program,
 )
 
 
@@ -19,6 +20,24 @@ def parse_expression(source):
 
 
 class NativeCompilerTests(unittest.TestCase):
+    def test_compiles_multiple_statements_with_local_variables_and_assignment(self):
+        program = Parser(Lexer("1 + 2\\nlet total = 40\\ntotal = total + 2\\ntotal * 1\\n").tokenize()).parse()
+        compiled = compile_program(program)
+        self.assertEqual(compiled.local_count, 1)
+        self.assertEqual(compiled.result_type, "int")
+        self.assertEqual(
+            [(item.opcode, item.operand) for item in compiled.instructions],
+            [(CONST_INT, 1), (CONST_INT, 2), (ADD, 0), (POP, 0),
+             (CONST_INT, 40), (STORE_LOCAL, 0),
+             (LOAD_LOCAL, 0), (CONST_INT, 2), (ADD, 0), (STORE_LOCAL, 0),
+             (LOAD_LOCAL, 0), (CONST_INT, 1), (MUL, 0), (HALT, 0)],
+        )
+
+    def test_rejects_assignment_to_undefined_local(self):
+        program = Parser(Lexer("missing = 3\\n").tokenize()).parse()
+        with self.assertRaises(CompileError):
+            compile_program(program)
+
     def test_integer_precedence_and_arithmetic(self):
         compiled = compile_expression(parse_expression("2 + 3 * 4"))
         self.assertEqual(compiled.result_type, "int")
