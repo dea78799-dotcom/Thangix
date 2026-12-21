@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Semantic Core v1
+
+- Enforce a deterministic 100-level JSON nesting limit before host decoding, independent of Python/platform decoder behavior.
+- Expand CI coverage to Python 3.13 and 3.14, including Windows validation on Python 3.14.
+
+- Add a non-executing semantic analysis pass for lexical name resolution and function/loop control-flow context.
+- Add `thangix check program.thx` to validate source without running it.
+- Preserve runtime execution behavior and keep dynamic value/type checks in the interpreter.
+- Add regression coverage for scopes, functions, structs, imports, control flow, and check-mode side effects.
+
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.

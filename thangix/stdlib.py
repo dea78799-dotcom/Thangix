@@ -23,6 +23,10 @@ class StandardLibraryError(Exception):
         self.hint = hint
 
 
+class UnsupportedLanguageError(Exception):
+    """Raised by a host translation provider when it does not support a language."""
+
+
 
 
 def _arity(name, args, minimum, maximum=None):
@@ -192,6 +196,33 @@ def _reject_json_constant(value):
     raise ValueError(value)
 
 
+def _validate_json_nesting(text):
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in "[{":
+            depth += 1
+            if depth > 100:
+                raise StandardLibraryError(
+                    "json.parse(): invalid JSON (nesting exceeds 100 levels)",
+                    code="E3006",
+                    hint="Keep JSON arrays and objects within 100 nested levels.",
+                )
+        elif character in "]}":
+            depth = max(0, depth - 1)
+
+
 def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
@@ -200,6 +231,7 @@ def _json(name, args):
     if name == "parse":
         _arity("json.parse", args, 1)
         _string("json.parse", args[0])
+        _validate_json_nesting(args[0])
         try:
             return json.loads(
                 args[0],
@@ -309,31 +341,111 @@ _COUNTRY_NAMES = {
     "UA": "Ukraine", "US": "United States", "VN": "Vietnam",
 }
 _LANGUAGE_CODES = set(_LANGUAGE_NAMES)
+_GRANDFATHERED_LANGUAGE_TAGS = {
+    "art-lojban", "cel-gaulish", "en-gb-oed", "i-ami", "i-bnn",
+    "i-default", "i-enochian", "i-hak", "i-klingon", "i-lux",
+    "i-mingo", "i-navajo", "i-pwn", "i-tao", "i-tay", "i-tsu",
+    "no-bok", "no-nyn", "sgn-be-fr", "sgn-be-nl", "sgn-ch-de",
+    "zh-guoyu", "zh-hakka", "zh-min", "zh-min-nan", "zh-xiang",
+}
 
 
 def _language_error(message, code, hint):
     raise StandardLibraryError(message, code=code, hint=hint)
 
 
-def _language_tag(value):
+def _language_tag_parts(value):
     _string("language", value)
     raw = value.strip().replace("_", "-")
-    if not raw or len(raw) > 35:
-        _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
+    invalid = "Invalid language tag"
+    hint = "Use a valid BCP 47 language tag such as 'en', 'vi-VN', or 'zh-Hant-TW'."
+    if not raw or len(raw) > 255:
+        _language_error(invalid, "E3014", hint)
     parts = raw.split("-")
-    if not re.fullmatch(r"[A-Za-z]{2,4}", parts[0]):
-        _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
-    normalized = [parts[0].lower()]
-    for part in parts[1:]:
-        if re.fullmatch(r"[A-Za-z]{4}", part):
-            normalized.append(part.title())
-        elif re.fullmatch(r"[A-Za-z]{2}", part) or re.fullmatch(r"\d{3}", part):
-            normalized.append(part.upper())
-        elif re.fullmatch(r"[A-Za-z0-9]{4,8}", part):
-            normalized.append(part.lower())
-        else:
-            _language_error("Invalid language tag", "E3014", "Use a valid BCP 47 language tag such as 'en' or 'vi-VN'.")
-    return "-".join(normalized)
+    if any(not part for part in parts):
+        _language_error(invalid, "E3014", hint)
+    if raw.lower() in _GRANDFATHERED_LANGUAGE_TAGS:
+        canonical = "-".join(
+            part.lower() if index == 0 or len(part) != 2 else part.upper()
+            for index, part in enumerate(parts)
+        )
+        region = next((part.upper() for part in parts[1:] if re.fullmatch(r"[A-Za-z]{2}", part) or re.fullmatch(r"\d{3}", part)), None)
+        return canonical, region
+    if parts[0].lower() == "x":
+        if len(parts) < 2 or any(not re.fullmatch(r"[A-Za-z0-9]{1,8}", part) for part in parts[1:]):
+            _language_error(invalid, "E3014", hint)
+        return "-".join(["x", *(part.lower() for part in parts[1:])]), None
+
+    language = parts[0]
+    if not re.fullmatch(r"[A-Za-z]{2,8}", language):
+        _language_error(invalid, "E3014", hint)
+    normalized = [language.lower()]
+    index = 1
+
+    if len(language) <= 3:
+        extlangs = 0
+        while index < len(parts) and extlangs < 3 and re.fullmatch(r"[A-Za-z]{3}", parts[index]):
+            normalized.append(parts[index].lower())
+            index += 1
+            extlangs += 1
+
+    if index < len(parts) and re.fullmatch(r"[A-Za-z]{4}", parts[index]):
+        normalized.append(parts[index].title())
+        index += 1
+
+    region = None
+    if index < len(parts) and (
+        re.fullmatch(r"[A-Za-z]{2}", parts[index])
+        or re.fullmatch(r"\d{3}", parts[index])
+    ):
+        region = parts[index].upper()
+        normalized.append(region)
+        index += 1
+
+    variants = set()
+    while index < len(parts) and (
+        re.fullmatch(r"[A-Za-z0-9]{5,8}", parts[index])
+        or re.fullmatch(r"\d[A-Za-z0-9]{3}", parts[index])
+    ):
+        variant = parts[index].lower()
+        if variant in variants:
+            _language_error(invalid, "E3014", hint)
+        variants.add(variant)
+        normalized.append(variant)
+        index += 1
+
+    extensions = set()
+    while index < len(parts) and re.fullmatch(r"[0-9A-WY-Za-wy-z]", parts[index]):
+        singleton = parts[index].lower()
+        if singleton in extensions:
+            _language_error(invalid, "E3014", hint)
+        extensions.add(singleton)
+        normalized.append(singleton)
+        index += 1
+        extension_start = index
+        while index < len(parts) and re.fullmatch(r"[A-Za-z0-9]{2,8}", parts[index]):
+            normalized.append(parts[index].lower())
+            index += 1
+        if index == extension_start:
+            _language_error(invalid, "E3014", hint)
+
+    if index < len(parts) and parts[index].lower() == "x":
+        normalized.append("x")
+        index += 1
+        private_start = index
+        while index < len(parts) and re.fullmatch(r"[A-Za-z0-9]{1,8}", parts[index]):
+            normalized.append(parts[index].lower())
+            index += 1
+        if index == private_start:
+            _language_error(invalid, "E3014", hint)
+
+    if index != len(parts):
+        _language_error(invalid, "E3014", hint)
+    return "-".join(normalized), region
+
+
+def _language_tag(value):
+    return _language_tag_parts(value)[0]
 
 
 def _language_locale_value():
@@ -358,11 +470,11 @@ def _language_locale_value():
 
 def _language_locale():
     tag, source = _language_locale_value()
-    parts = tag.split("-") if tag else []
+    region = _language_tag_parts(tag)[1] if tag else None
     return {
         "tag": tag,
-        "language_code": parts[0] if parts else None,
-        "region_code": next((part for part in parts[1:] if len(part) == 2 or part.isdigit()), None),
+        "language_code": tag.split("-")[0] if tag else None,
+        "region_code": region,
         "source": source,
     }
 
@@ -401,7 +513,7 @@ def _language_country():
             "code": region,
             "region": None,
             "source": "locale",
-            "confidence": 0.9,
+            "confidence": 0.0,
         }
     return {
         "name": None,
@@ -422,19 +534,31 @@ def _script_language(text):
         ("ARMENIAN", "hy"), ("GEORGIAN", "ka"),
     )
     counts = {}
+    han_count = 0
     for char in text:
         if not char.isalpha():
             continue
         name = unicodedata.name(char, "")
+        if "CJK UNIFIED IDEOGRAPH" in name or "CJK COMPATIBILITY IDEOGRAPH" in name:
+            han_count += 1
+            continue
         for marker, code in markers:
             if marker in name:
                 counts[code] = counts.get(code, 0) + 1
                 break
+    # Han characters are shared across languages, but become useful Japanese
+    # evidence when kana is also present in the same text.
+    if counts.get("ja") and han_count:
+        counts["ja"] += han_count
     if not counts:
         return None, 0.0
     code, count = max(counts.items(), key=lambda item: item[1])
-    total = sum(counts.values())
-    return code, min(0.98, 0.80 + 0.18 * count / max(1, total))
+    total_letters = sum(1 for char in text if char.isalpha())
+    # Require both a minimum signal and script dominance. A stray character
+    # from another alphabet must not override an otherwise Latin sentence.
+    if count < 2 or count / max(1, total_letters) < 0.80:
+        return None, 0.0
+    return code, min(0.98, 0.80 + 0.18 * count / max(1, total_letters))
 
 
 def _detect_language(text):
@@ -512,6 +636,8 @@ def _language(name, args, provider=None):
             else:
                 translated = provider.translate(text, source_code, target_code)
                 provider_name = getattr(provider, "provider_id", provider.__class__.__name__)
+        except UnsupportedLanguageError:
+            _language_error("Translation provider does not support the requested language", "E3013", "Choose a target language supported by the configured provider.")
         except TimeoutError:
             _language_error("Translation provider timed out", "E3011", "Check the provider connection or increase its configured timeout.")
         except Exception:
@@ -597,6 +723,7 @@ class StandardModule:
 
     def _call_io(self, name, arguments):
         if name == "print":
+            _arity("io.print", arguments, 0, 10000)
             try:
                 self.output(" ".join(self.stringify(value) for value in arguments))
             except OSError:
