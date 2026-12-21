@@ -1569,6 +1569,59 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("result"), ANY)
 
 
+    def test_returned_local_alias_merges_loop_rebindings(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose(flag) {\n'
+            '  let selected = first\n'
+            '  while flag { selected = second }\n'
+            '  return selected\n'
+            '}\n'
+            'let result = choose(true)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+    def test_returned_local_alias_merges_for_rebindings(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let items = [1]\n'
+            'fn choose(items) {\n'
+            '  let selected = first\n'
+            '  for item in items { selected = second }\n'
+            '  return selected\n'
+            '}\n'
+            'let result = choose(items)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+    def test_returned_local_alias_merges_try_catch_rebindings(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn choose() {\n'
+            '  let selected = first\n'
+            '  try { selected = second } catch (error) { selected = first }\n'
+            '  return selected\n'
+            '}\n'
+            'let result = choose()\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
 class TypeCheckerRobustnessTests(unittest.TestCase):
     def test_nested_type_error_reports_exact_statement_location(self):
         source = (
