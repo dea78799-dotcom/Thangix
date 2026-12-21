@@ -75,7 +75,7 @@ The following work is now present in `native/cranelift-backend`:
 8. End-to-end tests compile THXB arithmetic and conditional-control-flow programs into native objects, execute them at `-O0` and `-O2`, and compare results with the core VM.
 9. Invalid THXB input is rejected before code generation.
 10. `thangix-native` accepts THXB from stdin, enforces the core bytecode size limit, and writes the ELF artifact through a same-directory temporary file followed by rename; invalid input leaves an existing output untouched.
-11. The Python CLI adds opt-in `--emit-native --output ... --target ...`. Its conservative source bridge accepts exactly one integer/boolean expression, compiles it with the existing AST bytecode compiler, and streams THXB to `thangix-native`.
+11. The Python CLI adds opt-in `--emit-native --output ... --target ...`. Its conservative source bridge accepts top-level `let`, assignment, and integer/boolean expression statements. It uses typed local slots, emits `LOAD_LOCAL`/`STORE_LOCAL`/`POP`, and streams THXB to `thangix-native`.
 12. Unsupported source remains on the normal interpreter path; native compilation never silently approximates unsupported syntax.
 13. CI runs the adapter contract on native x86-64 and AArch64 Linux runners and separately confirms that the core remains independently buildable with no third-party dependencies.
 
@@ -144,7 +144,7 @@ export PATH="$PWD/native/cranelift-backend/target/release:$PATH"
 thangix program.thx --emit-native --output program.o --target x86_64-unknown-linux-gnu
 ```
 
-The Python CLI compiles one supported integer/boolean expression into THXB, passes the bytes to `thangix-native` over stdin, and reports the resulting object path. Set `THANGIX_NATIVE_COMPILER` if the executable is installed under a different path. This first source bridge intentionally rejects programs outside the existing expression compiler's supported subset. It does not prove general Python frontend coverage or production runtime dispatch.
+The Python CLI compiles supported top-level `let` declarations, assignments, and integer/boolean expressions into THXB, passes the bytes to `thangix-native` over stdin, and reports the resulting object path. Local variables are statically constrained to their initially inferred `int` or `bool` type. Expression statements before the final statement are discarded; a final expression supplies the object entry result. Set `THANGIX_NATIVE_COMPILER` if the executable is installed under a different path. This source bridge intentionally rejects nested blocks, control flow, function calls, dynamic type changes, and other unsupported syntax. It does not prove general Thangix frontend coverage or production runtime dispatch.
 
 ## 9. Acceptance evidence
 
@@ -160,4 +160,4 @@ Exact-head evidence recorded for implementation commit `ac856a05d27250f8c1f5865c
 
 The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
 
-The next milestone is expanding source coverage beyond a single expression, then designing a safe, versioned invocation boundary. Object emission and test-harness execution alone do not authorize loading arbitrary generated code in the production runtime.
+The next milestone is expanding source coverage to control flow and function boundaries, then designing a safe, versioned invocation boundary. Object emission and test-harness execution alone do not authorize loading arbitrary generated code in the production runtime.
