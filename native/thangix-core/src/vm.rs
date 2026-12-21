@@ -1,0 +1,413 @@
+//! A bounded stack-based bytecode virtual machine.
+//!
+//! Version 1 intentionally supports integer and boolean values only. The VM is
+//! isolated from the host: it has no filesystem, network, process, or FFI imports.
+
+use std::fmt;
+
+pub const MAX_INSTRUCTIONS: usize = 1_000_000;
+pub const MAX_LOCALS: usize = 100_000;
+pub const MAX_STACK: usize = 65_536;
+pub const DEFAULT_MAX_STEPS: u64 = 1_000_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Value {
+    Int(i64),
+    Bool(bool),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Opcode {
+    ConstInt = 0x01,
+    ConstBool = 0x02,
+    LoadLocal = 0x03,
+    StoreLocal = 0x04,
+    Add = 0x10,
+    Sub = 0x11,
+    Mul = 0x12,
+    Div = 0x13,
+    Mod = 0x14,
+    Neg = 0x15,
+    Not = 0x16,
+    Equal = 0x20,
+    Less = 0x21,
+    LessEqual = 0x22,
+    Greater = 0x23,
+    GreaterEqual = 0x24,
+    Jump = 0x30,
+    JumpIfFalse = 0x31,
+    Pop = 0x40,
+    Halt = 0xff,
+}
+
+/// One decoded instruction. The operand is interpreted by the opcode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Instruction {
+    pub opcode: Opcode,
+    pub operand: i64,
+}
+
+impl Instruction {
+    pub const fn new(opcode: Opcode, operand: i64) -> Self {
+        Self { opcode, operand }
+    }
+
+    pub const fn simple(opcode: Opcode) -> Self {
+        Self { opcode, operand: 0 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VmError {
+    ProgramTooLarge,
+    TooManyLocals,
+    InvalidJumpTarget,
+    InvalidOperand,
+    StepLimitExceeded,
+    StackOverflow,
+    StackUnderflow,
+    UninitializedLocal,
+    TypeMismatch,
+    DivisionByZero,
+    ArithmeticOverflow,
+    MissingHalt,
+}
+
+impl fmt::Display for VmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+
+impl std::error::Error for VmError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VmResult {
+    pub value: Option<Value>,
+    pub steps: u64,
+    pub max_stack_depth: usize,
+}
+
+fn jump_target(operand: i64, code_len: usize) -> Result<usize, VmError> {
+    let target = usize::try_from(operand).map_err(|_| VmError::InvalidJumpTarget)?;
+    if target >= code_len {
+        return Err(VmError::InvalidJumpTarget);
+    }
+    Ok(target)
+}
+
+fn local_index(operand: i64, local_count: usize) -> Result<usize, VmError> {
+    let index = usize::try_from(operand).map_err(|_| VmError::InvalidOperand)?;
+    if index >= local_count {
+        return Err(VmError::InvalidOperand);
+    }
+    Ok(index)
+}
+
+/// Execute a verified, in-memory instruction sequence.
+///
+/// All memory is owned by this call. The VM enforces instruction, local, stack,
+/// and step limits. Jump destinations are validated before the first instruction.
+pub fn execute(
+    code: &[Instruction],
+    local_count: usize,
+    max_steps: u64,
+) -> Result<VmResult, VmError> {
+    if code.is_empty() || code.len() > MAX_INSTRUCTIONS {
+        return Err(VmError::ProgramTooLarge);
+    }
+    if local_count > MAX_LOCALS {
+        return Err(VmError::TooManyLocals);
+    }
+
+    for instruction in code {
+        match instruction.opcode {
+            Opcode::Jump | Opcode::JumpIfFalse => {
+                jump_target(instruction.operand, code.len())?;
+            }
+            Opcode::LoadLocal | Opcode::StoreLocal => {
+                local_index(instruction.operand, local_count)?;
+            }
+            Opcode::ConstBool if instruction.operand != 0 && instruction.operand != 1 => {
+                return Err(VmError::InvalidOperand);
+            }
+            _ => {}
+        }
+    }
+
+    let mut stack: Vec<Value> = Vec::new();
+    let mut locals: Vec<Option<Value>> = vec![None; local_count];
+    let mut pc = 0_usize;
+    let mut steps = 0_u64;
+    let mut max_stack_depth = 0_usize;
+
+    loop {
+        if steps >= max_steps {
+            return Err(VmError::StepLimitExceeded);
+        }
+        let instruction = *code.get(pc).ok_or(VmError::MissingHalt)?;
+        steps += 1;
+        pc += 1;
+
+        match instruction.opcode {
+            Opcode::ConstInt => stack.push(Value::Int(instruction.operand)),
+            Opcode::ConstBool => stack.push(Value::Bool(instruction.operand == 1)),
+            Opcode::LoadLocal => {
+                let index = local_index(instruction.operand, local_count)?;
+                stack.push(locals[index].ok_or(VmError::UninitializedLocal)?);
+            }
+            Opcode::StoreLocal => {
+                let index = local_index(instruction.operand, local_count)?;
+                locals[index] = Some(stack.pop().ok_or(VmError::StackUnderflow)?);
+            }
+            Opcode::Add | Opcode::Sub | Opcode::Mul | Opcode::Div | Opcode::Mod => {
+                let right = match stack.pop().ok_or(VmError::StackUnderflow)? {
+                    Value::Int(value) => value,
+                    Value::Bool(_) => return Err(VmError::TypeMismatch),
+                };
+                let left = match stack.pop().ok_or(VmError::StackUnderflow)? {
+                    Value::Int(value) => value,
+                    Value::Bool(_) => return Err(VmError::TypeMismatch),
+                };
+                let value = match instruction.opcode {
+                    Opcode::Add => left.checked_add(right),
+                    Opcode::Sub => left.checked_sub(right),
+                    Opcode::Mul => left.checked_mul(right),
+                    Opcode::Div => {
+                        if right == 0 {
+                            return Err(VmError::DivisionByZero);
+                        }
+                        left.checked_div(right)
+                    }
+                    Opcode::Mod => {
+                        if right == 0 {
+                            return Err(VmError::DivisionByZero);
+                        }
+                        left.checked_rem(right)
+                    }
+                    _ => unreachable!(),
+                }
+                .ok_or(VmError::ArithmeticOverflow)?;
+                stack.push(Value::Int(value));
+            }
+            Opcode::Neg => {
+                let value = match stack.pop().ok_or(VmError::StackUnderflow)? {
+                    Value::Int(value) => value,
+                    Value::Bool(_) => return Err(VmError::TypeMismatch),
+                };
+                stack.push(Value::Int(
+                    value.checked_neg().ok_or(VmError::ArithmeticOverflow)?,
+                ));
+            }
+            Opcode::Not => {
+                let value = match stack.pop().ok_or(VmError::StackUnderflow)? {
+                    Value::Bool(value) => value,
+                    Value::Int(_) => return Err(VmError::TypeMismatch),
+                };
+                stack.push(Value::Bool(!value));
+            }
+            Opcode::Equal => {
+                let right = stack.pop().ok_or(VmError::StackUnderflow)?;
+                let left = stack.pop().ok_or(VmError::StackUnderflow)?;
+                stack.push(Value::Bool(left == right));
+            }
+            Opcode::Less | Opcode::LessEqual | Opcode::Greater | Opcode::GreaterEqual => {
+                let right = match stack.pop().ok_or(VmError::StackUnderflow)? {
+                    Value::Int(value) => value,
+                    Value::Bool(_) => return Err(VmError::TypeMismatch),
+                };
+                let left = match stack.pop().ok_or(VmError::StackUnderflow)? {
+                    Value::Int(value) => value,
+                    Value::Bool(_) => return Err(VmError::TypeMismatch),
+                };
+                let result = match instruction.opcode {
+                    Opcode::Less => left < right,
+                    Opcode::LessEqual => left <= right,
+                    Opcode::Greater => left > right,
+                    Opcode::GreaterEqual => left >= right,
+                    _ => unreachable!(),
+                };
+                stack.push(Value::Bool(result));
+            }
+            Opcode::Jump => pc = jump_target(instruction.operand, code.len())?,
+            Opcode::JumpIfFalse => {
+                let condition = match stack.pop().ok_or(VmError::StackUnderflow)? {
+                    Value::Bool(value) => value,
+                    Value::Int(_) => return Err(VmError::TypeMismatch),
+                };
+                if !condition {
+                    pc = jump_target(instruction.operand, code.len())?;
+                }
+            }
+            Opcode::Pop => {
+                stack.pop().ok_or(VmError::StackUnderflow)?;
+            }
+            Opcode::Halt => {
+                return Ok(VmResult {
+                    value: stack.last().copied(),
+                    steps,
+                    max_stack_depth,
+                });
+            }
+        }
+
+        if stack.len() > MAX_STACK {
+            return Err(VmError::StackOverflow);
+        }
+        max_stack_depth = max_stack_depth.max(stack.len());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(code: &[Instruction]) -> Result<VmResult, VmError> {
+        execute(code, 0, DEFAULT_MAX_STEPS)
+    }
+
+    #[test]
+    fn evaluates_arithmetic_with_checked_i64_operations() {
+        let result = run(&[
+            Instruction::new(Opcode::ConstInt, 6),
+            Instruction::new(Opcode::ConstInt, 7),
+            Instruction::simple(Opcode::Mul),
+            Instruction::new(Opcode::ConstInt, 2),
+            Instruction::simple(Opcode::Add),
+            Instruction::simple(Opcode::Halt),
+        ])
+        .unwrap();
+        assert_eq!(result.value, Some(Value::Int(44)));
+        assert_eq!(result.steps, 6);
+        assert_eq!(result.max_stack_depth, 2);
+    }
+
+    #[test]
+    fn loads_and_stores_local_slots() {
+        let result = execute(
+            &[
+                Instruction::new(Opcode::ConstInt, 41),
+                Instruction::new(Opcode::StoreLocal, 0),
+                Instruction::new(Opcode::LoadLocal, 0),
+                Instruction::new(Opcode::ConstInt, 1),
+                Instruction::simple(Opcode::Add),
+                Instruction::simple(Opcode::Halt),
+            ],
+            1,
+            DEFAULT_MAX_STEPS,
+        )
+        .unwrap();
+        assert_eq!(result.value, Some(Value::Int(42)));
+    }
+
+    #[test]
+    fn executes_conditional_branch() {
+        let result = run(&[
+            Instruction::new(Opcode::ConstBool, 0),
+            Instruction::new(Opcode::JumpIfFalse, 4),
+            Instruction::new(Opcode::ConstInt, 10),
+            Instruction::new(Opcode::Jump, 5),
+            Instruction::new(Opcode::ConstInt, 20),
+            Instruction::simple(Opcode::Halt),
+        ])
+        .unwrap();
+        assert_eq!(result.value, Some(Value::Int(20)));
+    }
+
+    #[test]
+    fn rejects_invalid_jumps_before_execution() {
+        let result = run(&[
+            Instruction::new(Opcode::Jump, 99),
+            Instruction::simple(Opcode::Halt),
+        ]);
+        assert_eq!(result, Err(VmError::InvalidJumpTarget));
+    }
+
+    #[test]
+    fn rejects_stack_and_local_errors() {
+        assert_eq!(
+            run(&[
+                Instruction::simple(Opcode::Add),
+                Instruction::simple(Opcode::Halt)
+            ]),
+            Err(VmError::StackUnderflow)
+        );
+        assert_eq!(
+            execute(
+                &[
+                    Instruction::new(Opcode::LoadLocal, 0),
+                    Instruction::simple(Opcode::Halt)
+                ],
+                1,
+                DEFAULT_MAX_STEPS,
+            ),
+            Err(VmError::UninitializedLocal)
+        );
+        assert_eq!(
+            execute(
+                &[
+                    Instruction::new(Opcode::LoadLocal, 2),
+                    Instruction::simple(Opcode::Halt)
+                ],
+                1,
+                DEFAULT_MAX_STEPS,
+            ),
+            Err(VmError::InvalidOperand)
+        );
+    }
+
+    #[test]
+    fn rejects_type_errors_division_by_zero_and_overflow() {
+        assert_eq!(
+            run(&[
+                Instruction::new(Opcode::ConstInt, 1),
+                Instruction::new(Opcode::ConstBool, 1),
+                Instruction::simple(Opcode::Add),
+                Instruction::simple(Opcode::Halt),
+            ]),
+            Err(VmError::TypeMismatch)
+        );
+        assert_eq!(
+            run(&[
+                Instruction::new(Opcode::ConstInt, 1),
+                Instruction::new(Opcode::ConstInt, 0),
+                Instruction::simple(Opcode::Div),
+                Instruction::simple(Opcode::Halt),
+            ]),
+            Err(VmError::DivisionByZero)
+        );
+        assert_eq!(
+            run(&[
+                Instruction::new(Opcode::ConstInt, i64::MAX),
+                Instruction::new(Opcode::ConstInt, 1),
+                Instruction::simple(Opcode::Add),
+                Instruction::simple(Opcode::Halt),
+            ]),
+            Err(VmError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn enforces_execution_budget() {
+        assert_eq!(
+            run(&[
+                Instruction::new(Opcode::Jump, 0),
+                Instruction::simple(Opcode::Halt),
+            ]),
+            Err(VmError::StepLimitExceeded)
+        );
+        assert_eq!(
+            execute(&[Instruction::simple(Opcode::Halt)], 0, 0),
+            Err(VmError::StepLimitExceeded)
+        );
+    }
+
+    #[test]
+    fn requires_explicit_halt() {
+        assert_eq!(
+            run(&[Instruction::new(Opcode::ConstInt, 1)]),
+            Err(VmError::MissingHalt)
+        );
+    }
+}
