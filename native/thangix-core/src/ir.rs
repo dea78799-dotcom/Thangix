@@ -1254,4 +1254,24 @@ mod tests {
             "fn -> i64 {\n  block0():\n    %0 = const_i64 20\n    %1 = const_i64 22\n    %2 = add_checked %0, %1\n    return %2\n}"
         );
     }
+    #[test]
+    fn call_graph_cycle_detection_handles_duplicate_edges_and_disconnected_nodes() {
+        let acyclic = vec![vec![1, 1], vec![], vec![]];
+        assert!(!has_recursive_call_cycle(&acyclic));
+
+        let cyclic = vec![vec![1], vec![0], vec![]];
+        assert!(has_recursive_call_cycle(&cyclic));
+    }
+
+    #[test]
+    fn call_graph_cycle_detection_handles_large_acyclic_chains() {
+        let function_count = 8_192;
+        let mut callees = vec![Vec::new(); function_count];
+        for caller in 0..function_count - 1 {
+            callees[caller].push(caller + 1);
+        }
+
+        assert!(!has_recursive_call_cycle(&callees));
+    }
+
 }
