@@ -118,6 +118,14 @@ Until that proposal is reviewed and implemented, the supported production execut
 
 ## 8. Acceptance evidence
 
-Before treating this milestone as complete, attach exact-head CI evidence for both architectures, including the native execution/VM differential test, object validation, dependency isolation, Rust toolchain, and locked resolution. The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
+Exact-head evidence recorded for adapter commit `13d20892b974ca63bdc049db66eded7dd68f9556`:
+
+- Pull-request Actions run `50723869305` passed on both x86-64 and AArch64.
+- Each architecture passed all 5 adapter contract tests, including native execution at `-O0` and `-O2`, VM parity, checked overflow, null output-pointer rejection, and output guard preservation.
+- Each architecture passed all 57 `thangix-core` tests, rustfmt, Clippy with warnings denied, and the dependency-isolation assertion.
+- The emitted artifacts passed target-specific ELF validation.
+- `thangix-core` remains independently buildable and has no third-party dependencies.
+
+The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
 
 The next milestone is runtime integration design and a safe, versioned invocation boundary. Object emission and test-harness execution alone do not authorize loading arbitrary generated code in the production runtime.
