@@ -1,5 +1,8 @@
-![Thangix Logo](https://raw.githubusercontent.com/dea78799-dotcom/Thangix/main/docs/assets/1000069058.png)
-# Thangix Programming Language
+<p align="center">
+  <img src="docs/assets/1000069058.png" width="160" alt="Thangix logo">
+</p>
+
+<h1 align="center">Thangix Programming Language</h1>
 
 **Official website:** https://thangix.webflow.io  
 **Library Hub:** https://thangix.webflow.io/libraries  
