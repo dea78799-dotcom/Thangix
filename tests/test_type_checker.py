@@ -1706,14 +1706,14 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
 
     def test_nested_recursive_function_alias_invalidates_captured_collection(self):
         source = (
-            'let values = [1]\\n'
-            'fn outer(flag) {\\n'
-            '  fn inner(value) {\\n'
-            '    if value { return values } else { return inner(true) }\\n'
-            '  }\\n'
-            '  return inner(flag)\\n'
-            '}\\n'
-            'let result = outer(false)\\n'
+            'let values = [1]\n'
+            'fn outer(flag) {\n'
+            '  fn inner(value) {\n'
+            '    if value { return values } else { return inner(true) }\n'
+            '  }\n'
+            '  return inner(flag)\n'
+            '}\n'
+            'let result = outer(false)\n'
             'push(result, "text")'
         )
         checker = TypeChecker()
