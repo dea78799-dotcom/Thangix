@@ -1620,6 +1620,28 @@ mod tests {
     }
 
     #[test]
+    fn lowers_loop_carried_mutable_locals_through_block_parameters() {
+        let mut input = program(&[
+            (Opcode::ConstInt, 1),
+            (Opcode::StoreLocal, 0),
+            (Opcode::ConstBool, 0),
+            (Opcode::JumpIfFalse, 7),
+            (Opcode::ConstInt, 2),
+            (Opcode::StoreLocal, 0),
+            (Opcode::Jump, 2),
+            (Opcode::LoadLocal, 0),
+            (Opcode::Halt, 0),
+        ]);
+        input.local_count = 1;
+
+        let function = build_ir(&input).unwrap();
+        assert_eq!(function.result_type, ValueType::I64);
+        assert_eq!(function.verify(), Ok(()));
+        assert_eq!(function.blocks[1].params.len(), 1);
+        assert_eq!(function.blocks[3].params.len(), 1);
+    }
+
+    #[test]
     fn rejects_local_read_when_only_one_branch_initializes_it() {
         let mut input = program(&[
             (Opcode::ConstBool, 1),
