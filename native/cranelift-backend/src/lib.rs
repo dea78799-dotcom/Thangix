@@ -308,19 +308,19 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
             }
             ".note.GNU-stack" => {
                 stack_note_count += 1;
-                (1_u32, 0_u64)
+                (1_u32, object::elf::SectionFlags(0))
             }
             ".rela.text" => {
                 rela_text_count += 1;
-                (4_u32, 0x40_u64)
+                (4_u32, object::elf::SectionFlags(0x40))
             }
             ".symtab" => {
                 symtab_count += 1;
-                (2_u32, 0_u64)
+                (2_u32, object::elf::SectionFlags(0))
             }
             ".strtab" => {
                 strtab_count += 1;
-                (3_u32, 0_u64)
+                (3_u32, object::elf::SectionFlags(0))
             }
             ".shstrtab" => {
                 shstrtab_count += 1;
@@ -337,7 +337,7 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
                 "ELF section {section_name} has an unsupported type or flag combination"
             )));
         }
-        if section_flags & object::elf::SHF_TLS != 0 {
+        if section_flags & object::elf::SHF_TLS != object::elf::SectionFlags(0) {
             return Err(BackendError::InvalidArtifact(
                 "ELF thread-local storage sections are not admitted".to_owned(),
             ));
