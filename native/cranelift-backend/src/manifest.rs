@@ -81,6 +81,7 @@ impl ArtifactManifest {
         self.object_size
     }
 
+    /// Returns the integrity algorithms recorded by this manifest version.
     pub const fn checksum_algorithm(&self) -> &'static str {
         if self.sha256.is_some() {
             "sha256+crc32"
@@ -89,6 +90,7 @@ impl ArtifactManifest {
         }
     }
 
+    /// Returns the SHA-256 digest, or `None` for a legacy v1 manifest.
     pub const fn sha256_digest(&self) -> Option<&[u8; 32]> {
         self.sha256.as_ref()
     }
