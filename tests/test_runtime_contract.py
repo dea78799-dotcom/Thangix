@@ -99,8 +99,6 @@ class RuntimeContractTests(unittest.TestCase):
         )
         self.assertEqual(self.execute(source), ["caught", "5"])
 
-
-
     def test_stringification_rejects_cyclic_arrays(self):
         source = "let values = [null]\nvalues[0] = values\nprint(values)"
         with self.assertRaisesRegex(RuntimeErrorThangix, "cyclic value") as caught:
@@ -174,8 +172,6 @@ class RuntimeContractTests(unittest.TestCase):
             self.execute(source)
         self.assertEqual(caught.exception.code, "E2007")
 
-
-
     def test_numeric_array_update_avoids_revalidating_the_entire_graph(self):
         class ScalarUpdateInterpreter(Interpreter):
             @classmethod
@@ -193,8 +189,6 @@ class RuntimeContractTests(unittest.TestCase):
 
         self.assertEqual(interpreter.env.get("values"), [1, 9, 3])
         self.assertEqual(interpreter.env.get("record"), {"count": 7})
-
-
 
     def test_ast_dispatch_preserves_supported_subclasses(self):
         class ExtendedBinary(ast.Binary):
