@@ -1,6 +1,10 @@
 ![Thangix Logo](https://raw.githubusercontent.com/dea78799-dotcom/Thangix/main/docs/assets/1000069058.png)
 # Thangix Programming Language
 
+**Official website:** https://thangix.webflow.io  
+**Library Hub:** https://thangix.webflow.io/libraries  
+**Source code:** https://github.com/dea78799-dotcom/Thangix
+
 **Thangix v1.4.0** (standard library v0.1.0) is an experimental general-purpose programming language with its own lexer, parser, AST, and tree-walk interpreter.
 
 ## Requirements
@@ -68,10 +72,7 @@ See [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md) for module APIs and exa
 
 ## Import security
 
-Only built-in standard modules are importable. Import targets must be bare module names
-from the trusted standard-library allowlist. Thangix rejects file paths, URLs, external
-module names, and unknown modules; it never searches the file system or network for
-imports. User-defined `.thx` modules are not enabled in this version.
+Only built-in standard modules are importable. Import targets must be bare module names from the trusted standard-library allowlist. Thangix rejects file paths, URLs, external module names, and unknown modules; it never searches the file system or network for imports. User-defined `.thx` modules are not enabled in this version.
 
 ## Diagnostic code families
 
