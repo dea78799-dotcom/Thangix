@@ -583,6 +583,95 @@ fn admission_rejects_forbidden_elf_section_types() {
     }
 }
 
+fn mutate_section_header_u32(
+    bytes: &mut [u8],
+    section_name: &str,
+    field_offset: usize,
+    value: u32,
+) {
+    let header = section_header_offset(bytes, section_name);
+    bytes[header + field_offset..header + field_offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn mutate_section_header_u64(
+    bytes: &mut [u8],
+    section_name: &str,
+    field_offset: usize,
+    value: u64,
+) {
+    let header = section_header_offset(bytes, section_name);
+    bytes[header + field_offset..header + field_offset + 8].copy_from_slice(&value.to_le_bytes());
+}
+
+#[test]
+fn admission_rejects_symbol_table_link_to_the_wrong_string_table() {
+    let artifact =
+        emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    let wrong_link = section_header_offset(&bytes, ".shstrtab");
+    let table_offset = u64::from_le_bytes(bytes[40..48].try_into().expect("ELF e_shoff")) as usize;
+    let wrong_index = ((wrong_link - table_offset) / 64) as u32;
+    mutate_section_header_u32(&mut bytes, ".symtab", 40, wrong_index);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_symbol_table_with_invalid_first_global_symbol_index() {
+    let artifact =
+        emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_section_header_u32(&mut bytes, ".symtab", 44, 0);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_symbol_table_with_invalid_entry_size() {
+    let artifact =
+        emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_section_header_u64(&mut bytes, ".symtab", 56, 8);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_relocation_section_with_wrong_symbol_table_link() {
+    let artifact =
+        emit_object(&sample_call_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    let wrong_link = section_header_offset(&bytes, ".strtab");
+    let table_offset = u64::from_le_bytes(bytes[40..48].try_into().expect("ELF e_shoff")) as usize;
+    let wrong_index = ((wrong_link - table_offset) / 64) as u32;
+    mutate_section_header_u32(&mut bytes, ".rela.text", 40, wrong_index);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_relocation_section_with_wrong_target_section_index() {
+    let artifact =
+        emit_object(&sample_call_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    let wrong_link = section_header_offset(&bytes, ".symtab");
+    let table_offset = u64::from_le_bytes(bytes[40..48].try_into().expect("ELF e_shoff")) as usize;
+    let wrong_index = ((wrong_link - table_offset) / 64) as u32;
+    mutate_section_header_u32(&mut bytes, ".rela.text", 44, wrong_index);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_relocation_section_with_invalid_entry_size() {
+    let artifact =
+        emit_object(&sample_call_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_section_header_u64(&mut bytes, ".rela.text", 56, 8);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
 fn next_mutation_value(state: &mut u64) -> u64 {
     *state ^= *state << 13;
     *state ^= *state >> 7;

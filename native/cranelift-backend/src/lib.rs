@@ -195,6 +195,64 @@ fn preflight_elf_header(bytes: &[u8]) -> Result<(), BackendError> {
     Ok(())
 }
 
+fn elf_section_header_field_offset(
+    bytes: &[u8],
+    section_index: usize,
+    field_offset: usize,
+    field_size: usize,
+) -> Result<usize, BackendError> {
+    let table_offset = usize::try_from(u64::from_le_bytes(
+        bytes[40..48]
+            .try_into()
+            .expect("preflight validates the ELF section-table offset"),
+    ))
+    .map_err(|_| {
+        BackendError::InvalidArtifact("ELF section-table offset is not addressable".to_owned())
+    })?;
+    let offset = section_index
+        .checked_mul(64)
+        .and_then(|value| table_offset.checked_add(value))
+        .and_then(|value| value.checked_add(field_offset))
+        .ok_or_else(|| {
+            BackendError::InvalidArtifact("ELF section-header field offset overflow".to_owned())
+        })?;
+    let end = offset.checked_add(field_size).ok_or_else(|| {
+        BackendError::InvalidArtifact("ELF section-header field size overflow".to_owned())
+    })?;
+    if end > bytes.len() {
+        return Err(BackendError::InvalidArtifact(
+            "ELF section-header field is outside the object".to_owned(),
+        ));
+    }
+    Ok(offset)
+}
+
+fn elf_section_header_u32(
+    bytes: &[u8],
+    section_index: usize,
+    field_offset: usize,
+) -> Result<u32, BackendError> {
+    let offset = elf_section_header_field_offset(bytes, section_index, field_offset, 4)?;
+    Ok(u32::from_le_bytes(
+        bytes[offset..offset + 4]
+            .try_into()
+            .expect("section-header field bounds were checked"),
+    ))
+}
+
+fn elf_section_header_u64(
+    bytes: &[u8],
+    section_index: usize,
+    field_offset: usize,
+) -> Result<u64, BackendError> {
+    let offset = elf_section_header_field_offset(bytes, section_index, field_offset, 8)?;
+    Ok(u64::from_le_bytes(
+        bytes[offset..offset + 8]
+            .try_into()
+            .expect("section-header field bounds were checked"),
+    ))
+}
+
 fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), BackendError> {
     preflight_elf_header(bytes)?;
 
@@ -273,6 +331,7 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
     let mut shstrtab_count = 0_usize;
     let mut rela_text_count = 0_usize;
     let mut seen_section_names = std::collections::HashSet::new();
+    let mut section_indices = std::collections::HashMap::new();
     let mut seen_symbol_names = std::collections::HashSet::new();
 
     for section in file.sections() {
@@ -290,6 +349,7 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
                 "ELF contains duplicate section names".to_owned(),
             ));
         }
+        section_indices.insert(section_name.to_owned(), section.index().0);
 
         let (section_type, section_flags) = match section.flags() {
             object::SectionFlags::Elf {
@@ -492,6 +552,45 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
     {
         return Err(BackendError::InvalidArtifact(
             "ELF section inventory does not match the native artifact contract".to_owned(),
+        ));
+    }
+
+    let section_index = |name: &str| {
+        section_indices.get(name).copied().ok_or_else(|| {
+            BackendError::InvalidArtifact(format!("ELF object is missing its {name} section"))
+        })
+    };
+    let symtab_index = section_index(".symtab")?;
+    let strtab_index = section_index(".strtab")?;
+    let text_index = section_index(".text")?;
+    let local_symbol_count = file
+        .symbols()
+        .filter(|symbol| symbol.scope() == SymbolScope::Compilation)
+        .count();
+    let first_global_symbol = u32::try_from(local_symbol_count + 1).map_err(|_| {
+        BackendError::InvalidArtifact(
+            "ELF local symbol count exceeds the supported range".to_owned(),
+        )
+    })?;
+
+    if elf_section_header_u32(bytes, symtab_index, 40)? != strtab_index as u32
+        || elf_section_header_u32(bytes, symtab_index, 44)? != first_global_symbol
+        || elf_section_header_u64(bytes, symtab_index, 48)? != 8
+        || elf_section_header_u64(bytes, symtab_index, 56)? != 24
+    {
+        return Err(BackendError::InvalidArtifact(
+            "ELF symbol table has invalid string-table linkage or entry metadata".to_owned(),
+        ));
+    }
+
+    if let Some(&rela_index) = section_indices.get(".rela.text")
+        && (elf_section_header_u32(bytes, rela_index, 40)? != symtab_index as u32
+            || elf_section_header_u32(bytes, rela_index, 44)? != text_index as u32
+            || elf_section_header_u64(bytes, rela_index, 48)? != 8
+            || elf_section_header_u64(bytes, rela_index, 56)? != 24)
+    {
+        return Err(BackendError::InvalidArtifact(
+            "ELF relocation section has invalid symbol-table linkage or entry metadata".to_owned(),
         ));
     }
 
