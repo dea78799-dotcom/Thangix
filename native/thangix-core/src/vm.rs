@@ -737,8 +737,8 @@ mod tests {
 
     fn direct_call_module(lhs: i64, rhs: i64) -> crate::ir::Module {
         use crate::ir::{
-            BasicBlock, BlockId, Function, FunctionId, FunctionSignature, Instruction as IrInstruction,
-            InstructionKind, Terminator, ValueId, ValueType,
+            BasicBlock, BlockId, Function, FunctionId, FunctionSignature,
+            Instruction as IrInstruction, InstructionKind, Terminator, ValueId, ValueType,
         };
 
         let signature = FunctionSignature {
@@ -753,8 +753,14 @@ mod tests {
                 id: BlockId(0),
                 params: Vec::new(),
                 instructions: vec![
-                    IrInstruction { result: ValueId(0), kind: InstructionKind::ConstI64(lhs) },
-                    IrInstruction { result: ValueId(1), kind: InstructionKind::ConstI64(rhs) },
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(lhs),
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstI64(rhs),
+                    },
                     IrInstruction {
                         result: ValueId(2),
                         kind: InstructionKind::Call {
@@ -764,7 +770,9 @@ mod tests {
                         },
                     },
                 ],
-                terminator: Some(Terminator::Return { value: Some(ValueId(2)) }),
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(2)),
+                }),
             }],
         };
         let callee = Function {
@@ -775,24 +783,42 @@ mod tests {
                 id: BlockId(0),
                 params: Vec::new(),
                 instructions: vec![
-                    IrInstruction { result: ValueId(0), kind: InstructionKind::FunctionParam { index: 0 } },
-                    IrInstruction { result: ValueId(1), kind: InstructionKind::FunctionParam { index: 1 } },
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::FunctionParam { index: 0 },
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::FunctionParam { index: 1 },
+                    },
                     IrInstruction {
                         result: ValueId(2),
-                        kind: InstructionKind::AddChecked { lhs: ValueId(0), rhs: ValueId(1) },
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(1),
+                        },
                     },
                 ],
-                terminator: Some(Terminator::Return { value: Some(ValueId(2)) }),
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(2)),
+                }),
             }],
         };
-        crate::ir::Module { functions: vec![caller, callee] }
+        crate::ir::Module {
+            functions: vec![caller, callee],
+        }
     }
 
     #[test]
     fn executes_verified_direct_call_module() {
         let module = direct_call_module(40, 2);
-        let result = execute_module(&module, crate::ir::FunctionId(0), &[], DEFAULT_MAX_STEPS)
-            .expect("module execution should succeed");
+        let result = execute_module(
+            &module,
+            crate::ir::FunctionId(0),
+            &[],
+            DEFAULT_MAX_STEPS,
+        )
+        .expect("module execution should succeed");
         assert_eq!(result.value, Some(Value::Int(42)));
     }
 
@@ -800,7 +826,12 @@ mod tests {
     fn propagates_checked_overflow_from_called_function() {
         let module = direct_call_module(i64::MAX, 1);
         assert_eq!(
-            execute_module(&module, crate::ir::FunctionId(0), &[], DEFAULT_MAX_STEPS),
+            execute_module(
+                &module,
+                crate::ir::FunctionId(0),
+                &[],
+                DEFAULT_MAX_STEPS,
+            ),
             Err(VmError::ArithmeticOverflow)
         );
     }
@@ -824,7 +855,10 @@ mod tests {
                 id: BlockId(0),
                 params: Vec::new(),
                 instructions: vec![
-                    IrInstruction { result: ValueId(0), kind: InstructionKind::ConstBool(true) },
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstBool(true),
+                    },
                     IrInstruction {
                         result: ValueId(1),
                         kind: InstructionKind::Call {
@@ -834,7 +868,9 @@ mod tests {
                         },
                     },
                 ],
-                terminator: Some(Terminator::Return { value: Some(ValueId(1)) }),
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(1)),
+                }),
             }],
         };
         let bool_callee = Function {
@@ -848,13 +884,18 @@ mod tests {
                     result: ValueId(0),
                     kind: InstructionKind::FunctionParam { index: 0 },
                 }],
-                terminator: Some(Terminator::Return { value: Some(ValueId(0)) }),
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(0)),
+                }),
             }],
         };
-        let bool_module = crate::ir::Module { functions: vec![bool_caller, bool_callee] };
+        let bool_module = crate::ir::Module {
+            functions: vec![bool_caller, bool_callee],
+        };
         assert_eq!(
             execute_module(&bool_module, FunctionId(0), &[], DEFAULT_MAX_STEPS)
-                .unwrap().value,
+                .unwrap()
+                .value,
             Some(Value::Bool(true))
         );
 
@@ -878,14 +919,25 @@ mod tests {
                             signature: unit_signature,
                         },
                     },
-                    IrInstruction { result: ValueId(1), kind: InstructionKind::ConstI64(40) },
-                    IrInstruction { result: ValueId(2), kind: InstructionKind::ConstI64(2) },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstI64(40),
+                    },
+                    IrInstruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::ConstI64(2),
+                    },
                     IrInstruction {
                         result: ValueId(3),
-                        kind: InstructionKind::AddChecked { lhs: ValueId(1), rhs: ValueId(2) },
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(1),
+                            rhs: ValueId(2),
+                        },
                     },
                 ],
-                terminator: Some(Terminator::Return { value: Some(ValueId(3)) }),
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(3)),
+                }),
             }],
         };
         let unit_callee = Function {
@@ -899,10 +951,13 @@ mod tests {
                 terminator: Some(Terminator::Return { value: None }),
             }],
         };
-        let unit_module = crate::ir::Module { functions: vec![unit_caller, unit_callee] };
+        let unit_module = crate::ir::Module {
+            functions: vec![unit_caller, unit_callee],
+        };
         assert_eq!(
             execute_module(&unit_module, FunctionId(0), &[], DEFAULT_MAX_STEPS)
-                .unwrap().value,
+                .unwrap()
+                .value,
             Some(Value::Int(42))
         );
     }
