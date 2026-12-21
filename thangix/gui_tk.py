@@ -57,10 +57,25 @@ class TkinterGUIProvider(GUIProvider):
         self._assert_thread()
         toolkit = self._toolkit()
         root = self._ensure_root(toolkit)
-        window = toolkit.Toplevel(root)
-        window.title(title)
-        window.geometry(f"{width}x{height}")
-        wake = toolkit.BooleanVar(master=window, value=False)
+        window = None
+        try:
+            window = toolkit.Toplevel(root)
+            window.title(title)
+            window.geometry(f"{width}x{height}")
+            window.withdraw()
+            wake = toolkit.BooleanVar(master=window, value=False)
+        except Exception:
+            if window is not None:
+                try:
+                    window.destroy()
+                except Exception:
+                    pass
+            if not self._windows:
+                try:
+                    root.destroy()
+                finally:
+                    self._root = None
+            raise
         handle = self._next_window
         self._next_window += 1
         self._windows[handle] = {
