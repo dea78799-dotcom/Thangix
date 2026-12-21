@@ -297,6 +297,7 @@ class GUIHostModule:
                     del self._windows[window]
                     return None
                 for event in events:
+                    interpreter.tick()
                     if not isinstance(event, GUIEvent):
                         raise GUIError(
                             "GUI provider returned an invalid event",
