@@ -205,7 +205,11 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
         )));
     }
 
-    use object::{Architecture, BinaryFormat, Object, ObjectKind, ObjectSection};
+    use object::{
+        Architecture, BinaryFormat, Object, ObjectKind, ObjectSection, ObjectSymbol,
+        RelocationEncoding, RelocationFlags, RelocationKind, RelocationTarget, SymbolKind,
+        SymbolScope, SymbolSection,
+    };
 
     let file = object::File::parse(bytes).map_err(|error| {
         BackendError::InvalidArtifact(format!("ELF parser rejected object: {error}"))
@@ -230,9 +234,39 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
         ));
     }
 
+    let (expected_relocation_type, expected_encoding, expected_size, expected_addend) =
+        match expected_machine {
+            62 => (
+                object::elf::RelocationType(4),
+                RelocationEncoding::X86Branch,
+                32_u8,
+                -4_i64,
+            ),
+            183 => (
+                object::elf::RelocationType(283),
+                RelocationEncoding::AArch64Call,
+                26_u8,
+                0_i64,
+            ),
+            _ => unreachable!("supported machine checked above"),
+        };
+
+    let text_section = file.section_by_name(".text").ok_or_else(|| {
+        BackendError::InvalidArtifact("ELF object is missing its .text section".to_owned())
+    })?;
+    if text_section.kind() != object::SectionKind::Text {
+        return Err(BackendError::InvalidArtifact(
+            "ELF .text section has an unexpected section kind".to_owned(),
+        ));
+    }
+    let text_section_index = text_section.index();
+
     let mut section_count = 0_usize;
     let mut symbol_count = 0_usize;
     let mut relocation_count = 0_usize;
+    let mut entry_symbol_count = 0_usize;
+    let mut file_symbol_count = 0_usize;
+    let mut seen_symbol_names = std::collections::HashSet::new();
 
     for section in file.sections() {
         section_count += 1;
@@ -256,23 +290,146 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
                 "ELF section flags are not in the expected ELF format".to_owned(),
             ));
         }
-        for _ in section.relocations() {
+
+        let section_name = section.name().map_err(|error| {
+            BackendError::InvalidArtifact(format!("invalid ELF section name: {error}"))
+        })?;
+        for (_, relocation) in section.relocations() {
             relocation_count += 1;
             if relocation_count > MAX_ELF_RELOCATIONS {
                 return Err(BackendError::InvalidArtifact(
                     "ELF relocation count exceeds the admission limit".to_owned(),
                 ));
             }
+            if section_name != ".text" {
+                return Err(BackendError::InvalidArtifact(
+                    "relocations are only allowed in the .text section".to_owned(),
+                ));
+            }
+            match relocation.flags() {
+                RelocationFlags::Elf { r_type } if r_type == expected_relocation_type => {}
+                _ => {
+                    return Err(BackendError::InvalidArtifact(
+                        "ELF relocation type is not in the architecture allowlist".to_owned(),
+                    ));
+                }
+            }
+            if relocation.kind() != RelocationKind::PltRelative
+                || relocation.encoding() != expected_encoding
+                || relocation.size() != expected_size
+                || relocation.addend() != expected_addend
+            {
+                return Err(BackendError::InvalidArtifact(
+                    "ELF call relocation does not match the supported ABI form".to_owned(),
+                ));
+            }
+
+            let target_index = match relocation.target() {
+                RelocationTarget::Symbol(index) => index,
+                _ => {
+                    return Err(BackendError::InvalidArtifact(
+                        "ELF relocation target is not a symbol".to_owned(),
+                    ));
+                }
+            };
+            let target_symbol = file.symbol_by_index(target_index).map_err(|error| {
+                BackendError::InvalidArtifact(format!(
+                    "ELF relocation references an invalid symbol: {error}"
+                ))
+            })?;
+            let target_name = target_symbol.name().map_err(|error| {
+                BackendError::InvalidArtifact(format!(
+                    "ELF relocation target has an invalid name: {error}"
+                ))
+            })?;
+            let is_internal_function = target_name
+                .strip_prefix("thangix_function_")
+                .and_then(|suffix| suffix.parse::<u32>().ok())
+                .is_some();
+            if target_symbol.is_undefined()
+                || target_symbol.kind() != SymbolKind::Text
+                || target_symbol.scope() != SymbolScope::Compilation
+                || target_symbol.section() != SymbolSection::Section(section.index())
+                || !is_internal_function
+                || target_symbol.is_weak()
+            {
+                return Err(BackendError::InvalidArtifact(
+                    "ELF relocation must target a defined local Thangix function".to_owned(),
+                ));
+            }
         }
     }
 
-    for _ in file.symbols() {
+    for symbol in file.symbols() {
         symbol_count += 1;
         if symbol_count > MAX_ELF_SYMBOLS {
             return Err(BackendError::InvalidArtifact(
                 "ELF symbol count exceeds the admission limit".to_owned(),
             ));
         }
+        if symbol.is_undefined() || symbol.is_weak() {
+            return Err(BackendError::InvalidArtifact(
+                "undefined or weak ELF symbols are not admitted".to_owned(),
+            ));
+        }
+        let name = symbol.name().map_err(|error| {
+            BackendError::InvalidArtifact(format!("invalid ELF symbol name: {error}"))
+        })?;
+        if !seen_symbol_names.insert(name.to_owned()) {
+            return Err(BackendError::InvalidArtifact(
+                "ELF contains duplicate symbol names".to_owned(),
+            ));
+        }
+
+        match symbol.kind() {
+            SymbolKind::File => {
+                if name != "thangix_native_backend"
+                    || symbol.scope() != SymbolScope::Compilation
+                    || symbol.section() != SymbolSection::None
+                {
+                    return Err(BackendError::InvalidArtifact(
+                        "ELF file symbol is outside the backend identity allowlist".to_owned(),
+                    ));
+                }
+                file_symbol_count += 1;
+            }
+            SymbolKind::Text => {
+                if !symbol.is_definition()
+                    || symbol.size() == 0
+                    || symbol.section() != SymbolSection::Section(text_section_index)
+                {
+                    return Err(BackendError::InvalidArtifact(
+                        "ELF text symbol is not a definition in the .text section".to_owned(),
+                    ));
+                }
+                match name {
+                    ENTRY_SYMBOL if symbol.scope() == SymbolScope::Dynamic => {
+                        entry_symbol_count += 1;
+                    }
+                    _ if symbol.scope() == SymbolScope::Compilation
+                        && name
+                            .strip_prefix("thangix_function_")
+                            .and_then(|suffix| suffix.parse::<u32>().ok())
+                            .is_some() => {}
+                    _ => {
+                        return Err(BackendError::InvalidArtifact(
+                            "ELF text symbol is outside the Thangix function namespace".to_owned(),
+                        ));
+                    }
+                }
+            }
+            _ => {
+                return Err(BackendError::InvalidArtifact(
+                    "ELF contains an unsupported symbol kind".to_owned(),
+                ));
+            }
+        }
+    }
+
+    if entry_symbol_count != 1 || file_symbol_count != 1 {
+        return Err(BackendError::InvalidArtifact(
+            "ELF object must define one exported entry and one backend file symbol".to_owned(),
+        ));
     }
 
     Ok(())
