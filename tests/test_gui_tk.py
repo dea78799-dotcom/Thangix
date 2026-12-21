@@ -21,6 +21,7 @@ class FakeWidget:
         self.master = master
         self.kwargs = kwargs
         self.packed = False
+        master.widgets.append(self)
 
     def pack(self, **kwargs):
         self.packed = True
