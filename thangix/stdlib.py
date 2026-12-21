@@ -328,7 +328,7 @@ def _crypto(name, args):
         _arity("crypto.constant_time_equal", args, 2)
         if any(type(value) is not str for value in args):
             raise StandardLibraryError("crypto.constant_time_equal() requires two strings", code="E3003", hint="Pass two digest or token strings.")
-        return hmac.compare_digest(args[0], args[1])
+        return hmac.compare_digest(args[0].encode("utf-8"), args[1].encode("utf-8"))
     raise StandardLibraryError(f"Unknown crypto function '{name}'", code="E3001", hint="Use secure_token(), sha256(), hmac_sha256(), or constant_time_equal().")
 
 
