@@ -230,7 +230,11 @@ def _security(name, args):
         if len(message) > MAX_STRING_LENGTH or len(key) > MAX_STRING_LENGTH:
             raise StandardLibraryError("security.verify_hmac() input exceeds 1000000 character limit", code="E3009", hint="Keep the message and key at or below 1000000 characters.")
         expected = hmac.new(key.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
-        return hmac.compare_digest(expected, signature)
+        try:
+            supplied = signature.encode("ascii")
+        except UnicodeEncodeError:
+            return False
+        return hmac.compare_digest(expected.encode("ascii"), supplied)
     raise StandardLibraryError(
         f"Unknown security function '{name}'",
         code="E3001",
