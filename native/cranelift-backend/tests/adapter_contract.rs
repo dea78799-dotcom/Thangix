@@ -45,6 +45,40 @@ fn answer_module() -> Module {
     }
 }
 
+fn overflow_module() -> Module {
+    Module {
+        functions: vec![Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(i64::MAX),
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstI64(1),
+                    },
+                    Instruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(1),
+                        },
+                    },
+                ],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(2)),
+                }),
+            }],
+        }],
+    }
+}
+
 struct TestDirectory(std::path::PathBuf);
 
 impl TestDirectory {
@@ -147,29 +181,42 @@ fn emits_aarch64_object_from_the_same_core_ir() {
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 #[test]
-fn emitted_native_entry_executes_and_matches_vm_at_o0_and_o2() {
-    let module = answer_module();
-    let vm_result = vm::execute_module(
-        &module,
-        FunctionId(0),
-        &[],
-        vm::DEFAULT_MAX_STEPS,
-    )
-    .expect("core VM executes the same verified IR");
-    assert_eq!(vm_result.value, Some(Value::Int(42)));
-
+fn emitted_native_entry_matches_vm_and_preserves_output_on_errors_at_o0_and_o2() {
+    const SENTINEL: i64 = -1_234_567_890_123_456_789;
     let target = if cfg!(target_arch = "aarch64") {
         "aarch64-unknown-linux-gnu"
     } else {
         "x86_64-unknown-linux-gnu"
     };
-    let artifact = emit_object(&module, target).expect("emit host-native object");
 
-    for optimization in ["-O0", "-O2"] {
-        assert_eq!(
-            run_native_entry(artifact.bytes(), optimization),
-            (0, 42, 14, 42),
-            "native execution and null-output ABI at {optimization}"
-        );
+    let success = answer_module();
+    let vm_success = vm::execute_module(
+        &success,
+        FunctionId(0),
+        &[],
+        vm::DEFAULT_MAX_STEPS,
+    )
+    .expect("core VM executes the same verified IR");
+    assert_eq!(vm_success.value, Some(Value::Int(42)));
+
+    let overflow = overflow_module();
+    assert_eq!(
+        vm::execute_module(&overflow, FunctionId(0), &[], vm::DEFAULT_MAX_STEPS),
+        Err(vm::VmError::ArithmeticOverflow),
+        "core VM reports checked integer overflow"
+    );
+
+    for (module, expected_native) in [
+        (&success, (0, 42, 14, 42)),
+        (&overflow, (13, SENTINEL, 14, SENTINEL)),
+    ] {
+        let artifact = emit_object(module, target).expect("emit host-native object");
+        for optimization in ["-O0", "-O2"] {
+            assert_eq!(
+                run_native_entry(artifact.bytes(), optimization),
+                expected_native,
+                "native result, overflow propagation, and null-output ABI at {optimization}"
+            );
+        }
     }
 }
