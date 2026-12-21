@@ -583,7 +583,6 @@ fn admission_rejects_forbidden_elf_section_types() {
     }
 }
 
-
 fn next_mutation_value(state: &mut u64) -> u64 {
     *state ^= *state << 13;
     *state ^= *state >> 7;
@@ -614,8 +613,8 @@ fn admission_survives_bounded_deterministic_mutation_corpus() {
         }
 
         for length in [
-            0_usize, 1, 2, 3, 4, 8, 15, 16, 32, 51, 52, 63, 64, 65, 127, 128, 255, 256, 512,
-            1024, 4096,
+            0_usize, 1, 2, 3, 4, 8, 15, 16, 32, 51, 52, 63, 64, 65, 127, 128, 255, 256, 512, 1024,
+            4096,
         ] {
             let mut candidate = vec![0_u8; length];
             for byte in &mut candidate {
