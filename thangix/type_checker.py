@@ -1621,6 +1621,26 @@ class TypeChecker:
             return self._parameter_aliases(node.object)
         return set()
 
+    def _snapshot_parameter_aliases(self):
+        visible_scopes = set()
+        scope = self.scope
+        while scope is not None:
+            visible_scopes.add(scope)
+            scope = scope.parent
+        return {
+            key: set(aliases)
+            for key, aliases in self._active_parameter_aliases.items()
+            if key[0] in visible_scopes
+        }
+
+    @staticmethod
+    def _merge_parameter_alias_states(*states):
+        merged = {}
+        for state in states:
+            for key, aliases in state.items():
+                merged.setdefault(key, set()).update(aliases)
+        return merged
+
     def _mark_parameter_mutation(self, node):
         if self._active_parameter_aliases is None:
             return
@@ -1754,50 +1774,44 @@ class TypeChecker:
                         self._expression(node.value)
                     elif isinstance(node, ast.If):
                         self._expression(node.condition)
-                        outer_scopes = set()
-                        scope = self.scope
-                        while scope is not None:
-                            outer_scopes.add(scope)
-                            scope = scope.parent
-                        baseline_aliases = {
-                            key: set(aliases)
-                            for key, aliases in self._active_parameter_aliases.items()
-                            if key[0] in outer_scopes
-                        }
+                        baseline_aliases = self._snapshot_parameter_aliases()
                         self._active_parameter_aliases = {
                             key: set(aliases)
                             for key, aliases in baseline_aliases.items()
                         }
                         self._collect_parameter_constraint_expressions(node.then_branch, create_scope=True)
-                        then_aliases = {
-                            key: set(aliases)
-                            for key, aliases in self._active_parameter_aliases.items()
-                            if key[0] in outer_scopes
-                        }
+                        then_aliases = self._snapshot_parameter_aliases()
                         self._active_parameter_aliases = {
                             key: set(aliases)
                             for key, aliases in baseline_aliases.items()
                         }
                         if node.else_branch is not None:
                             self._collect_parameter_constraint_expressions(node.else_branch, create_scope=True)
-                            else_aliases = {
-                                key: set(aliases)
-                                for key, aliases in self._active_parameter_aliases.items()
-                                if key[0] in outer_scopes
-                            }
+                            else_aliases = self._snapshot_parameter_aliases()
                         else:
                             else_aliases = baseline_aliases
-                        merged_aliases = {}
-                        for key in then_aliases.keys() | else_aliases.keys():
-                            aliases = then_aliases.get(key, set()) | else_aliases.get(key, set())
-                            if aliases:
-                                merged_aliases[key] = aliases
-                        self._active_parameter_aliases = merged_aliases
+                        self._active_parameter_aliases = self._merge_parameter_alias_states(
+                            then_aliases, else_aliases
+                        )
                     elif isinstance(node, ast.While):
                         self._expression(node.condition)
+                        baseline_aliases = self._snapshot_parameter_aliases()
+                        self._active_parameter_aliases = {
+                            key: set(aliases)
+                            for key, aliases in baseline_aliases.items()
+                        }
                         self._collect_parameter_constraint_expressions(node.body, create_scope=True)
+                        body_aliases = self._snapshot_parameter_aliases()
+                        self._active_parameter_aliases = self._merge_parameter_alias_states(
+                            baseline_aliases, body_aliases
+                        )
                     elif isinstance(node, ast.For):
                         iterable_type = self._expression(node.iterable)
+                        baseline_aliases = self._snapshot_parameter_aliases()
+                        self._active_parameter_aliases = {
+                            key: set(aliases)
+                            for key, aliases in baseline_aliases.items()
+                        }
                         outer_scope = self.scope
                         self.scope = TypeScope(outer_scope)
                         self.scope.define(node.name, self._iterable_item_type(iterable_type))
@@ -1805,8 +1819,22 @@ class TypeChecker:
                             self._collect_parameter_constraint_expressions(node.body)
                         finally:
                             self.scope = outer_scope
+                        body_aliases = self._snapshot_parameter_aliases()
+                        self._active_parameter_aliases = self._merge_parameter_alias_states(
+                            baseline_aliases, body_aliases
+                        )
                     elif isinstance(node, ast.TryCatch):
+                        baseline_aliases = self._snapshot_parameter_aliases()
+                        self._active_parameter_aliases = {
+                            key: set(aliases)
+                            for key, aliases in baseline_aliases.items()
+                        }
                         self._collect_parameter_constraint_expressions(node.try_branch, create_scope=True)
+                        try_aliases = self._snapshot_parameter_aliases()
+                        self._active_parameter_aliases = {
+                            key: set(aliases)
+                            for key, aliases in baseline_aliases.items()
+                        }
                         outer_scope = self.scope
                         self.scope = TypeScope(outer_scope)
                         self.scope.define(node.catch_name, ANY)
@@ -1814,6 +1842,10 @@ class TypeChecker:
                             self._collect_parameter_constraint_expressions(node.catch_branch)
                         finally:
                             self.scope = outer_scope
+                        catch_aliases = self._snapshot_parameter_aliases()
+                        self._active_parameter_aliases = self._merge_parameter_alias_states(
+                            baseline_aliases, try_aliases, catch_aliases
+                        )
                     elif isinstance(node, ast.Block):
                         self._collect_parameter_constraint_expressions(node, create_scope=True)
                 except TypeAnalysisError:
