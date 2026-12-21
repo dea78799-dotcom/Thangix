@@ -164,6 +164,34 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2010")
         self.assertIn(("close_window", 11), provider.operations)
 
+    def test_gui_events_consume_interpreter_execution_budget(self):
+        class EventFloodProvider(FakeGUIProvider):
+            def __init__(self):
+                super().__init__()
+                self.remaining = 100
+
+            def poll_events(self, window_handle):
+                if self.remaining:
+                    self.remaining -= 1
+                    return [GUIEvent(kind="click", widget_handle=13, callback_token=1)]
+                return []
+
+        provider = EventFloodProvider()
+        source = (
+            'import gui\\n'
+            'fn clicked() {}\\n'
+            'let window = gui.window("Test", 320, 240)\\n'
+            'gui.button(window, "Click", clicked)\\n'
+            'gui.show(window)\\n'
+            'gui.run(window)'
+        )
+        program = Parser(Lexer(source).tokenize()).parse()
+        interpreter = Interpreter(output=lambda value: None, gui_provider=provider, max_steps=30)
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded") as caught:
+            interpreter.run(program)
+        self.assertEqual(caught.exception.code, "E2007")
+        self.assertIn(("close_window", 11), provider.operations)
+
 
 if __name__ == "__main__":
     unittest.main()
