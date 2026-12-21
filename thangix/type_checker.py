@@ -1965,7 +1965,13 @@ class TypeChecker:
         )
         if method:
             key = (struct_name, declaration.name)
-            if returns == UNKNOWN or self._last_return_alias_summary is None:
+            if (
+                self._last_return_alias_summary is None
+                or (
+                    returns == UNKNOWN
+                    and self._last_return_alias_summary[0] == "unknown"
+                )
+            ):
                 self._method_return_aliases.pop(key, None)
             else:
                 self._method_return_aliases[key] = self._last_return_alias_summary
