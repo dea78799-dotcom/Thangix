@@ -20,7 +20,8 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackendError {
     InvalidModule(String),
-    InvalidBytecode(String),
+    BytecodeDecode(String),
+    BytecodeLowering(String),
     UnsupportedTarget(String),
     Backend(String),
     InvalidArtifact(String),
@@ -63,9 +64,9 @@ pub fn emit_bytecode_object(
     target_triple: &str,
 ) -> Result<ObjectArtifact, BackendError> {
     let decoded = thangix_core::bytecode::decode_program(bytecode)
-        .map_err(|error| BackendError::InvalidBytecode(error.to_string()))?;
+        .map_err(|error| BackendError::BytecodeDecode(error.to_string()))?;
     let function = thangix_core::ir_builder::build_ir(&decoded)
-        .map_err(|error| BackendError::InvalidBytecode(error.to_string()))?;
+        .map_err(|error| BackendError::BytecodeLowering(error.to_string()))?;
     let module = ir::Module {
         functions: vec![function],
     };
