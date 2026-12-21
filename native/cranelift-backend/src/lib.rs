@@ -304,7 +304,10 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
         let expected_section = match section_name {
             ".text" => {
                 text_section_count += 1;
-                (object::elf::SectionType(1), object::elf::SHF_ALLOC | object::elf::SHF_EXECINSTR)
+                (
+                    object::elf::SectionType(1),
+                    object::elf::SHF_ALLOC | object::elf::SHF_EXECINSTR,
+                )
             }
             ".note.GNU-stack" => {
                 stack_note_count += 1;
