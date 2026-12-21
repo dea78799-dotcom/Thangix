@@ -10,6 +10,9 @@ pub mod ir {
 /// Stable exported symbol used to enter a compiled Thangix IR module.
 pub const ENTRY_SYMBOL: &str = "thangix_entry";
 
+mod manifest;
+pub use manifest::{AbiVersion, ArtifactManifest};
+
 #[path = "lowering.rs"]
 mod lowering;
 
@@ -25,6 +28,7 @@ pub enum BackendError {
     UnsupportedTarget(String),
     Backend(String),
     InvalidArtifact(String),
+    InvalidManifest(String),
 }
 
 impl std::fmt::Display for BackendError {
