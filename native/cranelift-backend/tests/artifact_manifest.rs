@@ -109,7 +109,6 @@ fn manifest_rejects_target_triple_mismatch() {
     ));
 }
 
-
 #[test]
 fn manifest_rejects_sha256_mismatch_even_when_crc32_is_recomputed() {
     let artifact = artifact();
