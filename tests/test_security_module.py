@@ -13,6 +13,7 @@ class SecurityModuleTests(unittest.TestCase):
     def test_secure_token_has_requested_url_safe_length(self):
         output = self.execute(
             'import security\n'
+            'import string\n'
             'let token = security.token(32)\n'
             'print(len(token) > 30)\n'
             'print(string.contains(token, "+") == false)\n'
