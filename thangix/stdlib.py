@@ -7,6 +7,9 @@ import platform
 import re
 from pathlib import Path, PureWindowsPath
 import random
+import secrets
+import hashlib
+import hmac
 import time
 import unicodedata
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -186,6 +189,67 @@ def _random(name, args):
         if not args[0]: raise StandardLibraryError("random.choice() requires a non-empty array", code="E3004", hint="Pass an array containing at least one item.")
         return random.choice(args[0])
     raise StandardLibraryError(f"Unknown random function '{name}'", code="E3001", hint="Check the random module API for supported functions.")
+
+
+
+def _security(name, args):
+    if name == "random_number":
+        _arity("security.random_number", args, 1)
+        length = args[0]
+        if type(length) is not int or not 6 <= length <= 10:
+            raise StandardLibraryError(
+                "security.random_number() length must be an integer from 6 to 10",
+                code="E3015",
+                hint="Pass the required number of digits: an integer from 6 to 10.",
+            )
+        return "".join(str(secrets.randbelow(10)) for _ in range(length))
+    if name == "token":
+        _arity("security.token", args, 0, 1)
+        byte_length = args[0] if args else 32
+        if type(byte_length) is not int or not 16 <= byte_length <= 64:
+            raise StandardLibraryError(
+                "security.token() byte length must be an integer from 16 to 64",
+                code="E3015",
+                hint="Pass a cryptographic token size from 16 to 64 bytes; the default is 32.",
+            )
+        return secrets.token_urlsafe(byte_length)
+    if name == "sha256":
+        _arity("security.sha256", args, 1)
+        _string("security.sha256", args[0])
+        if len(args[0]) > MAX_STRING_LENGTH:
+            raise StandardLibraryError("security.sha256() input exceeds 1000000 character limit", code="E3009", hint="Pass at most 1000000 characters.")
+        return hashlib.sha256(args[0].encode("utf-8")).hexdigest()
+    if name == "hmac_sha256":
+        _arity("security.hmac_sha256", args, 2)
+        message, key = args
+        _string("security.hmac_sha256", message)
+        _string("security.hmac_sha256", key)
+        if not key:
+            raise StandardLibraryError("security.hmac_sha256() key cannot be empty", code="E3015", hint="Use a non-empty secret key and keep it outside source code.")
+        if len(message) > MAX_STRING_LENGTH or len(key) > MAX_STRING_LENGTH:
+            raise StandardLibraryError("security.hmac_sha256() input exceeds 1000000 character limit", code="E3009", hint="Keep the message and key at or below 1000000 characters.")
+        return hmac.new(key.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+    if name == "verify_hmac":
+        _arity("security.verify_hmac", args, 3)
+        message, key, signature = args
+        _string("security.verify_hmac", message)
+        _string("security.verify_hmac", key)
+        _string("security.verify_hmac", signature)
+        if not key:
+            raise StandardLibraryError("security.verify_hmac() key cannot be empty", code="E3015", hint="Use the same non-empty secret key that created the signature.")
+        if len(message) > MAX_STRING_LENGTH or len(key) > MAX_STRING_LENGTH:
+            raise StandardLibraryError("security.verify_hmac() input exceeds 1000000 character limit", code="E3009", hint="Keep the message and key at or below 1000000 characters.")
+        expected = hmac.new(key.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+        try:
+            supplied = signature.encode("ascii")
+        except UnicodeEncodeError:
+            return False
+        return hmac.compare_digest(expected.encode("ascii"), supplied)
+    raise StandardLibraryError(
+        f"Unknown security function '{name}'",
+        code="E3001",
+        hint="Use security.token(), security.random_number(), security.sha256(), security.hmac_sha256(), or security.verify_hmac().",
+    )
 
 
 def _reject_json_constant(value):
@@ -557,6 +621,7 @@ MODULES = {
     "time": (_time, {}),
     "collections": (_collections, {}),
     "language": (_language, {}),
+    "security": (_security, {}),
     "system": (None, {
         "name": platform.system(),
         "version": platform.python_version(),
