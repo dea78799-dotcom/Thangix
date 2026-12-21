@@ -159,7 +159,8 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3011`: translation provider timed out or is unavailable.
 - `E3012`: translation provider returned an invalid or oversized response.
 - `E3013`: requested translation language is unsupported.
-- `E3014`: invalid language tag or Unicode normalization option.\n- `E3015`: invalid security token size or empty cryptographic key.
+- `E3014`: invalid language tag or Unicode normalization option.
+- `E3015`: invalid security token size or empty cryptographic key.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
