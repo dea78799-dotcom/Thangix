@@ -128,3 +128,21 @@ fn manifest_rejects_sha256_mismatch_even_when_crc32_is_recomputed() {
         Err(BackendError::InvalidManifest(_))
     ));
 }
+
+#[test]
+fn manifest_v2_preserves_validation_of_legacy_v1_manifests() {
+    let artifact = artifact();
+    let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
+    let mut encoded = manifest.to_bytes().expect("encode v2 manifest");
+    encoded[4..6].copy_from_slice(&1_u16.to_le_bytes());
+    encoded.truncate(encoded.len() - 32);
+
+    let legacy = ArtifactManifest::from_bytes(&encoded).expect("decode legacy v1 manifest");
+
+    assert_eq!(legacy.manifest_version(), 1);
+    assert_eq!(legacy.checksum_algorithm(), "crc32");
+    assert!(legacy.sha256_digest().is_none());
+    legacy
+        .validate_artifact(&artifact, AbiVersion::new(1, 0))
+        .expect("legacy v1 manifest remains valid");
+}
