@@ -118,7 +118,7 @@ fn run_native_entry(object: &[u8], optimization: &str) -> (i32, i64, i32, u64, u
          _Static_assert(offsetof(struct guarded_output, after) == 16, \"guard offset\");\n\
          extern int32_t {ENTRY_SYMBOL}(int64_t *);\n\
          int main(void) {{\n\
-         struct guarded_output output = {{ UINT64_C(0x1122334455667788), INT64_C(-1234567890123456789), UINT64_C(0x8877665544332211) }};\n\
+         struct guarded_output output = {{ UINT64_C(0x{GUARD_BEFORE:016x}), INT64_C(-1234567890123456789), UINT64_C(0x{GUARD_AFTER:016x}) }};\n\
          int32_t success = {ENTRY_SYMBOL}(&output.value);\n\
          int32_t null_status = {ENTRY_SYMBOL}(NULL);\n\
          printf(\"%d %lld %d %llu %llu\\n\", success, (long long)output.value, null_status, (unsigned long long)output.before, (unsigned long long)output.after);\n\
@@ -149,18 +149,26 @@ fn run_native_entry(object: &[u8], optimization: &str) -> (i32, i64, i32, u64, u
         String::from_utf8_lossy(&execution.stderr)
     );
     let stdout = String::from_utf8(execution.stdout).expect("runner output is UTF-8");
-    let values = stdout
-        .split_whitespace()
-        .map(|field| field.parse::<i64>().expect("runner field is an integer"))
-        .collect::<Vec<_>>();
-    assert_eq!(values.len(), 5, "runner emits exactly five fields");
-    (
-        values[0] as i32,
-        values[1],
-        values[2] as i32,
-        values[3] as u64,
-        values[4] as u64,
-    )
+    let mut fields = stdout.split_whitespace();
+    let status = fields.next().expect("runner emits status").parse().expect("status is i32");
+    let value = fields.next().expect("runner emits value").parse().expect("value is i64");
+    let null_status = fields
+        .next()
+        .expect("runner emits null-pointer status")
+        .parse()
+        .expect("null-pointer status is i32");
+    let guard_before = fields
+        .next()
+        .expect("runner emits leading guard")
+        .parse()
+        .expect("leading guard is u64");
+    let guard_after = fields
+        .next()
+        .expect("runner emits trailing guard")
+        .parse()
+        .expect("trailing guard is u64");
+    assert!(fields.next().is_none(), "runner emits exactly five fields");
+    (status, value, null_status, guard_before, guard_after)
 }
 
 #[test]
