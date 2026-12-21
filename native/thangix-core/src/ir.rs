@@ -1284,8 +1284,8 @@ mod tests {
     fn call_graph_cycle_detection_handles_large_acyclic_chains() {
         let function_count = 8_192;
         let mut callees = vec![Vec::new(); function_count];
-        for caller in 0..function_count - 1 {
-            callees[caller].push(caller + 1);
+        for (caller, targets) in callees.iter_mut().enumerate().take(function_count - 1) {
+            targets.push(caller + 1);
         }
 
         assert!(!has_recursive_call_cycle(&callees));
