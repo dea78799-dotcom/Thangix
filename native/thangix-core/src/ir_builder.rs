@@ -1606,10 +1606,10 @@ mod tests {
             (Opcode::Halt, 0),
         ]);
         branched.local_count = 1;
-        assert_eq!(
+        assert!(matches!(
             build_ir(&branched),
-            Err(BuildError::UnsupportedLocalControlFlow)
-        );
+            Err(BuildError::UninitializedLocal { local: 0, .. })
+        ));
     }
 
     #[test]
@@ -1653,6 +1653,38 @@ mod tests {
             build_ir(&input),
             Err(BuildError::UninitializedLocal { local: 0, .. })
         ));
+    }
+
+    #[test]
+    fn bounds_mutable_local_dataflow_state_across_many_blocks() {
+        let mut input = program(&[
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 4),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 6),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 8),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 10),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 12),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 14),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 16),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 18),
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 19),
+            (Opcode::Jump, 19),
+            (Opcode::Halt, 0),
+        ]);
+        input.local_count = MAX_LOCALS;
+
+        assert_eq!(
+            build_ir(&input),
+            Err(BuildError::TooManyBlockParams)
+        );
     }
 
     #[test]
