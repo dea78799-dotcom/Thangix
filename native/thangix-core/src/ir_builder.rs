@@ -1681,10 +1681,7 @@ mod tests {
         ]);
         input.local_count = MAX_LOCALS;
 
-        assert_eq!(
-            build_ir(&input),
-            Err(BuildError::TooManyBlockParams)
-        );
+        assert_eq!(build_ir(&input), Err(BuildError::TooManyBlockParams));
     }
 
     #[test]
