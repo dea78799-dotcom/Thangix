@@ -59,7 +59,8 @@ fn admission_rejects_truncated_section_header_table() {
     let artifact =
         emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
     let mut bytes = artifact.bytes().to_vec();
-    write_u64(&mut bytes, 40, (bytes.len() - 1) as u64);
+    let truncated_offset = (bytes.len() - 1) as u64;
+    write_u64(&mut bytes, 40, truncated_offset);
     write_u16(&mut bytes, 58, 64);
     write_u16(&mut bytes, 60, 1);
 
