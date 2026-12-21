@@ -582,3 +582,45 @@ fn admission_rejects_forbidden_elf_section_types() {
         );
     }
 }
+
+fn next_mutation_value(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
+}
+
+#[test]
+fn admission_survives_bounded_deterministic_mutation_corpus() {
+    for (target, machine) in [
+        ("x86_64-unknown-linux-gnu", 62),
+        ("aarch64-unknown-linux-gnu", 183),
+    ] {
+        let artifact = emit_object(&sample_call_module(), target).expect("emit seed object");
+        let seed = artifact.bytes();
+        let mut state = 0x7a31_9d4b_2c85_f601_u64;
+
+        for _ in 0..256 {
+            let mut candidate = seed.to_vec();
+            let mutation_count = (next_mutation_value(&mut state) % 12 + 1) as usize;
+            for _ in 0..mutation_count {
+                let offset = (next_mutation_value(&mut state) as usize) % candidate.len();
+                let mask = (next_mutation_value(&mut state) >> 32) as u8 | 1;
+                candidate[offset] ^= mask;
+            }
+
+            let _ = validate_elf_object(&candidate, machine);
+        }
+
+        for length in [
+            0_usize, 1, 2, 3, 4, 8, 15, 16, 32, 51, 52, 63, 64, 65, 127, 128, 255, 256, 512, 1024,
+            4096,
+        ] {
+            let mut candidate = vec![0_u8; length];
+            for byte in &mut candidate {
+                *byte = next_mutation_value(&mut state) as u8;
+            }
+            let _ = validate_elf_object(&candidate, machine);
+        }
+    }
+}
