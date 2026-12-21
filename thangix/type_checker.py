@@ -1969,7 +1969,7 @@ class TypeChecker:
                 self._last_return_alias_summary is None
                 or (
                     returns == UNKNOWN
-                    and self._last_return_alias_summary[0] == "unknown"
+                    and self._last_return_alias_summary[0] not in ("parameter", "nested_parameter")
                 )
             ):
                 self._method_return_aliases.pop(key, None)
