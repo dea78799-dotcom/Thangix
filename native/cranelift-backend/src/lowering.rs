@@ -589,9 +589,9 @@ pub fn define_module(
         }
         let signature = c_abi_signature(module, function)?;
         let name = if index == 0 {
-            "thangix_spike_answer".to_owned()
+            crate::ENTRY_SYMBOL.to_owned()
         } else {
-            format!("thangix_spike_function_{index}")
+            format!("thangix_function_{index}")
         };
         let linkage = if index == 0 { Linkage::Export } else { Linkage::Local };
         let function_id = module
