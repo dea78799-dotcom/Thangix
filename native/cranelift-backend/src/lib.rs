@@ -7,6 +7,9 @@ pub mod ir {
     pub use thangix_core::ir::*;
 }
 
+/// Stable exported symbol used to enter a compiled Thangix IR module.
+pub const ENTRY_SYMBOL: &str = "thangix_entry";
+
 #[path = "lowering.rs"]
 mod lowering;
 
