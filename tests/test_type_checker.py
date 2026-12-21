@@ -1797,9 +1797,9 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
     def test_struct_method_returning_parameter_preserves_collection_alias(self):
         source = (
             'struct Box { fn identity(items) { return items } }\n'
-            'let box = Box()\\n'
-            'let values = [1]\\n'
-            'let alias = box.identity(values)\\n'
+            'let box = Box()\n'
+            'let values = [1]\n'
+            'let alias = box.identity(values)\n'
             'push(alias, "text")'
         )
         checker = TypeChecker()
