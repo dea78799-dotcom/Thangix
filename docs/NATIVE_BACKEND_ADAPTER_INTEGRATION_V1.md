@@ -153,9 +153,10 @@ Validated implementation commit `a7469e8f5f8567aae0d4fe49b2f17950877f7bed`:
 
 - Rust core workflow run `50729041158` passed: 53 unit tests, Rust formatting, Clippy with warnings denied, and release build.
 - Python workflow run `50729041037` passed on Python 3.10 Ubuntu, Python 3.12 Ubuntu, and Python 3.12 Windows; each matrix job ran 282 tests.
-- The new CFG regression tests passed for branch merges, loop-carried locals, uninitialized reads on one incoming path, and bounded local-state storage.
-- Native adapter PR workflow run `50729041063` and push workflow run `50729034700` are still running on x86-64 and AArch64. The latest native adapter validation is not considered green until both architecture jobs complete successfully.
-- Earlier implementation commits passed the full native source-to-ELF integration on both architectures; this update preserves the same adapter contract and expands core CFG lowering.
+- Native adapter PR workflow run `50729041063` and push workflow run `50729034700` both passed on x86-64 and AArch64.
+- Each native architecture passed 9 adapter contract tests, 5 native CLI integration tests, 53 core tests, Rust formatting, Clippy with warnings denied, and dependency isolation.
+- The Python-source-to-native-object integration test passed on both architectures, including mutable-local source compilation through THXB to a validated ELF object.
+- CFG regression coverage includes branch merges, loop-carried locals, definite-assignment rejection, and bounded local-state storage.
 - Native generation remains opt-in. The VM remains the default production execution path.
 
 The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
