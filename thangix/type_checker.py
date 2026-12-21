@@ -733,6 +733,16 @@ class TypeChecker:
             return
         if isinstance(expression, (ast.Call, ast.MethodCall)):
             summary = self._collection_alias_source(expression)
+            if summary is None and isinstance(expression, ast.MethodCall):
+                if TypeScope._is_mutable_collection(value_type):
+                    self.scope.invalidate_all_collections()
+                    self._invalidate_all_struct_fields()
+                    self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, ("unknown", None))
+                else:
+                    self.scope.detach_alias(name)
+                return
             target_scope = self.scope._binding_scope(name)
             if target_scope is not None:
                 target_scope.function_return_aliases.pop(name, None)
