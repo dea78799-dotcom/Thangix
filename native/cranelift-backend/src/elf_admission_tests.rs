@@ -307,7 +307,21 @@ symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section
 symbol index=2 name="thangix_function_1" kind=Text scope=Compilation section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=37
 symbol index=3 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=101
 "#;
-    const EXPECTED_AARCH64_CALLS: &str = "";
+    const EXPECTED_AARCH64_CALLS: &str = r#"target=aarch64-unknown-linux-gnu
+format=Elf
+architecture=Aarch64
+kind=Relocatable
+section index=1 name=".text" kind=Text flags=Elf { sh_type: 1, sh_flags: 0x6 } size=132 align=4
+  relocation offset=0x1c kind=PltRelative encoding=AArch64Call size=26 target=Symbol(SymbolIndex(2)) addend=0 implicit=false
+section index=2 name=".rela.text" kind=Metadata flags=Elf { sh_type: 4, sh_flags: 0x40 } size=24 align=8
+section index=3 name=".note.GNU-stack" kind=Other flags=Elf { sh_type: 1, sh_flags: 0 } size=0 align=1
+section index=4 name=".symtab" kind=Metadata flags=Elf { sh_type: 2, sh_flags: 0 } size=96 align=8
+section index=5 name=".strtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=57 align=1
+section index=6 name=".shstrtab" kind=Metadata flags=Elf { sh_type: 3, sh_flags: 0 } size=54 align=1
+symbol index=1 name="thangix_native_backend" kind=File scope=Compilation section=None undefined=false definition=false weak=false size=0
+symbol index=2 name="thangix_function_1" kind=Text scope=Compilation section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=28
+symbol index=3 name="thangix_entry" kind=Text scope=Dynamic section=Section(SectionIndex(1)) undefined=false definition=true weak=false size=104
+"#;
 
     let x86_64 = emitted_object_inventory(&sample_module(), "x86_64-unknown-linux-gnu");
     let aarch64 = emitted_object_inventory(&sample_module(), "aarch64-unknown-linux-gnu");
