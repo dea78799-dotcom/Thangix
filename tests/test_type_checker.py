@@ -1746,5 +1746,21 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertIs(checker.scope.get("result"), ANY)
 
 
+
+    def test_recursive_three_function_cycle_propagates_parameter_mutation_effect(self):
+        source = (
+            'fn alpha(flag, items) { if flag { return beta(true, items) } else { return null } }\n'
+            'fn beta(flag, items) { if flag { return gamma(true, items) } else { return null } }\n'
+            'fn gamma(flag, items) { if flag { push(items, "text") } else { return alpha(true, items) } }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'alpha(true, values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
