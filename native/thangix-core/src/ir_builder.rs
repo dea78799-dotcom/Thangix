@@ -561,11 +561,16 @@ fn mutable_state_param_count(state: &MutableBlockState) -> Result<usize, BuildEr
         .ok_or(BuildError::TooManyBlockParams)
 }
 
+struct MutableFlowContext<'a> {
+    instruction_to_block: &'a [usize],
+    incoming: &'a mut [Option<MutableBlockState>],
+    queue: &'a mut VecDeque<usize>,
+    param_counts: &'a mut [usize],
+    total_params: &'a mut usize,
+}
+
 fn merge_mutable_state(
-    incoming: &mut [Option<MutableBlockState>],
-    queue: &mut VecDeque<usize>,
-    param_counts: &mut [usize],
-    total_params: &mut usize,
+    flow: &mut MutableFlowContext<'_>,
     target: usize,
     candidate: &MutableBlockState,
     instruction: usize,
@@ -575,7 +580,7 @@ fn merge_mutable_state(
         return Err(BuildError::StackShapeMismatch { block });
     }
 
-    let merged = match &incoming[target] {
+    let merged = match &flow.incoming[target] {
         None => candidate.clone(),
         Some(existing) => {
             if existing.stack != candidate.stack || existing.locals.len() != candidate.locals.len()
@@ -596,20 +601,21 @@ fn merge_mutable_state(
         }
     };
 
-    if incoming[target].as_ref() != Some(&merged) {
+    if flow.incoming[target].as_ref() != Some(&merged) {
         let next_count = mutable_state_param_count(&merged)?;
-        let previous_count = param_counts[target];
-        let updated_total = total_params
+        let previous_count = flow.param_counts[target];
+        let updated_total = flow
+            .total_params
             .checked_sub(previous_count)
             .and_then(|count| count.checked_add(next_count))
             .ok_or(BuildError::TooManyBlockParams)?;
         if updated_total > MAX_IR_BLOCK_PARAMS {
             return Err(BuildError::TooManyBlockParams);
         }
-        *total_params = updated_total;
-        param_counts[target] = next_count;
-        incoming[target] = Some(merged);
-        queue.push_back(target);
+        *flow.total_params = updated_total;
+        flow.param_counts[target] = next_count;
+        flow.incoming[target] = Some(merged);
+        flow.queue.push_back(target);
     }
     Ok(())
 }
@@ -618,11 +624,7 @@ fn transfer_mutable_types(
     code: &[Instruction],
     range: BlockRange,
     initial: &MutableBlockState,
-    instruction_to_block: &[usize],
-    incoming: &mut [Option<MutableBlockState>],
-    queue: &mut VecDeque<usize>,
-    param_counts: &mut [usize],
-    total_params: &mut usize,
+    flow: &mut MutableFlowContext<'_>,
 ) -> Result<(), BuildError> {
     let mut state = initial.clone();
     for (pc, instruction) in code
@@ -691,43 +693,22 @@ fn transfer_mutable_types(
             Opcode::Jump => {
                 let target = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                merge_mutable_state(
-                    incoming,
-                    queue,
-                    param_counts,
-                    total_params,
-                    instruction_to_block[target],
-                    &state,
-                    pc,
-                )?;
+                let target_block = flow.instruction_to_block[target];
+                merge_mutable_state(flow, target_block, &state, pc)?;
                 return Ok(());
             }
             Opcode::JumpIfFalse => {
                 require_type(pop_type(&mut state.stack, pc)?, ValueType::Bool, pc)?;
                 let target = usize::try_from(instruction.operand)
                     .map_err(|_| BuildError::InvalidControlFlow { instruction: pc })?;
-                merge_mutable_state(
-                    incoming,
-                    queue,
-                    param_counts,
-                    total_params,
-                    instruction_to_block[target],
-                    &state,
-                    pc,
-                )?;
+                let target_block = flow.instruction_to_block[target];
+                merge_mutable_state(flow, target_block, &state, pc)?;
                 let fallthrough = pc + 1;
                 if fallthrough >= code.len() {
                     return Err(BuildError::InvalidControlFlow { instruction: pc });
                 }
-                merge_mutable_state(
-                    incoming,
-                    queue,
-                    param_counts,
-                    total_params,
-                    instruction_to_block[fallthrough],
-                    &state,
-                    pc,
-                )?;
+                let fallthrough_block = flow.instruction_to_block[fallthrough];
+                merge_mutable_state(flow, fallthrough_block, &state, pc)?;
                 return Ok(());
             }
             Opcode::Halt => return Ok(()),
@@ -745,12 +726,10 @@ fn transfer_mutable_types(
             instruction: range.end.saturating_sub(1),
         });
     }
+    let target_block = flow.instruction_to_block[range.end];
     merge_mutable_state(
-        incoming,
-        queue,
-        param_counts,
-        total_params,
-        instruction_to_block[range.end],
+        flow,
+        target_block,
         &state,
         range.end.saturating_sub(1),
     )
@@ -1177,16 +1156,14 @@ fn build_ir_with_mutable_locals(program: &DecodedProgram) -> Result<Function, Bu
             .as_ref()
             .expect("queued blocks have an incoming state")
             .clone();
-        transfer_mutable_types(
-            &program.instructions,
-            ranges[block_index],
-            &initial,
-            &instruction_to_block,
-            &mut incoming,
-            &mut queue,
-            &mut param_counts,
-            &mut total_params,
-        )?;
+        let mut flow = MutableFlowContext {
+            instruction_to_block: &instruction_to_block,
+            incoming: &mut incoming,
+            queue: &mut queue,
+            param_counts: &mut param_counts,
+            total_params: &mut total_params,
+        };
+        transfer_mutable_types(&program.instructions, ranges[block_index], &initial, &mut flow)?;
     }
 
     for (index, state) in incoming.iter().enumerate() {
