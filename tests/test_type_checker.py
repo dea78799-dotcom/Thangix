@@ -1654,19 +1654,19 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
 
     def test_recursive_alias_summaries_converge_across_three_function_cycle(self):
         source = (
-            'fn alpha(flag, first, second, third) {\x5cn'
-            '  if flag { return first } else { return beta(true, second, third, first) }\x5cn'
-            '}\x5cn'
-            'fn beta(flag, first, second, third) {\x5cn'
-            '  if flag { return second } else { return gamma(true, third, first, second) }\x5cn'
-            '}\x5cn'
-            'fn gamma(flag, first, second, third) {\x5cn'
-            '  if flag { return third } else { return alpha(true, first, second, third) }\x5cn'
-            '}\x5cn'
-            'let first = [1]\x5cn'
-            'let second = [2]\x5cn'
-            'let third = [3]\x5cn'
-            'let result = alpha(false, first, second, third)\x5cn'
+            'fn alpha(flag, first, second, third) {\n'
+            '  if flag { return first } else { return beta(true, second, third, first) }\n'
+            '}\n'
+            'fn beta(flag, first, second, third) {\n'
+            '  if flag { return second } else { return gamma(true, third, first, second) }\n'
+            '}\n'
+            'fn gamma(flag, first, second, third) {\n'
+            '  if flag { return third } else { return alpha(true, first, second, third) }\n'
+            '}\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let third = [3]\n'
+            'let result = alpha(false, first, second, third)\n'
             'push(result, "text")'
         )
         checker = TypeChecker()
