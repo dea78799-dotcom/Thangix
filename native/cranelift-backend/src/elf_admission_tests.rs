@@ -298,7 +298,7 @@ format=Elf
 architecture=X86_64
 kind=Relocatable
 section index=1 name=".text" kind=Text flags=Elf { sh_type: 1, sh_flags: 0x6 } size=138 align=1
-  relocation offset=0x1e kind=PltRelative encoding=X86Branch size=32 target=Symbol(SymbolIndex(2)) addend=-4 implicit=false
+  relocation offset=0x1e kind=PltRelative encoding=X86Branch flags=Elf { r_type: 4 } size=32 target=Symbol(SymbolIndex(2)) addend=-4 implicit=false
 section index=2 name=".rela.text" kind=Metadata flags=Elf { sh_type: 4, sh_flags: 0x40 } size=24 align=8
 section index=3 name=".note.GNU-stack" kind=Other flags=Elf { sh_type: 1, sh_flags: 0 } size=0 align=1
 section index=4 name=".symtab" kind=Metadata flags=Elf { sh_type: 2, sh_flags: 0 } size=96 align=8
