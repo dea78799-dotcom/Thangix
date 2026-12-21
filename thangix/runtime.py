@@ -206,6 +206,7 @@ class Interpreter:
         self.file_root = Path(file_root or Path.cwd()).resolve()
         self.language_provider = language_provider
         self.gui_provider = gui_provider
+        self.gui_module = GUIHostModule(gui_provider)
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
             raise ValueError("max_steps must be a non-negative integer")
         self.max_steps = max_steps
@@ -277,7 +278,7 @@ class Interpreter:
                 self.execute(statement)
         elif isinstance(node, ast.Import):
             if node.name == "gui":
-                self.env.define(node.name, GUIHostModule(self.gui_provider))
+                self.env.define(node.name, self.gui_module)
             else:
                 try:
                     self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root, language_provider=self.language_provider))
