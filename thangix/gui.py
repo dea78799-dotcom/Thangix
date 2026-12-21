@@ -181,6 +181,12 @@ class GUIHostModule:
                 code="E3019",
                 hint="The host GUI adapter must return a positive integer handle.",
             )
+        if any(existing.native_handle == native for existing in self._windows):
+            raise GUIError(
+                "GUI provider returned an invalid window handle",
+                code="E3019",
+                hint="The host GUI adapter must return a unique handle for each open window.",
+            )
         handle = GUIHandle(self._owner, "window", native)
         self._windows[handle] = {
             "widgets": 0,
