@@ -7,6 +7,7 @@ license = "MIT"
 description = "Isolated Cranelift object backend for verified Thangix core IR"
 
 [dependencies]
+crc32fast = "=1.5.6"
 thangix-core = { path = "../thangix-core" }
 cranelift-codegen = { version = "=0.138.1", default-features = false, features = ["std", "all-native-arch"] }
 cranelift-frontend = "=0.138.1"
