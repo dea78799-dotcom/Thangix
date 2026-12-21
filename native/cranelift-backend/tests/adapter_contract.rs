@@ -99,7 +99,12 @@ impl Drop for TestDirectory {
     }
 }
 
-fn run_native_entry(object: &[u8], optimization: &str) -> (i32, i64, i32, i64) {
+fn run_native_entry(
+    object: &[u8],
+    optimization: &str,
+) -> (i32, i64, i32, u64, u64) {
+    const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
+    const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
     let directory = TestDirectory::new();
     let object_path = directory.0.join("generated.o");
     let runner_path = directory.0.join("runner.c");
@@ -107,13 +112,18 @@ fn run_native_entry(object: &[u8], optimization: &str) -> (i32, i64, i32, i64) {
 
     fs::write(&object_path, object).expect("write generated object");
     let runner = format!(
-        "#include <stdint.h>\n#include <stdio.h>\n\
+        "#include <stddef.h>\n#include <stdint.h>\n#include <stdio.h>\n\
+         struct guarded_output {{ uint64_t before; int64_t value; uint64_t after; }};\n\
+         _Static_assert(sizeof(int32_t) == 4, \"status width\");\n\
+         _Static_assert(sizeof(int64_t) == 8, \"value width\");\n\
+         _Static_assert(offsetof(struct guarded_output, value) == 8, \"output offset\");\n\
+         _Static_assert(offsetof(struct guarded_output, after) == 16, \"guard offset\");\n\
          extern int32_t {ENTRY_SYMBOL}(int64_t *);\n\
          int main(void) {{\n\
-         int64_t output = INT64_C(-1234567890123456789);\n\
-         int32_t success = {ENTRY_SYMBOL}(&output);\n\
+         struct guarded_output output = {{ UINT64_C(0x1122334455667788), INT64_C(-1234567890123456789), UINT64_C(0x8877665544332211) }};\n\
+         int32_t success = {ENTRY_SYMBOL}(&output.value);\n\
          int32_t null_status = {ENTRY_SYMBOL}(NULL);\n\
-         printf(\"%d %lld %d %lld\\n\", success, (long long)output, null_status, (long long)output);\n\
+         printf(\"%d %lld %d %llu %llu\\n\", success, (long long)output.value, null_status, (unsigned long long)output.before, (unsigned long long)output.after);\n\
          return 0;\n}}\n"
     );
     fs::write(&runner_path, runner).expect("write C ABI runner");
@@ -145,8 +155,14 @@ fn run_native_entry(object: &[u8], optimization: &str) -> (i32, i64, i32, i64) {
         .split_whitespace()
         .map(|field| field.parse::<i64>().expect("runner field is an integer"))
         .collect::<Vec<_>>();
-    assert_eq!(values.len(), 4, "runner emits exactly four fields");
-    (values[0] as i32, values[1], values[2] as i32, values[3])
+    assert_eq!(values.len(), 5, "runner emits exactly five fields");
+    (
+        values[0] as i32,
+        values[1],
+        values[2] as i32,
+        values[3] as u64,
+        values[4] as u64,
+    )
 }
 
 #[test]
@@ -183,6 +199,8 @@ fn emits_aarch64_object_from_the_same_core_ir() {
 #[test]
 fn emitted_native_entry_matches_vm_and_preserves_output_on_errors_at_o0_and_o2() {
     const SENTINEL: i64 = -1_234_567_890_123_456_789;
+    const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
+    const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
     let target = if cfg!(target_arch = "aarch64") {
         "aarch64-unknown-linux-gnu"
     } else {
@@ -207,8 +225,8 @@ fn emitted_native_entry_matches_vm_and_preserves_output_on_errors_at_o0_and_o2()
     );
 
     for (module, expected_native) in [
-        (&success, (0, 42, 14, 42)),
-        (&overflow, (13, SENTINEL, 14, SENTINEL)),
+        (&success, (0, 42, 14, GUARD_BEFORE, GUARD_AFTER)),
+        (&overflow, (13, SENTINEL, 14, GUARD_BEFORE, GUARD_AFTER)),
     ] {
         let artifact = emit_object(module, target).expect("emit host-native object");
         for optimization in ["-O0", "-O2"] {
