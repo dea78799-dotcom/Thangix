@@ -135,7 +135,14 @@ fn emit_object_for(source: &ir::Function) -> Result<Vec<u8>, Box<dyn Error>> {
 }
 
 fn emit_object_for_module(source: &ir::Module) -> Result<Vec<u8>, Box<dyn Error>> {
-    let isa_builder = isa::lookup_by_name(TARGET_TRIPLE)?;
+    emit_object_for_module_target(source, TARGET_TRIPLE)
+}
+
+fn emit_object_for_module_target(
+    source: &ir::Module,
+    target_triple: &str,
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let isa_builder = isa::lookup_by_name(target_triple)?;
     let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
     let builder = ObjectBuilder::new(isa, "thangix_backend_spike", default_libcall_names())?;
     let mut module = ObjectModule::new(builder);
@@ -148,8 +155,8 @@ fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
     emit_object_for_module(&sample_module())
 }
 
-fn validate_x86_64_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
-    if bytes.len() < 64 || &bytes[0..4] != b"\x7fELF" {
+fn validate_elf_machine(bytes: &[u8], expected_machine: u16) -> Result<(), Box<dyn Error>> {
+    if bytes.len() < 64 || &bytes[0..4] != b"\\x7fELF" {
         return Err("emitted artifact has no valid ELF64 header".into());
     }
     if bytes[4] != 2 || bytes[5] != 1 {
@@ -158,10 +165,17 @@ fn validate_x86_64_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
     if u16::from_le_bytes([bytes[16], bytes[17]]) != 1 {
         return Err("emitted artifact is not a relocatable object".into());
     }
-    if u16::from_le_bytes([bytes[18], bytes[19]]) != 62 {
-        return Err("emitted artifact is not x86-64".into());
+    let actual_machine = u16::from_le_bytes([bytes[18], bytes[19]]);
+    if actual_machine != expected_machine {
+        return Err(format!(
+            "emitted artifact machine mismatch: expected {expected_machine}, got {actual_machine}"
+        ).into());
     }
     Ok(())
+}
+
+fn validate_x86_64_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
+    validate_elf_machine(bytes, 62)
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
