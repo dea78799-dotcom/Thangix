@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use thangix_core::bytecode::MAX_BYTECODE_BYTES;
-use thangix_cranelift_backend::emit_bytecode_object;
+use thangix_cranelift_backend::{AbiVersion, ArtifactManifest, emit_bytecode_object};
 
 fn usage() -> &'static str {
     "Usage: thangix-native --output <object.o> [--target <triple>]\n\
@@ -88,13 +88,29 @@ fn run() -> Result<(), String> {
 
     let artifact = emit_bytecode_object(&bytecode, &target)
         .map_err(|error| format!("native compilation failed: {error}"))?;
+    let manifest_path = output.with_extension("thxm");
+    if manifest_path == output {
+        return Err("object output path conflicts with the .thxm manifest path".to_owned());
+    }
+    let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
+    let manifest_bytes = manifest
+        .to_bytes()
+        .map_err(|error| format!("unable to encode artifact manifest: {error}"))?;
+    let decoded_manifest = ArtifactManifest::from_bytes(&manifest_bytes)
+        .map_err(|error| format!("unable to validate encoded artifact manifest: {error}"))?;
+    decoded_manifest
+        .validate_artifact(&artifact, AbiVersion::new(1, 0))
+        .map_err(|error| format!("artifact manifest validation failed: {error}"))?;
     write_artifact_atomically(&output, artifact.bytes())
         .map_err(|error| format!("unable to write native object: {error}"))?;
+    write_artifact_atomically(&manifest_path, &manifest_bytes)
+        .map_err(|error| format!("unable to write artifact manifest: {error}"))?;
     eprintln!(
-        "wrote {} bytes for {} to {}",
+        "wrote {} bytes for {} to {} with manifest {}",
         artifact.bytes().len(),
         artifact.target_triple(),
-        output.display()
+        output.display(),
+        manifest_path.display()
     );
     Ok(())
 }
