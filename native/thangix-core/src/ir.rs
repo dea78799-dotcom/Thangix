@@ -1274,6 +1274,10 @@ mod tests {
 
         let cyclic = vec![vec![1], vec![0], vec![]];
         assert!(has_recursive_call_cycle(&cyclic));
+
+        let self_recursive = vec![vec![0]];
+        assert!(has_recursive_call_cycle(&self_recursive));
+        assert!(!has_recursive_call_cycle(&[]));
     }
 
     #[test]
