@@ -460,3 +460,36 @@ fn admission_rejects_relocations_to_the_undefined_null_symbol() {
 
     assert!(validate_elf_object(&bytes, 62).is_err());
 }
+
+
+fn mutate_relocation_addend(bytes: &mut [u8], addend: i64) {
+    let addend_offset = relocation_info_offset(bytes) + 8;
+    bytes[addend_offset..addend_offset + 8].copy_from_slice(&addend.to_le_bytes());
+}
+
+#[test]
+fn admission_rejects_relocations_to_non_function_symbols() {
+    let artifact = emit_object(&sample_call_module(), "x86_64-unknown-linux-gnu")
+        .expect("emit x86-64 call object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_relocation_symbol_index(&mut bytes, 1);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_call_relocations_with_unexpected_addends_on_both_architectures() {
+    for (target, machine) in [
+        ("x86_64-unknown-linux-gnu", 62),
+        ("aarch64-unknown-linux-gnu", 183),
+    ] {
+        let artifact = emit_object(&sample_call_module(), target).expect("emit call object");
+        let mut bytes = artifact.bytes().to_vec();
+        mutate_relocation_addend(&mut bytes, 1);
+
+        assert!(
+            validate_elf_object(&bytes, machine).is_err(),
+            "unexpected relocation addend must be rejected for {target}"
+        );
+    }
+}
