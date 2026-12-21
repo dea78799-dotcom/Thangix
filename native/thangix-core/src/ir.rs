@@ -11,12 +11,22 @@ pub const MAX_IR_INSTRUCTIONS: usize = 1_000_000;
 pub const MAX_IR_VALUES: usize = 1_000_000;
 pub const MAX_IR_BLOCK_PARAMS: usize = 65_536;
 pub const MAX_IR_FUNCTION_PARAMS: usize = 65_536;
+pub const MAX_IR_FUNCTIONS: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ValueId(pub u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlockId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FunctionId(pub u32);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionSignature {
+    pub params: Vec<ValueType>,
+    pub result_type: ValueType,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ValueType {
@@ -58,6 +68,11 @@ impl fmt::Display for IntCompare {
 pub enum InstructionKind {
     FunctionParam {
         index: u32,
+    },
+    Call {
+        function: FunctionId,
+        args: Vec<ValueId>,
+        signature: FunctionSignature,
     },
     ConstI64(i64),
     ConstBool(bool),
@@ -141,6 +156,30 @@ pub struct Function {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Module {
+    pub functions: Vec<Function>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModuleVerifyError {
+    EmptyModule,
+    TooManyFunctions,
+    RecursiveCallCycle,
+    InvalidFunction {
+        function: FunctionId,
+        error: VerifyError,
+    },
+    InvalidCallTarget {
+        caller: FunctionId,
+        target: FunctionId,
+    },
+    CallSignatureMismatch {
+        caller: FunctionId,
+        target: FunctionId,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerifyError {
     EmptyFunction,
     TooManyBlocks,
@@ -152,6 +191,10 @@ pub enum VerifyError {
         index: usize,
     },
     InvalidFunctionParameterIndex(u32),
+    InvalidCallArgumentCount {
+        expected: usize,
+        actual: usize,
+    },
     DuplicateBlock(BlockId),
     MissingEntryBlock(BlockId),
     EntryBlockHasParameters,
@@ -184,6 +227,100 @@ impl fmt::Display for VerifyError {
 }
 
 impl std::error::Error for VerifyError {}
+
+impl Module {
+    /// Verify every function and every direct-call edge before code generation.
+    pub fn verify(&self) -> Result<(), ModuleVerifyError> {
+        if self.functions.is_empty() {
+            return Err(ModuleVerifyError::EmptyModule);
+        }
+        if self.functions.len() > MAX_IR_FUNCTIONS {
+            return Err(ModuleVerifyError::TooManyFunctions);
+        }
+        for (index, function) in self.functions.iter().enumerate() {
+            let id = FunctionId(index as u32);
+            function
+                .verify()
+                .map_err(|error| ModuleVerifyError::InvalidFunction {
+                    function: id,
+                    error,
+                })?;
+        }
+        let mut callees = vec![Vec::new(); self.functions.len()];
+        for (caller_index, caller) in self.functions.iter().enumerate() {
+            let caller_id = FunctionId(caller_index as u32);
+            for instruction in caller.blocks.iter().flat_map(|block| &block.instructions) {
+                if let InstructionKind::Call {
+                    function,
+                    signature,
+                    ..
+                } = &instruction.kind
+                {
+                    let callee = self.functions.get(function.0 as usize).ok_or(
+                        ModuleVerifyError::InvalidCallTarget {
+                            caller: caller_id,
+                            target: *function,
+                        },
+                    )?;
+                    if callee.params != signature.params
+                        || callee.result_type != signature.result_type
+                    {
+                        return Err(ModuleVerifyError::CallSignatureMismatch {
+                            caller: caller_id,
+                            target: *function,
+                        });
+                    }
+                    callees[caller_index].push(function.0 as usize);
+                }
+            }
+        }
+
+        // V1 deliberately rejects recursion to keep stack use statically bounded.
+        if has_recursive_call_cycle(&callees) {
+            return Err(ModuleVerifyError::RecursiveCallCycle);
+        }
+        Ok(())
+    }
+
+    pub fn signature(&self, id: FunctionId) -> Option<FunctionSignature> {
+        self.functions
+            .get(id.0 as usize)
+            .map(|function| FunctionSignature {
+                params: function.params.clone(),
+                result_type: function.result_type,
+            })
+    }
+}
+
+/// Detect call cycles in O(V + E) time using Kahn's topological traversal.
+fn has_recursive_call_cycle(callees: &[Vec<usize>]) -> bool {
+    let mut indegree = vec![0_usize; callees.len()];
+    for targets in callees {
+        for &target in targets {
+            indegree[target] += 1;
+        }
+    }
+
+    let mut ready = VecDeque::new();
+    for (index, degree) in indegree.iter().enumerate() {
+        if *degree == 0 {
+            ready.push_back(index);
+        }
+    }
+
+    let mut visited = 0_usize;
+    while let Some(function) = ready.pop_front() {
+        visited += 1;
+        for &target in &callees[function] {
+            indegree[target] -= 1;
+            if indegree[target] == 0 {
+                ready.push_back(target);
+            }
+        }
+    }
+
+    visited != callees.len()
+}
 
 impl Function {
     /// Verify the complete function before it is passed to a machine-code backend.
@@ -407,6 +544,20 @@ fn instruction_result_type(
             .get(*index as usize)
             .copied()
             .ok_or(VerifyError::InvalidFunctionParameterIndex(*index)),
+        InstructionKind::Call {
+            args, signature, ..
+        } => {
+            if args.len() != signature.params.len() {
+                return Err(VerifyError::InvalidCallArgumentCount {
+                    expected: signature.params.len(),
+                    actual: args.len(),
+                });
+            }
+            for (argument, expected) in args.iter().zip(&signature.params) {
+                require_type(*argument, *expected, values)?;
+            }
+            Ok(signature.result_type)
+        }
         InstructionKind::ConstI64(_) => Ok(ValueType::I64),
         InstructionKind::ConstBool(_) => Ok(ValueType::Bool),
         InstructionKind::AddChecked { lhs, rhs }
@@ -464,6 +615,10 @@ impl fmt::Display for InstructionKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::FunctionParam { index } => write!(f, "function_param {index}"),
+            Self::Call { function, args, .. } => {
+                write!(f, "call function{}", function.0)?;
+                write_args(f, args)
+            }
             Self::ConstI64(value) => write!(f, "const_i64 {value}"),
             Self::ConstBool(value) => write!(f, "const_bool {value}"),
             Self::AddChecked { lhs, rhs } => write!(f, "add_checked %{}, %{}", lhs.0, rhs.0),
@@ -904,10 +1059,235 @@ mod tests {
     }
 
     #[test]
+    fn verifies_direct_call_signatures_and_rejects_mismatches() {
+        let callee = Function {
+            params: vec![ValueType::I64, ValueType::Bool],
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::FunctionParam { index: 0 },
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstI64(1),
+                    },
+                    Instruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(1),
+                        },
+                    },
+                ],
+                Terminator::Return {
+                    value: Some(ValueId(2)),
+                },
+            )],
+        };
+        let signature = FunctionSignature {
+            params: vec![ValueType::I64, ValueType::Bool],
+            result_type: ValueType::I64,
+        };
+        let caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(41),
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::ConstBool(true),
+                    },
+                    Instruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: vec![ValueId(0), ValueId(1)],
+                            signature: signature.clone(),
+                        },
+                    },
+                ],
+                Terminator::Return {
+                    value: Some(ValueId(2)),
+                },
+            )],
+        };
+        let module = Module {
+            functions: vec![caller.clone(), callee],
+        };
+        assert_eq!(module.verify(), Ok(()));
+        assert_eq!(module.signature(FunctionId(1)), Some(signature));
+
+        let mut wrong_signature = caller;
+        wrong_signature.blocks[0].instructions[1].kind = InstructionKind::ConstI64(7);
+        if let InstructionKind::Call { signature, .. } =
+            &mut wrong_signature.blocks[0].instructions[2].kind
+        {
+            signature.params[1] = ValueType::I64;
+        }
+        assert_eq!(
+            Module {
+                functions: vec![wrong_signature, module.functions[1].clone()],
+            }
+            .verify(),
+            Err(ModuleVerifyError::CallSignatureMismatch {
+                caller: FunctionId(0),
+                target: FunctionId(1),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_recursive_call_cycles() {
+        let recursive = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![Instruction {
+                    result: ValueId(0),
+                    kind: InstructionKind::Call {
+                        function: FunctionId(0),
+                        args: Vec::new(),
+                        signature: FunctionSignature {
+                            params: Vec::new(),
+                            result_type: ValueType::I64,
+                        },
+                    },
+                }],
+                Terminator::Return {
+                    value: Some(ValueId(0)),
+                },
+            )],
+        };
+        assert_eq!(
+            Module {
+                functions: vec![recursive],
+            }
+            .verify(),
+            Err(ModuleVerifyError::RecursiveCallCycle)
+        );
+        assert_eq!(
+            Module {
+                functions: Vec::new()
+            }
+            .verify(),
+            Err(ModuleVerifyError::EmptyModule)
+        );
+    }
+
+    #[test]
+    fn rejects_direct_calls_with_wrong_argument_types_and_targets() {
+        let caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstBool(false),
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(7),
+                            args: vec![ValueId(0)],
+                            signature: FunctionSignature {
+                                params: vec![ValueType::I64],
+                                result_type: ValueType::I64,
+                            },
+                        },
+                    },
+                ],
+                Terminator::Return {
+                    value: Some(ValueId(1)),
+                },
+            )],
+        };
+        assert!(matches!(
+            caller.verify(),
+            Err(VerifyError::TypeMismatch { .. })
+        ));
+
+        let target_caller = Function {
+            blocks: vec![block(
+                0,
+                vec![
+                    Instruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::ConstI64(1),
+                    },
+                    Instruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(7),
+                            args: vec![ValueId(0)],
+                            signature: FunctionSignature {
+                                params: vec![ValueType::I64],
+                                result_type: ValueType::I64,
+                            },
+                        },
+                    },
+                ],
+                Terminator::Return {
+                    value: Some(ValueId(1)),
+                },
+            )],
+            ..caller
+        };
+        assert_eq!(
+            Module {
+                functions: vec![target_caller],
+            }
+            .verify(),
+            Err(ModuleVerifyError::InvalidCallTarget {
+                caller: FunctionId(0),
+                target: FunctionId(7),
+            })
+        );
+    }
+
+    #[test]
     fn formats_ir_deterministically() {
         assert_eq!(
             add_function().to_string(),
             "fn -> i64 {\n  block0():\n    %0 = const_i64 20\n    %1 = const_i64 22\n    %2 = add_checked %0, %1\n    return %2\n}"
         );
+    }
+
+    #[test]
+    fn call_graph_cycle_detection_handles_duplicate_edges_and_disconnected_nodes() {
+        let acyclic = vec![vec![1, 1], vec![], vec![]];
+        assert!(!has_recursive_call_cycle(&acyclic));
+
+        let cyclic = vec![vec![1], vec![0], vec![]];
+        assert!(has_recursive_call_cycle(&cyclic));
+
+        let self_recursive = vec![vec![0]];
+        assert!(has_recursive_call_cycle(&self_recursive));
+        assert!(!has_recursive_call_cycle(&[]));
+    }
+
+    #[test]
+    fn call_graph_cycle_detection_handles_large_acyclic_chains() {
+        let function_count = 8_192;
+        let mut callees = vec![Vec::new(); function_count];
+        for (caller, targets) in callees.iter_mut().enumerate().take(function_count - 1) {
+            targets.push(caller + 1);
+        }
+
+        assert!(!has_recursive_call_cycle(&callees));
     }
 }
