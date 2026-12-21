@@ -191,6 +191,18 @@ mod tests {
         assert!(bytes.len() > 64);
     }
 
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn emits_aarch64_elf_from_verified_direct_call_module() {
+        let bytes = emit_object_for_module_target(
+            &sample_module(),
+            "aarch64-unknown-linux-gnu",
+        )
+        .expect("verified direct-call IR lowers for AArch64");
+        validate_elf_machine(&bytes, 183).expect("object header identifies AArch64");
+        assert!(bytes.len() > 64);
+    }
+
     #[test]
     fn rejects_invalid_ir_before_object_emission() {
         let mut undefined_return = sample_ir();
