@@ -453,11 +453,8 @@ fn admission_rejects_undefined_internal_call_targets() {
 
 #[test]
 fn admission_rejects_relocations_to_the_undefined_null_symbol() {
-    let artifact = emit_object(
-        &sample_call_module(),
-        "x86_64-unknown-linux-gnu",
-    )
-    .expect("emit x86-64 call object");
+    let artifact = emit_object(&sample_call_module(), "x86_64-unknown-linux-gnu")
+        .expect("emit x86-64 call object");
     let mut bytes = artifact.bytes().to_vec();
     mutate_relocation_symbol_index(&mut bytes, 0);
 
