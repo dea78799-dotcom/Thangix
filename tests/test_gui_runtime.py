@@ -1,5 +1,6 @@
 import threading
 import unittest
+from pathlib import Path
 
 from thangix.gui import GUIEvent, GUIProvider
 from thangix.lexer import Lexer
@@ -206,6 +207,16 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
             [operation[0] for operation in provider.operations],
             ["create_window", "show_window", "close_window"],
         )
+
+    def test_desktop_gui_example_runs_with_fake_provider(self):
+        source = Path("examples/gui_basic.thx").read_text(encoding="utf-8")
+        provider = FakeGUIProvider()
+        program = Parser(Lexer(source).tokenize()).parse()
+        Interpreter(output=lambda value: None, gui_provider=provider).run(program)
+
+        self.assertIn(("create_window", "Thangix desktop GUI", 480, 320), provider.operations)
+        self.assertIn(("show_window", 11), provider.operations)
+        self.assertIn(("close_window", 11), provider.operations)
 
 
 if __name__ == "__main__":
