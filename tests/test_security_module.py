@@ -49,13 +49,20 @@ class SecurityModuleTests(unittest.TestCase):
         )
         self.assertEqual(output, ["true", "true", "false"])
 
+    def test_invalid_hmac_signature_returns_false(self):
+        output = self.execute(
+            'import security\\n'
+            'print(security.verify_hmac("message", "key", "bad"))'
+        )
+        self.assertEqual(output, ["false"])
+
     def test_security_rejects_invalid_arguments(self):
         cases = (
             'import security\nsecurity.token(8)',
             'import security\nsecurity.token(65)',
             'import security\nsecurity.sha256(123)',
             'import security\nsecurity.hmac_sha256("message", "")',
-            'import security\nsecurity.verify_hmac("message", "key", "bad")',
+            'import security\nsecurity.verify_hmac("message", "", "bad")',
         )
         for source in cases:
             with self.subTest(source=source):
