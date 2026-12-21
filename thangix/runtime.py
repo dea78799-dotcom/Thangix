@@ -414,7 +414,8 @@ class Interpreter:
 
     def evaluate(self, node):
         self.tick()
-        if type(node) is ast.Binary or isinstance(node, ast.Binary):
+        node_type = type(node)
+        if node_type is ast.Binary or isinstance(node, ast.Binary):
             left = self.evaluate(node.left)
             op = node.operator
             if op == "and":
@@ -458,15 +459,15 @@ class Interpreter:
                 return type(left) is type(right) and left == right
             if op == "!=":
                 return not (type(left) is type(right) and left == right)
-        if type(node) is ast.Variable or isinstance(node, ast.Variable):
+        if node_type is ast.Variable or isinstance(node, ast.Variable):
             return self.env.get(node.name)
-        if type(node) is ast.Literal or isinstance(node, ast.Literal):
+        if node_type is ast.Literal or isinstance(node, ast.Literal):
             if type(node.value) is str:
                 self._validate_string_size(node.value)
             elif type(node.value) in (int, float):
                 self._validate_number_result(node.value)
             return node.value
-        if type(node) is ast.Index or isinstance(node, ast.Index):
+        if node_type is ast.Index or isinstance(node, ast.Index):
             collection = self.evaluate(node.collection)
             index = self.evaluate(node.index)
             if isinstance(collection, dict):
@@ -480,7 +481,7 @@ class Interpreter:
             except IndexError:
                 label = "String" if type(collection) is str else "Array"
                 raise RuntimeErrorThangix(f"{label} index out of range", code="E2004") from None
-        if type(node) is ast.Call or isinstance(node, ast.Call):
+        if node_type is ast.Call or isinstance(node, ast.Call):
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if node.name == "print":
                 self.output(" ".join(self.stringify(value) for value in arguments))
@@ -586,13 +587,13 @@ class Interpreter:
             if not isinstance(function, ThangixFunction):
                 raise RuntimeErrorThangix(f"'{node.name}' is not a function", code="E2001")
             return function.call(self, arguments)
-        if type(node) is ast.ArrayLiteral or isinstance(node, ast.ArrayLiteral):
+        if node_type is ast.ArrayLiteral or isinstance(node, ast.ArrayLiteral):
             if len(node.elements) > MAX_COLLECTION_ITEMS:
                 raise RuntimeErrorThangix("Array exceeds 100000 item limit", code="E2007")
             result = [self.evaluate(element) for element in node.elements]
             self._validate_value(result)
             return result
-        if type(node) is ast.DictionaryLiteral or isinstance(node, ast.DictionaryLiteral):
+        if node_type is ast.DictionaryLiteral or isinstance(node, ast.DictionaryLiteral):
             if len(node.entries) > MAX_COLLECTION_ITEMS:
                 raise RuntimeErrorThangix("Dictionary exceeds 100000 item limit", code="E2007")
             for key, _ in node.entries:
@@ -600,7 +601,7 @@ class Interpreter:
             result = {key: self.evaluate(value) for key, value in node.entries}
             self._validate_value(result)
             return result
-        if type(node) is ast.Get or isinstance(node, ast.Get):
+        if node_type is ast.Get or isinstance(node, ast.Get):
             instance = self.evaluate(node.object)
             if isinstance(instance, StandardModule):
                 try:
@@ -616,7 +617,7 @@ class Interpreter:
                     suggestion=suggest_name(node.name, instance.fields),
                 )
             return instance.fields[node.name]
-        if type(node) is ast.MethodCall or isinstance(node, ast.MethodCall):
+        if node_type is ast.MethodCall or isinstance(node, ast.MethodCall):
             instance = self.evaluate(node.object)
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if isinstance(instance, StandardModule):
@@ -638,7 +639,7 @@ class Interpreter:
                     suggestion=suggest_name(node.name, instance.struct_type.methods),
                 )
             return BoundMethod(method, instance.struct_type.closure, instance).call(self, arguments)
-        if type(node) is ast.Unary or isinstance(node, ast.Unary):
+        if node_type is ast.Unary or isinstance(node, ast.Unary):
             value = self.evaluate(node.right)
             if node.operator == "-":
                 self.require_number(value, "Unary '-'")
