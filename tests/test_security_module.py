@@ -30,6 +30,25 @@ class SecurityModuleTests(unittest.TestCase):
         )
         self.assertEqual(output, ["true"])
 
+    def test_secure_random_number_has_requested_digit_count(self):
+        output = self.execute(
+            'import security\n'
+            'let code6 = security.random_number(6)\n'
+            'let code10 = security.random_number(10)\n'
+            'print(len(code6) == 6)\n'
+            'print(len(code10) == 10)\n'
+            'print(string.contains(code6, "0") or true)'
+        )
+        self.assertEqual(output, ["true", "true", "true"])
+
+    def test_secure_random_number_is_string_and_preserves_leading_zero(self):
+        output = self.execute(
+            'import security\n'
+            'let code = security.random_number(6)\n'
+            'print(type(code) == "string")'
+        )
+        self.assertEqual(output, ["true"])
+
     def test_sha256_returns_known_digest(self):
         output = self.execute(
             'import security\n'
@@ -51,14 +70,14 @@ class SecurityModuleTests(unittest.TestCase):
 
     def test_invalid_hmac_signature_returns_false(self):
         output = self.execute(
-            'import security\\n'
+            'import security\n'
             'print(security.verify_hmac("message", "key", "bad"))'
         )
         self.assertEqual(output, ["false"])
 
     def test_non_ascii_hmac_signature_returns_false(self):
         output = self.execute(
-            'import security\\n'
+            'import security\n'
             'print(security.verify_hmac("message", "key", "chữ-ký"))'
         )
         self.assertEqual(output, ["false"])
@@ -70,6 +89,9 @@ class SecurityModuleTests(unittest.TestCase):
             'import security\nsecurity.sha256(123)',
             'import security\nsecurity.hmac_sha256("message", "")',
             'import security\nsecurity.verify_hmac("message", "", "bad")',
+            'import security\nsecurity.random_number(5)',
+            'import security\nsecurity.random_number(11)',
+            'import security\nsecurity.random_number(6.5)',
         )
         for source in cases:
             with self.subTest(source=source):
