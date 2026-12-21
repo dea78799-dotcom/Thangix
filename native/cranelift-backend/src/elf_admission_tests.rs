@@ -108,6 +108,48 @@ fn admission_rejects_out_of_range_section_name_table_index() {
     assert!(validate_elf_object(&bytes, 62).is_err());
 }
 
+
+fn mutate_section_flags(bytes: &mut [u8], section_kind: object::SectionKind, flags: u64) {
+    use object::{Object, ObjectSection};
+
+    let file = object::File::parse(&*bytes).expect("parse emitted ELF");
+    let section_index = file
+        .sections()
+        .find(|section| section.kind() == section_kind)
+        .expect("find section to mutate")
+        .index()
+        .0;
+    let table_offset =
+        u64::from_le_bytes(bytes[40..48].try_into().expect("ELF e_shoff field")) as usize;
+    let flags_offset = table_offset + section_index * 64 + 8;
+    let original = u64::from_le_bytes(
+        bytes[flags_offset..flags_offset + 8]
+            .try_into()
+            .expect("ELF sh_flags field"),
+    );
+    bytes[flags_offset..flags_offset + 8].copy_from_slice(&(original | flags).to_le_bytes());
+}
+
+#[test]
+fn admission_rejects_writable_executable_sections() {
+    let artifact =
+        emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_section_flags(&mut bytes, object::SectionKind::Text, 0x1 | 0x4);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
+#[test]
+fn admission_rejects_thread_local_storage_sections() {
+    let artifact =
+        emit_object(&sample_module(), "x86_64-unknown-linux-gnu").expect("emit x86-64 object");
+    let mut bytes = artifact.bytes().to_vec();
+    mutate_section_flags(&mut bytes, object::SectionKind::Text, 0x400);
+
+    assert!(validate_elf_object(&bytes, 62).is_err());
+}
+
 #[test]
 fn admission_rejects_objects_above_the_size_limit() {
     let artifact =
