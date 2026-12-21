@@ -250,17 +250,17 @@ def _crypto(name, args):
                     hint="Keep the decoded text at or below 1000000 bytes.",
                 )
             return decoded.decode("utf-8")
-        except (UnicodeEncodeError, binascii.Error, ValueError):
-            raise StandardLibraryError(
-                "crypto.base64_decode(): invalid Base64 or non-UTF-8 content",
-                code="E3004",
-                hint="Pass valid standard Base64 that decodes to UTF-8 text.",
-            ) from None
         except UnicodeDecodeError:
             raise StandardLibraryError(
                 "crypto.base64_decode(): decoded content must be valid UTF-8",
                 code="E3004",
                 hint="Pass Base64 data that decodes to UTF-8 text.",
+            ) from None
+        except (UnicodeEncodeError, binascii.Error, ValueError):
+            raise StandardLibraryError(
+                "crypto.base64_decode(): invalid Base64",
+                code="E3004",
+                hint="Pass valid standard Base64 text.",
             ) from None
 
     if name == "hex_encode":
@@ -283,17 +283,17 @@ def _crypto(name, args):
                     hint="Keep the decoded text at or below 1000000 bytes.",
                 )
             return decoded.decode("utf-8")
-        except (binascii.Error, ValueError):
-            raise StandardLibraryError(
-                "crypto.hex_decode(): invalid hexadecimal text",
-                code="E3004",
-                hint="Pass an even-length string containing only hexadecimal characters.",
-            ) from None
         except UnicodeDecodeError:
             raise StandardLibraryError(
                 "crypto.hex_decode(): decoded content must be valid UTF-8",
                 code="E3004",
                 hint="Pass hexadecimal data that decodes to UTF-8 text.",
+            ) from None
+        except (binascii.Error, ValueError):
+            raise StandardLibraryError(
+                "crypto.hex_decode(): invalid hexadecimal text",
+                code="E3004",
+                hint="Pass an even-length string containing only hexadecimal characters.",
             ) from None
 
     if name == "sha256":
