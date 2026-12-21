@@ -327,7 +327,7 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
             }
             ".shstrtab" => {
                 shstrtab_count += 1;
-                (object::elf::SectionType(3), 0_u64)
+                (object::elf::SectionType(3), object::elf::SectionFlags(0))
             }
             _ => {
                 return Err(BackendError::InvalidArtifact(
