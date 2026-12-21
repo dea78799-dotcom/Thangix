@@ -1703,5 +1703,96 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
 
 
 
+
+    def test_nested_recursive_function_alias_invalidates_captured_collection(self):
+        source = (
+            'let values = [1]\n'
+            'fn outer(flag) {\n'
+            '  fn inner(value) {\n'
+            '    if value { return values } else { return inner(true) }\n'
+            '  }\n'
+            '  return inner(flag)\n'
+            '}\n'
+            'let result = outer(false)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("result"), ANY)
+
+
+
+    def test_nested_mutual_recursion_converges_swapped_parameter_aliases(self):
+        source = (
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'fn outer(flag) {\n'
+            '  fn alpha(value, left, right) {\n'
+            '    if value { return left } else { return beta(true, right, left) }\n'
+            '  }\n'
+            '  fn beta(value, left, right) {\n'
+            '    if value { return left } else { return alpha(true, right, left) }\n'
+            '  }\n'
+            '  return alpha(flag, first, second)\n'
+            '}\n'
+            'let result = outer(false)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("result"), ANY)
+
+
+
+    def test_recursive_three_function_cycle_propagates_parameter_mutation_effect(self):
+        source = (
+            'fn alpha(flag, items) { if flag { return beta(true, items) } else { return null } }\n'
+            'fn beta(flag, items) { if flag { return gamma(true, items) } else { return null } }\n'
+            'fn gamma(flag, items) { if flag { push(items, "text") } else { return alpha(true, items) } }\n'
+            'let values = [1]\n'
+            'let sibling = values\n'
+            'alpha(true, values)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("sibling"), ANY)
+
+
+
+    def test_recursive_mutation_effect_follows_swapped_parameter_position(self):
+        source = (
+            'fn alpha(flag, left, right) { if flag { return beta(true, right, left) } else { return null } }\n'
+            'fn beta(flag, left, right) { if flag { push(left, "text") } else { return alpha(true, right, left) } }\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let second_alias = second\n'
+            'alpha(true, first, second)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(checker.scope.get("first"), array_of(INT))
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("second_alias"), ANY)
+
+
+
+    def test_recursive_struct_method_collection_return_is_conservative(self):
+        source = (
+            'struct Box { items fn get_items(flag) { if flag { return self.items } else { return self.get_items(true) } } }\n'
+            'let box = Box()\n'
+            'box.items = [1]\n'
+            'let alias = box.get_items(false)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.struct_field_types["Box"]["items"], UNKNOWN)
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
