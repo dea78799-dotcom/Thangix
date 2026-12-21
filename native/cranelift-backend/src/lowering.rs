@@ -1,19 +1,19 @@
 use std::collections::HashMap;
 
-use cranelift_codegen::ir::{
-    types, AbiParam, Function, FuncRef, InstBuilder, MemFlagsData, Signature, StackSlotData,
-    StackSlotKind, UserFuncName,
-};
+use cranelift_codegen::Context;
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::instructions::BlockArg;
-use cranelift_codegen::Context;
+use cranelift_codegen::ir::{
+    AbiParam, FuncRef, Function, InstBuilder, MemFlagsData, Signature, StackSlotData,
+    StackSlotKind, UserFuncName, types,
+};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use crate::ir::{
-    BasicBlock, BlockId, FunctionId as IrFunctionId,
-    InstructionKind, IntCompare, Module as ThangixModule, Terminator, ValueId, ValueType,
+    BasicBlock, BlockId, FunctionId as IrFunctionId, InstructionKind, IntCompare,
+    Module as ThangixModule, Terminator, ValueId, ValueType,
 };
 
 const EXEC_STATUS_OK: i64 = 0;
@@ -125,11 +125,10 @@ fn lower_instruction(
             ValueType::Bool,
         ),
         InstructionKind::EqI64 { lhs, rhs } | InstructionKind::EqBool { lhs, rhs } => {
-            let condition = builder.ins().icmp(
-                IntCC::Equal,
-                lookup(values, *lhs)?,
-                lookup(values, *rhs)?,
-            );
+            let condition =
+                builder
+                    .ins()
+                    .icmp(IntCC::Equal, lookup(values, *lhs)?, lookup(values, *rhs)?);
             (bool_i8(builder, condition), ValueType::Bool)
         }
         InstructionKind::CompareI64 { op, lhs, rhs } => {
@@ -141,10 +140,9 @@ fn lower_instruction(
             (bool_i8(builder, condition), ValueType::Bool)
         }
         InstructionKind::NotBool { value } => {
-            let condition =
-                builder
-                    .ins()
-                    .icmp_imm_s(IntCC::Equal, lookup(values, *value)?, 0);
+            let condition = builder
+                .ins()
+                .icmp_imm_s(IntCC::Equal, lookup(values, *value)?, 0);
             (bool_i8(builder, condition), ValueType::Bool)
         }
         InstructionKind::AddChecked { .. }
@@ -165,18 +163,21 @@ fn lower_checked_instruction(
     values: &HashMap<ValueId, ClifValue>,
 ) -> Result<Option<(ClifValue, ClifValue)>, LowerError> {
     let result = match kind {
-        InstructionKind::AddChecked { lhs, rhs } => Some(builder.ins().sadd_overflow(
-            lookup(values, *lhs)?,
-            lookup(values, *rhs)?,
-        )),
-        InstructionKind::SubChecked { lhs, rhs } => Some(builder.ins().ssub_overflow(
-            lookup(values, *lhs)?,
-            lookup(values, *rhs)?,
-        )),
-        InstructionKind::MulChecked { lhs, rhs } => Some(builder.ins().smul_overflow(
-            lookup(values, *lhs)?,
-            lookup(values, *rhs)?,
-        )),
+        InstructionKind::AddChecked { lhs, rhs } => Some(
+            builder
+                .ins()
+                .sadd_overflow(lookup(values, *lhs)?, lookup(values, *rhs)?),
+        ),
+        InstructionKind::SubChecked { lhs, rhs } => Some(
+            builder
+                .ins()
+                .ssub_overflow(lookup(values, *lhs)?, lookup(values, *rhs)?),
+        ),
+        InstructionKind::MulChecked { lhs, rhs } => Some(
+            builder
+                .ins()
+                .smul_overflow(lookup(values, *lhs)?, lookup(values, *rhs)?),
+        ),
         InstructionKind::NegChecked { value } => {
             let zero = builder.ins().iconst(types::I64, 0);
             Some(builder.ins().ssub_overflow(zero, lookup(values, *value)?))
@@ -185,7 +186,6 @@ fn lower_checked_instruction(
     };
     Ok(result)
 }
-
 
 fn lower_call_instruction(
     builder: &mut FunctionBuilder<'_>,
@@ -198,11 +198,8 @@ fn lower_call_instruction(
     let function_ref = function_refs.get(&function).copied().ok_or_else(|| {
         LowerError::InvalidIr(format!("missing lowered callee function{}", function.0))
     })?;
-    let output_slot = builder.create_sized_stack_slot(StackSlotData::new(
-        StackSlotKind::ExplicitSlot,
-        8,
-        3,
-    ));
+    let output_slot =
+        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
     let output_ptr = builder.ins().stack_addr(types::I64, output_slot, 0);
     let mut call_args = Vec::with_capacity(args.len() + 1);
     call_args.push(output_ptr);
@@ -257,7 +254,10 @@ fn lower_block(
 
     let block_params = builder.block_params(current_block).to_vec();
     let mut output_ptr = *block_params.first().ok_or_else(|| {
-        LowerError::InvalidIr(format!("block {} has no output pointer parameter", block.id.0))
+        LowerError::InvalidIr(format!(
+            "block {} has no output pointer parameter",
+            block.id.0
+        ))
     })?;
 
     let function_arg_end = 1 + function_param_types.len();
@@ -273,7 +273,11 @@ fn lower_block(
     let mut value_types: HashMap<ValueId, ValueType> = HashMap::new();
     let mut ordered_values: Vec<ValueId> = Vec::new();
 
-    for (param, lowered) in block.params.iter().zip(block_params.iter().skip(function_arg_end)) {
+    for (param, lowered) in block
+        .params
+        .iter()
+        .zip(block_params.iter().skip(function_arg_end))
+    {
         values.insert(param.value, *lowered);
         value_types.insert(param.value, param.ty);
         ordered_values.push(param.value);
@@ -313,10 +317,16 @@ fn lower_block(
             let continuation_ptr = builder.append_block_param(continuation, types::I64);
             let continuation_function_args: Vec<ClifValue> = function_param_types
                 .iter()
-                .map(|ty| builder.append_block_param(continuation, clif_type(*ty).expect("verified parameter type")))
+                .map(|ty| {
+                    builder.append_block_param(
+                        continuation,
+                        clif_type(*ty).expect("verified parameter type"),
+                    )
+                })
                 .collect();
             let mut continuation_values = HashMap::with_capacity(ordered_values.len());
-            let mut branch_args = Vec::with_capacity(ordered_values.len() + function_args.len() + 1);
+            let mut branch_args =
+                Vec::with_capacity(ordered_values.len() + function_args.len() + 1);
             branch_args.push(BlockArg::Value(output_ptr));
             branch_args.extend(function_args.iter().copied().map(BlockArg::Value));
 
@@ -327,13 +337,9 @@ fn lower_block(
                 branch_args.push(BlockArg::Value(lookup(&values, *id)?));
             }
 
-            builder.ins().brif(
-                overflow,
-                overflow_block,
-                &[],
-                continuation,
-                &branch_args,
-            );
+            builder
+                .ins()
+                .brif(overflow, overflow_block, &[], continuation, &branch_args);
             builder.switch_to_block(continuation);
             output_ptr = continuation_ptr;
             function_args = continuation_function_args;
@@ -386,7 +392,9 @@ fn lower_block(
                 let result = lookup(&values, *result_id)?;
                 match block_result_type(block, result_id, &value_types)? {
                     ValueType::I64 => {
-                        builder.ins().store(MemFlagsData::new(), result, output_ptr, 0);
+                        builder
+                            .ins()
+                            .store(MemFlagsData::new(), result, output_ptr, 0);
                     }
                     ValueType::Bool => {
                         let widened = builder.ins().uextend(types::I64, result);
@@ -410,10 +418,9 @@ fn block_result_type(
     result_id: &ValueId,
     value_types: &HashMap<ValueId, ValueType>,
 ) -> Result<ValueType, LowerError> {
-    value_types
-        .get(result_id)
-        .copied()
-        .ok_or_else(|| LowerError::InvalidIr(format!("missing result type for value {}", result_id.0)))
+    value_types.get(result_id).copied().ok_or_else(|| {
+        LowerError::InvalidIr(format!("missing result type for value {}", result_id.0))
+    })
 }
 
 
@@ -440,10 +447,8 @@ fn define_function_body(
     callee_ids: &[cranelift_module::FuncId],
 ) -> Result<(), LowerError> {
     let mut context = Context::new();
-    context.func = Function::with_name_signature(
-        UserFuncName::user(0, function_id.as_u32()),
-        signature,
-    );
+    context.func =
+        Function::with_name_signature(UserFuncName::user(0, function_id.as_u32()), signature);
     let mut function_refs = HashMap::with_capacity(callee_ids.len());
     for (index, callee_id) in callee_ids.iter().enumerate() {
         let function_ref = module.declare_func_in_func(*callee_id, &mut context.func);
@@ -460,7 +465,12 @@ fn define_function_body(
         let function_entry_args: Vec<ClifValue> = source
             .params
             .iter()
-            .map(|ty| builder.append_block_param(function_entry, clif_type(*ty).expect("verified parameter type")))
+            .map(|ty| {
+                builder.append_block_param(
+                    function_entry,
+                    clif_type(*ty).expect("verified parameter type"),
+                )
+            })
             .collect();
         let invalid_argument_block = builder.create_block();
         let mut lowered_blocks = HashMap::with_capacity(source.blocks.len());
@@ -517,7 +527,11 @@ fn define_function_body(
             &function_refs,
         )?;
 
-        for block in source.blocks.iter().filter(|block| block.id != source.entry) {
+        for block in source
+            .blocks
+            .iter()
+            .filter(|block| block.id != source.entry)
+        {
             lower_block(
                 &mut builder,
                 block,
@@ -529,17 +543,15 @@ fn define_function_body(
         }
 
         builder.switch_to_block(overflow_block);
-        let overflow_status =
-            builder
-                .ins()
-                .iconst(types::I32, EXEC_STATUS_ARITHMETIC_OVERFLOW);
+        let overflow_status = builder
+            .ins()
+            .iconst(types::I32, EXEC_STATUS_ARITHMETIC_OVERFLOW);
         builder.ins().return_(&[overflow_status]);
 
         builder.switch_to_block(invalid_argument_block);
-        let invalid_argument_status =
-            builder
-                .ins()
-                .iconst(types::I32, EXEC_STATUS_INVALID_ARGUMENT);
+        let invalid_argument_status = builder
+            .ins()
+            .iconst(types::I32, EXEC_STATUS_INVALID_ARGUMENT);
         builder.ins().return_(&[invalid_argument_status]);
 
         builder.seal_all_blocks();
@@ -554,10 +566,7 @@ fn define_function_body(
 
 /// Declare a complete verified module before defining any body, allowing
 /// direct calls to forward-declared functions without changing the C entry ABI.
-pub fn define_module(
-    module: &mut ObjectModule,
-    source: &ThangixModule,
-) -> Result<(), LowerError> {
+pub fn define_module(module: &mut ObjectModule, source: &ThangixModule) -> Result<(), LowerError> {
     source
         .verify()
         .map_err(|error| LowerError::InvalidIr(format!("{error:?}")))?;
@@ -573,7 +582,11 @@ pub fn define_module(
         } else {
             format!("thangix_function_{index}")
         };
-        let linkage = if index == 0 { Linkage::Export } else { Linkage::Local };
+        let linkage = if index == 0 {
+            Linkage::Export
+        } else {
+            Linkage::Local
+        };
         let function_id = module
             .declare_function(&name, linkage, &signature)
             .map_err(|error| LowerError::InvalidIr(error.to_string()))?;
