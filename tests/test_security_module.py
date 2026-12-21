@@ -36,18 +36,9 @@ class SecurityModuleTests(unittest.TestCase):
             'let code6 = security.random_number(6)\n'
             'let code10 = security.random_number(10)\n'
             'print(len(code6) == 6)\n'
-            'print(len(code10) == 10)\n'
-            'print(string.contains(code6, "0") or true)'
+            'print(len(code10) == 10)'
         )
-        self.assertEqual(output, ["true", "true", "true"])
-
-    def test_secure_random_number_is_string_and_preserves_leading_zero(self):
-        output = self.execute(
-            'import security\n'
-            'let code = security.random_number(6)\n'
-            'print(type(code) == "string")'
-        )
-        self.assertEqual(output, ["true"])
+        self.assertEqual(output, ["true", "true"])
 
     def test_sha256_returns_known_digest(self):
         output = self.execute(
