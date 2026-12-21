@@ -53,4 +53,5 @@ jobs:
           tree="$(cargo tree --manifest-path native/cranelift-backend/Cargo.toml -p thangix-core)"
           printf '%s\n' "$tree"
           test "$(printf '%s\n' "$tree" | wc -l)" -eq 1
-          printf '%s\n' "$tree" | grep -Fx 'thangix-core v0.1.0 (native/thangix-core)'
+          printf '%s\n' "$tree" | grep -E '^thangix-core v0\\.1\\.0 \\(.*/native/thangix-core\\)
+
