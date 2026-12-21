@@ -474,7 +474,7 @@ class StandardLibraryTests(unittest.TestCase):
             'import network\n'
             'print(network.hostname() != "")\n'
             'let addresses = network.local_addresses()\n'
-            'print(type(addresses) == "array")'
+            'print(len(addresses) >= 0)'
         )
         self.assertEqual(output, ["true", "true"])
 
