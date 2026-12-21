@@ -115,7 +115,8 @@ fn manifest_rejects_sha256_mismatch_even_when_crc32_is_recomputed() {
     let artifact = artifact();
     let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
     let mut object = artifact.bytes().to_vec();
-    object[object.len() - 1] ^= 0x01;
+    let last = object.len() - 1;
+    object[last] ^= 0x01;
 
     let mut encoded = manifest.to_bytes().expect("encode manifest");
     let checksum_offset = encoded.len() - 36;
@@ -124,11 +125,7 @@ fn manifest_rejects_sha256_mismatch_even_when_crc32_is_recomputed() {
     let decoded = ArtifactManifest::from_bytes(&encoded).expect("decode modified CRC32");
 
     assert!(matches!(
-        decoded.validate_bytes(
-            artifact.target_triple(),
-            &object,
-            AbiVersion::new(1, 0)
-        ),
+        decoded.validate_bytes(artifact.target_triple(), &object, AbiVersion::new(1, 0)),
         Err(BackendError::InvalidManifest(_))
     ));
 }
