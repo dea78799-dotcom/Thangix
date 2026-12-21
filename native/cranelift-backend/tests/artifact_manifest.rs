@@ -46,13 +46,10 @@ fn manifest_rejects_artifact_byte_corruption() {
     let last = corrupted.bytes().len() - 1;
     let mut bytes = corrupted.into_bytes();
     bytes[last] ^= 0x01;
-    let corrupted = thangix_cranelift_backend::ObjectArtifact::from_parts_for_test(
-        "x86_64-unknown-linux-gnu",
-        bytes,
-    );
+    let target = artifact.target_triple();
 
     assert!(matches!(
-        manifest.validate_artifact(&corrupted, AbiVersion::new(1, 0)),
+        manifest.validate_bytes(target, &bytes, AbiVersion::new(1, 0)),
         Err(BackendError::InvalidManifest(_))
     ));
 }
