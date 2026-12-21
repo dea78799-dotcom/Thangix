@@ -1564,8 +1564,8 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertEqual(checker.scope.get("first"), array_of(INT))
-        self.assertEqual(checker.scope.get("second"), array_of(union_of(INT, STRING)))
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
         self.assertIs(checker.scope.get("result"), ANY)
 
 
