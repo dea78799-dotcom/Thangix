@@ -163,15 +163,15 @@ class NativeCompilerTests(unittest.TestCase):
 
     def test_compiles_nested_if_inside_while(self):
         source = (
-            "let count = 0\\n"
-            "while count < 2 {\\n"
-            "if count == 0 {\\n"
-            "count = count + 1\\n"
-            "} else {\\n"
-            "count = count + 1\\n"
-            "}\\n"
-            "}\\n"
-            "count\\n"
+            "let count = 0\n"
+            "while count < 2 {\n"
+            "if count == 0 {\n"
+            "count = count + 1\n"
+            "} else {\n"
+            "count = count + 1\n"
+            "}\n"
+            "}\n"
+            "count\n"
         )
         compiled = compile_program(Parser(Lexer(source).tokenize()).parse())
         opcodes = [item.opcode for item in compiled.instructions]
@@ -183,15 +183,15 @@ class NativeCompilerTests(unittest.TestCase):
 
     def test_compiles_while_inside_if_else(self):
         source = (
-            "let count = 0\\n"
-            "if true {\\n"
-            "while count < 2 {\\n"
-            "count = count + 1\\n"
-            "}\\n"
-            "} else {\\n"
-            "count = 9\\n"
-            "}\\n"
-            "count\\n"
+            "let count = 0\n"
+            "if true {\n"
+            "while count < 2 {\n"
+            "count = count + 1\n"
+            "}\n"
+            "} else {\n"
+            "count = 9\n"
+            "}\n"
+            "count\n"
         )
         compiled = compile_program(Parser(Lexer(source).tokenize()).parse())
         opcodes = [item.opcode for item in compiled.instructions]
@@ -202,15 +202,15 @@ class NativeCompilerTests(unittest.TestCase):
 
     def test_compiles_nested_if_else_and_no_else_branch(self):
         source = (
-            "let value = 1\\n"
-            "if value == 1 {\\n"
-            "if value < 2 {\\n"
-            "value = value + 1\\n"
-            "}\\n"
-            "} else {\\n"
-            "value = 7\\n"
-            "}\\n"
-            "value\\n"
+            "let value = 1\n"
+            "if value == 1 {\n"
+            "if value < 2 {\n"
+            "value = value + 1\n"
+            "}\n"
+            "} else {\n"
+            "value = 7\n"
+            "}\n"
+            "value\n"
         )
         compiled = compile_program(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(compiled.result_type, "int")
@@ -221,8 +221,8 @@ class NativeCompilerTests(unittest.TestCase):
 
     def test_rejects_non_boolean_if_and_while_conditions(self):
         for source in (
-            "if 1 {\\nlet value = 2\\n}\\n",
-            "while 1 {\\nlet value = 2\\n}\\n",
+            "if 1 {\nlet value = 2\n}\n",
+            "while 1 {\nlet value = 2\n}\n",
         ):
             with self.subTest(source=source):
                 program = Parser(Lexer(source).tokenize()).parse()
@@ -231,11 +231,11 @@ class NativeCompilerTests(unittest.TestCase):
 
     def test_rejects_unsupported_control_flow_block_statements(self):
         sources = (
-            "let value = 0\\nif true {\\nlet inner = 1\\n}\\nvalue\\n",
-            "let value = 0\\nwhile false {\\nfor item in [1] {\\nvalue = 1\\n}\\n}\\nvalue\\n",
-            "let value = 0\\nwhile false {\\nbreak\\n}\\nvalue\\n",
-            "let value = 0\\nwhile false {\\ncontinue\\n}\\nvalue\\n",
-            "let value = 0\\nif true {\\nprint(value)\\n}\\nvalue\\n",
+            "let value = 0\nif true {\nlet inner = 1\n}\nvalue\n",
+            "let value = 0\nwhile false {\nfor item in [1] {\nvalue = 1\n}\n}\nvalue\n",
+            "let value = 0\nwhile false {\nbreak\n}\nvalue\n",
+            "let value = 0\nwhile false {\ncontinue\n}\nvalue\n",
+            "let value = 0\nif true {\nprint(value)\n}\nvalue\n",
         )
         for source in sources:
             with self.subTest(source=source):
