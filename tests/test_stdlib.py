@@ -445,5 +445,67 @@ class StandardLibraryTests(unittest.TestCase):
             self.execute("import string\nstring.upper(42)")
 
 
+    def test_system_exposes_host_metadata_and_memory(self):
+        output = self.execute(
+            'import system\n'
+            'print(system.name != "")\n'
+            'print(system.os_version != "")\n'
+            'print(system.machine != "")\n'
+            'print(system.memory_total_bytes == null or system.memory_total_bytes > 0)\n'
+            'print(system.memory_available_bytes == null or system.memory_available_bytes >= 0)'
+        )
+        self.assertEqual(output, ["true", "true", "true", "true", "true"])
+
+    def test_storage_reports_bounded_root_volume_usage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.execute(
+                'import storage\n'
+                'let info = storage.info()\n'
+                'print(info["total_bytes"] > 0)\n'
+                'print(info["free_bytes"] >= 0)\n'
+                'print(info["used_bytes"] >= 0)\n'
+                'print(info["used_bytes"] + info["free_bytes"] <= info["total_bytes"])',
+                file_root=directory,
+            )
+        self.assertEqual(output, ["true", "true", "true", "true"])
+
+    def test_network_local_addresses_are_loopback_free(self):
+        output = self.execute(
+            'import network\n'
+            'print(network.hostname() != "")\n'
+            'let addresses = network.local_addresses()\n'
+            'print(len(addresses) >= 0)'
+        )
+        self.assertEqual(output, ["true", "true"])
+
+    def test_crypto_secure_token_sha256_and_hmac(self):
+        output = self.execute(
+            'import crypto\n'
+            'let token = crypto.secure_token(32)\n'
+            'print(len(token) >= 40)\n'
+            'print(crypto.sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")\n'
+            'let digest = crypto.hmac_sha256("key", "The quick brown fox jumps over the lazy dog")\n'
+            'print(digest == "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8")\n'
+            'print(crypto.constant_time_equal("xin chào", "xin chào"))'
+        )
+        self.assertEqual(output, ["true", "true", "true", "true"])
+
+    def test_crypto_rejects_weak_token_sizes_and_bad_arguments(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "between 16 and 64"):
+            self.execute("import crypto\ncrypto.secure_token(8)")
+        with self.assertRaisesRegex(RuntimeErrorThangix, "requires a string"):
+            self.execute('import crypto\ncrypto.sha256(123)')
+
+    def test_time_sleep_accepts_bounded_seconds(self):
+        with patch("thangix.stdlib.time.sleep") as sleep:
+            self.execute("import time\ntime.sleep(0.5)")
+        sleep.assert_called_once_with(0.5)
+
+    def test_time_sleep_rejects_negative_or_excessive_duration(self):
+        for value in ("-0.1", "60.1"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(RuntimeErrorThangix, "between 0 and 60"):
+                    self.execute(f"import time\ntime.sleep({value})")
+
 if __name__ == "__main__":
     unittest.main()

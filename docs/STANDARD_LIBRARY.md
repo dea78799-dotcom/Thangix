@@ -58,6 +58,7 @@ with normal dictionary indexing, including nested objects and arrays.
 - `time.unix()`: current Unix timestamp in seconds.
 - `time.unix_ms()`: current Unix timestamp in milliseconds.
 - `time.iso()`: current UTC date and time in ISO 8601 format.
+- `time.sleep(seconds)`: pauses execution for a finite duration from 0 to 60 seconds.
 
 ### collections
 - `collections.unique(array)`: returns first-occurrence unique values while preserving order.
@@ -65,8 +66,27 @@ with normal dictionary indexing, including nested objects and arrays.
 
 ### system
 - `system.name`: host operating-system name.
+- `system.os_version`: host operating-system version string.
+- `system.machine`: host machine architecture.
+- `system.processor`: processor description when supplied by the host; may fall back to the machine architecture.
+- `system.memory_total_bytes`, `system.memory_available_bytes`: physical memory totals when the host exposes them; otherwise `null`.
 - `system.version`: Python runtime version used by this interpreter.
 - `system.implementation`: Python implementation name.
+
+### storage
+- `storage.info()`: returns `total_bytes`, `used_bytes`, and `free_bytes` for the volume containing the configured project root. It does not accept arbitrary paths.
+
+### network
+- `network.hostname()`: host name reported by the operating system.
+- `network.local_addresses()`: sorted, de-duplicated non-loopback IP addresses resolved for the host name. This is not guaranteed to identify the Wi-Fi interface or the active Wi-Fi address; the result depends on host name resolution.
+
+### crypto
+- `crypto.secure_token([bytes])`: generates a URL-safe token using the operating system's cryptographically secure random source; defaults to 32 bytes and accepts 16–64 bytes.
+- `crypto.sha256(text)`: SHA-256 digest of UTF-8 text, returned as lowercase hexadecimal.
+- `crypto.hmac_sha256(key, text)`: HMAC-SHA-256 authentication digest.
+- `crypto.constant_time_equal(left, right)`: constant-time comparison for two strings.
+
+The `crypto` module does not provide encryption. Hashing and HMAC are not reversible encryption; do not use a homemade cipher. An authenticated-encryption API will require a vetted cryptographic dependency and a separate design review.
 
 
 ### language
@@ -144,6 +164,4 @@ List operations that mutate an array modify the original array.
 
 ## Current exclusions
 
-The standard library does not include network access, process execution, or arbitrary
-host-language imports. File access is restricted to the project-local `.thangix_data`
-directory and bounded text operations.
+The standard library does not provide outbound network requests, network scanning, process execution, arbitrary host-language imports, or general GUI access. The `network` module only reads host name resolution data. File access is restricted to the project-local `.thangix_data` directory and bounded text operations.

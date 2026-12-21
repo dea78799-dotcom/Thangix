@@ -1,0 +1,53 @@
+import system
+import storage
+import network
+import crypto
+import time
+
+print("=== THANGIX SYSTEM ===")
+print("OS:", system.name)
+print("OS version:", system.os_version)
+print("Architecture:", system.machine)
+print("Processor:", system.processor)
+print("RAM total:", system.memory_total_bytes)
+print("RAM available:", system.memory_available_bytes)
+
+print("")
+print("=== STORAGE ===")
+let disk = storage.info()
+print("Total bytes:", disk["total_bytes"])
+print("Used bytes:", disk["used_bytes"])
+print("Free bytes:", disk["free_bytes"])
+
+print("")
+print("=== NETWORK ===")
+print("Hostname:", network.hostname())
+print("Local address candidates:", network.local_addresses())
+
+print("")
+print("=== CRYPTO ===")
+let token = crypto.secure_token()
+print("Secure token generated; length:", len(token))
+print("SHA-256:", crypto.sha256("Thangix"))
+print("HMAC-SHA-256:", crypto.hmac_sha256("demo-key", "Thangix"))
+print("Digest matches:", crypto.constant_time_equal(crypto.sha256("Thangix"), crypto.sha256("Thangix")))
+
+print("")
+print("=== CHRISTMAS TREE (CONSOLE) ===")
+print("          *")
+print("         ***")
+print("        *****")
+print("       *******")
+print("      *********")
+print("     ***********")
+print("          |")
+print("          |")
+print("       __|__")
+print("  Merry Christmas!")
+
+print("")
+print("=== HELLO x5 ===")
+for i in range(5) {
+    print("Xin chao Thangix!")
+    time.sleep(0.5)
+}
