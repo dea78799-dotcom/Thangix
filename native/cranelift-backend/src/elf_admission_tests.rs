@@ -234,9 +234,10 @@ fn emitted_object_inventory(module: &Module, target: &str) -> String {
         for (offset, relocation) in section.relocations() {
             writeln!(
                 &mut inventory,
-                "  relocation offset={offset:#x} kind={:?} encoding={:?} size={} target={:?} addend={} implicit={}",
+                "  relocation offset={offset:#x} kind={:?} encoding={:?} flags={:?} size={} target={:?} addend={} implicit={}",
                 relocation.kind(),
                 relocation.encoding(),
+                relocation.flags(),
                 relocation.size(),
                 relocation.target(),
                 relocation.addend(),
