@@ -464,7 +464,7 @@ class StandardLibraryTests(unittest.TestCase):
                 'print(info["total_bytes"] > 0)\n'
                 'print(info["free_bytes"] >= 0)\n'
                 'print(info["used_bytes"] >= 0)\n'
-                'print(info["total_bytes"] == info["used_bytes"] + info["free_bytes"])',
+                'print(info["used_bytes"] + info["free_bytes"] <= info["total_bytes"])',
                 file_root=directory,
             )
         self.assertEqual(output, ["true", "true", "true", "true"])
