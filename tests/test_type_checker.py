@@ -1941,7 +1941,7 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         source = (
             'struct Box { cache '
             'fn alpha(flag, items) { '
-            'if flag { push(self.cache, "inside"); return self.beta(false, items) } '
+            'if flag { self.cache = ["inside"]; return self.beta(false, items) } '
             'else { return items } '
             '} '
             'fn beta(flag, items) { '
