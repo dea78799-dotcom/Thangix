@@ -1554,11 +1554,17 @@ class TypeChecker:
                     if index not in recursive:
                         continue
                     name, declaration = methods[index]
+                    key = (struct_name, name)
+                    previous_alias_summary = self._method_return_aliases.get(key)
                     inferred = self._infer_return_type(
                         declaration,
                         method=True,
                         struct_name=struct_name,
                     )
+                    if previous_alias_summary is None:
+                        self._method_return_aliases.pop(key, None)
+                    else:
+                        self._method_return_aliases[key] = previous_alias_summary
                     current = self.struct_methods[struct_name][name]
                     if inferred == UNKNOWN:
                         continue
