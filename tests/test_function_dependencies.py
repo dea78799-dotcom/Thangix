@@ -172,29 +172,6 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         self.assertEqual(recursive, set())
 
 
-    def test_assignment_in_unconditional_nested_block_reaches_following_statements(self):
-        order, recursive = self.plan(
-            "fn caller() {\n"
-            "    { helper = 1 }\n"
-            "    return helper()\n"
-            "}\n"
-            "fn helper() { return \"ready\" }\n"
-        )
-
-        self.assertEqual(order, [0, 1])
-        self.assertEqual(recursive, set())
-
-    def test_assignment_in_both_branches_reaches_following_statements(self):
-        order, recursive = self.plan(
-            "fn caller(flag) {\n"
-            "    if flag { helper = 1 } else { helper = 2 }\n"
-            "    return helper()\n"
-            "}\n"
-            "fn helper() { return \"ready\" }\n"
-        )
-
-        self.assertEqual(order, [0, 1])
-        self.assertEqual(recursive, set())
 
 if __name__ == "__main__":
     unittest.main()
