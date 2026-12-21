@@ -9,7 +9,7 @@ use crate::ir::{
     IntCompare, Terminator, ValueId, ValueType, VerifyError, MAX_IR_BLOCKS, MAX_IR_BLOCK_PARAMS,
     MAX_IR_INSTRUCTIONS, MAX_IR_VALUES,
 };
-use crate::vm::{Instruction, Opcode, MAX_INSTRUCTIONS, MAX_STACK};
+use crate::vm::{Instruction, Opcode, MAX_INSTRUCTIONS, MAX_LOCALS, MAX_STACK};
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +22,7 @@ pub enum BuildError {
     FunctionParameterCountMismatch { expected: usize, actual: usize },
     UnsupportedFunctionParameterType { index: usize },
     TooManyFunctionParams,
+    TooManyLocals,
     StackUnderflow { instruction: usize },
     TypeMismatch { instruction: usize },
     StackShapeMismatch { block: BlockId },
@@ -547,6 +548,9 @@ fn pop_value(stack: &mut Vec<ValueId>, instruction: usize) -> Result<ValueId, Bu
 }
 
 fn build_ir_with_mutable_locals(program: &DecodedProgram) -> Result<Function, BuildError> {
+    if program.local_count > MAX_LOCALS {
+        return Err(BuildError::TooManyLocals);
+    }
     if program.instructions.is_empty()
         || program.instructions.len() > MAX_INSTRUCTIONS
         || program.instructions.last().map(|item| item.opcode) != Some(Opcode::Halt)
@@ -747,6 +751,9 @@ fn build_ir_with_mutable_locals(program: &DecodedProgram) -> Result<Function, Bu
         }
         if output.len() > MAX_IR_INSTRUCTIONS {
             return Err(BuildError::TooManyInstructions);
+        }
+        if stack.len() > MAX_STACK {
+            return Err(BuildError::StackLimitExceeded { instruction: pc });
         }
     }
 
