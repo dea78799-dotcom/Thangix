@@ -145,8 +145,8 @@ class StandardLibraryTests(unittest.TestCase):
 
     def test_crypto_hmac_rejects_empty_key(self):
         for source in (
-            'import crypto\\nhmac_sha256("message", "")',
-            'import crypto\\ncrypto.verify_hmac("message", "", "00")',
+            'import crypto\nhmac_sha256("message", "")',
+            'import crypto\ncrypto.verify_hmac("message", "", "00")',
         ):
             with self.subTest(source=source):
                 with self.assertRaisesRegex(RuntimeErrorThangix, "key cannot be empty"):
