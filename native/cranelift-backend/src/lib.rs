@@ -236,8 +236,18 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
 
     let (expected_relocation_type, expected_encoding, expected_size, expected_addend) =
         match expected_machine {
-            62 => (4_u32, RelocationEncoding::X86Branch, 32_u8, -4_i64),
-            183 => (283_u32, RelocationEncoding::AArch64Call, 26_u8, 0_i64),
+            62 => (
+                object::elf::RelocationType(4),
+                RelocationEncoding::X86Branch,
+                32_u8,
+                -4_i64,
+            ),
+            183 => (
+                object::elf::RelocationType(283),
+                RelocationEncoding::AArch64Call,
+                26_u8,
+                0_i64,
+            ),
             _ => unreachable!("supported machine checked above"),
         };
 
