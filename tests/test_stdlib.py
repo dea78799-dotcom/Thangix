@@ -484,9 +484,9 @@ class StandardLibraryTests(unittest.TestCase):
             'let token = crypto.secure_token(32)\n'
             'print(len(token) >= 40)\n'
             'print(crypto.sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")\n'
-            'let digest = crypto.hmac_sha256("key", "message")\n'
-            'print(len(digest) == 64)\n'
-            'print(crypto.constant_time_equal(digest, digest))'
+            'let digest = crypto.hmac_sha256("key", "The quick brown fox jumps over the lazy dog")\n'
+            'print(digest == "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8")\n'
+            'print(crypto.constant_time_equal("xin chào", "xin chào"))'
         )
         self.assertEqual(output, ["true", "true", "true", "true"])
 
