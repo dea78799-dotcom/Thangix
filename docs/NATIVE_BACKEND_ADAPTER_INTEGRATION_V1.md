@@ -55,7 +55,7 @@ The existing VM remains the execution fallback and semantic reference. No defaul
 - `emit_object(&ir::Module, target_triple)`: verifies the complete core module, accepts x86-64/AArch64 Linux ELF targets, lowers it, and returns an owned object artifact.
 - `emit_bytecode_object(thxb_bytes, target_triple)`: strictly decodes THXB v1, builds verified IR with `thangix-core::ir_builder`, wraps it as a core module, and delegates to `emit_object`.
 - `ObjectArtifact`: owns bytes and target-triple metadata; callers cannot mutate the backend's internal state.
-- `BackendError`: distinguishes invalid core IR, unsupported targets, backend failures, and invalid emitted ELF.
+- `BackendError`: distinguishes invalid core IR, THXB decode failures, valid-but-unsupported bytecode/IR construction failures, unsupported targets, backend failures, and invalid emitted ELF.
 - `ENTRY_SYMBOL`: the stable object entry symbol `thangix_entry`; additional functions use local `thangix_function_N` symbols.
 
 Cranelift types remain private. The adapter does not load objects, allocate executable memory, or expose generated function pointers. The entry symbol is an object-level ABI contract for the current harness, not yet a public application ABI.
@@ -134,10 +134,10 @@ The integration tests exercise arithmetic and both conditional branch outcomes. 
 
 ## 9. Acceptance evidence
 
-Exact-head evidence recorded for adapter commit `13d20892b974ca63bdc049db66eded7dd68f9556`:
+Exact-head evidence recorded for adapter commit `852ce286938f71c9850ab24dc2bf315c4b5c6f97`:
 
-- Pull-request Actions run `50723869305` passed on both x86-64 and AArch64.
-- Each architecture passed all 5 adapter contract tests, including native execution at `-O0` and `-O2`, VM parity, checked overflow, null output-pointer rejection, and output guard preservation.
+- Pull-request Actions run `50724720747` passed on both x86-64 and AArch64.
+- Each architecture passed all 9 adapter contract tests. These include THXB-to-object compilation, arithmetic and both conditional CFG outcomes, VM parity at `-O0` and `-O2`, checked overflow, null output-pointer rejection, output guard preservation, malformed-bytecode rejection, and explicit classification of valid-but-unsupported bytecode.
 - Each architecture passed all 57 `thangix-core` tests, rustfmt, Clippy with warnings denied, and the dependency-isolation assertion.
 - The emitted artifacts passed target-specific ELF validation.
 - `thangix-core` remains independently buildable and has no third-party dependencies.
