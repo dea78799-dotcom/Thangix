@@ -370,7 +370,7 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         checker = self.analyze(
             'import string\n'
             'fn append(values) { let alias = values\n'
-            'try { alias = [] } catch (error) { alias = values }\n'
+            'try { alias = values } catch (error) { alias = [] }\n'
             'let text = string.join("", values)\n'
             'push(alias, 1)\n return text }'
         )
