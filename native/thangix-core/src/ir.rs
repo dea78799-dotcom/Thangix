@@ -246,8 +246,7 @@ impl Module {
                     error,
                 })?;
         }
-        let mut edges = Vec::new();
-        let mut indegree = vec![0_usize; self.functions.len()];
+        let mut callees = vec![Vec::new(); self.functions.len()];
         for (caller_index, caller) in self.functions.iter().enumerate() {
             let caller_id = FunctionId(caller_index as u32);
             for instruction in caller.blocks.iter().flat_map(|block| &block.instructions) {
@@ -271,30 +270,13 @@ impl Module {
                             target: *function,
                         });
                     }
-                    edges.push((caller_index, function.0 as usize));
-                    indegree[function.0 as usize] += 1;
+                    callees[caller_index].push(function.0 as usize);
                 }
             }
         }
 
         // V1 deliberately rejects recursion to keep stack use statically bounded.
-        let mut ready = VecDeque::new();
-        for (index, degree) in indegree.iter().enumerate() {
-            if *degree == 0 {
-                ready.push_back(index);
-            }
-        }
-        let mut visited = 0_usize;
-        while let Some(function) = ready.pop_front() {
-            visited += 1;
-            for (_, target) in edges.iter().filter(|(caller, _)| *caller == function) {
-                indegree[*target] -= 1;
-                if indegree[*target] == 0 {
-                    ready.push_back(*target);
-                }
-            }
-        }
-        if visited != self.functions.len() {
+        if has_recursive_call_cycle(&callees) {
             return Err(ModuleVerifyError::RecursiveCallCycle);
         }
         Ok(())
@@ -308,6 +290,36 @@ impl Module {
                 result_type: function.result_type,
             })
     }
+}
+
+
+fn has_recursive_call_cycle(callees: &[Vec<usize>]) -> bool {
+    let mut indegree = vec![0_usize; callees.len()];
+    for targets in callees {
+        for &target in targets {
+            indegree[target] += 1;
+        }
+    }
+
+    let mut ready = VecDeque::new();
+    for (index, degree) in indegree.iter().enumerate() {
+        if *degree == 0 {
+            ready.push_back(index);
+        }
+    }
+
+    let mut visited = 0_usize;
+    while let Some(function) = ready.pop_front() {
+        visited += 1;
+        for &target in &callees[function] {
+            indegree[target] -= 1;
+            if indegree[target] == 0 {
+                ready.push_back(target);
+            }
+        }
+    }
+
+    visited != callees.len()
 }
 
 impl Function {
