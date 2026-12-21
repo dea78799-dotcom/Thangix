@@ -106,6 +106,26 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["capture_output"], True)
         self.assertEqual(run.call_args.kwargs["timeout"], 120)
 
+    def test_native_build_encodes_multiple_statements_and_local_variables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "locals.thx"
+            output = Path(directory) / "locals.o"
+            source.write_text("let total = 40\\ntotal = total + 2\\ntotal * 1\\n", encoding="utf-8")
+            with patch("thangix.cli.subprocess.run") as run:
+                run.return_value.returncode = 0
+                run.return_value.stderr = b""
+                result, _, stderr = self.invoke([
+                    str(source), "--emit-native", "--output", str(output),
+                ])
+        self.assertEqual(result, 0)
+        self.assertEqual(stderr, "")
+        bytecode = run.call_args.kwargs["input"]
+        self.assertEqual(bytecode[:4], b"THXB")
+        self.assertEqual(int.from_bytes(bytecode[12:16], "little"), 1)
+        opcodes = [bytecode[offset] for offset in range(16, len(bytecode), 9)]
+        self.assertIn(0x03, opcodes)
+        self.assertIn(0x04, opcodes)
+
     def test_native_build_rejects_unsupported_source_without_invoking_backend(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "unsupported.thx"
