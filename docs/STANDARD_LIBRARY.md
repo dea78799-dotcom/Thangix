@@ -69,6 +69,31 @@ with normal dictionary indexing, including nested objects and arrays.
 - `system.implementation`: Python implementation name.
 
 
+### security
+
+The `security` module exposes cryptographic primitives from Python's standard library:
+
+- `security.token([byte_length])`: generates a cryptographically secure URL-safe token. The default is 32 random bytes; the accepted range is 16–64 bytes.
+- `security.sha256(text)`: returns a SHA-256 hexadecimal digest. This is one-way hashing, not encryption.
+- `security.hmac_sha256(message, key)`: returns an HMAC-SHA-256 signature.
+- `security.verify_hmac(message, key, signature)`: verifies an HMAC using constant-time comparison.
+
+Keep HMAC keys secret and do not hard-code production secrets in source files or commit them to Git. A digest does not prove who created an artifact. These functions provide no confidentiality and do not encrypt data. Authenticated encryption (AES-GCM) is intentionally not included until a maintained cryptography dependency and its supported runtime matrix are established.
+
+Example:
+
+```thangix
+import security
+
+let access_token = security.token()
+let digest = security.sha256("thangix_xin_chao")
+let signature = security.hmac_sha256("payload", "replace-with-a-secret-key")
+
+print(access_token)
+print(digest)
+print(security.verify_hmac("payload", "replace-with-a-secret-key", signature))
+```
+
 ### language
 
 The `language` module provides offline language utilities and a host-configured translation interface.
@@ -134,7 +159,7 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3011`: translation provider timed out or is unavailable.
 - `E3012`: translation provider returned an invalid or oversized response.
 - `E3013`: requested translation language is unsupported.
-- `E3014`: invalid language tag or Unicode normalization option.
+- `E3014`: invalid language tag or Unicode normalization option.\n- `E3015`: invalid security token size or empty cryptographic key.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
