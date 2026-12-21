@@ -107,11 +107,7 @@ fn python_source_cli_builds_a_native_object_end_to_end() {
     )
     .expect("Python CLI manifest is valid");
     manifest
-        .validate_bytes(
-            "x86_64-unknown-linux-gnu",
-            &object,
-            AbiVersion::new(1, 0),
-        )
+        .validate_bytes("x86_64-unknown-linux-gnu", &object, AbiVersion::new(1, 0))
         .expect("Python CLI manifest validates emitted object");
 }
 
@@ -135,11 +131,7 @@ fn cli_emits_x86_64_elf_from_stdin_bytecode() {
     )
     .expect("CLI manifest is valid");
     manifest
-        .validate_bytes(
-            "x86_64-unknown-linux-gnu",
-            &object,
-            AbiVersion::new(1, 0),
-        )
+        .validate_bytes("x86_64-unknown-linux-gnu", &object, AbiVersion::new(1, 0))
         .expect("manifest validates emitted object");
 }
 
@@ -189,15 +181,10 @@ fn cli_replaces_existing_output_only_after_successful_compilation() {
     assert!(succeeded.status.success());
     let object = fs::read(output_path).expect("new object written");
     assert_eq!(&object[..4], b"\x7fELF");
-    let manifest = ArtifactManifest::from_bytes(
-        &fs::read(manifest_path).expect("new manifest written"),
-    )
-    .expect("new manifest is valid");
+    let manifest =
+        ArtifactManifest::from_bytes(&fs::read(manifest_path).expect("new manifest written"))
+            .expect("new manifest is valid");
     manifest
-        .validate_bytes(
-            "x86_64-unknown-linux-gnu",
-            &object,
-            AbiVersion::new(1, 0),
-        )
+        .validate_bytes("x86_64-unknown-linux-gnu", &object, AbiVersion::new(1, 0))
         .expect("new manifest validates new object");
 }
