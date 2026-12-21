@@ -87,6 +87,7 @@ The provider must validate handles and reject operations on closed windows. Clos
 - Toolkit callbacks may only enqueue events; they must not directly call interpreter internals from another thread.
 - The interpreter drains queued events at documented safe points.
 - Callback exceptions become normal Thangix runtime diagnostics and trigger orderly window shutdown.
+- Any windows still open when the interpreter exits are closed on a best-effort basis.
 - `gui.run` must terminate when the window is closed and must not leave background threads behind.
 - A program with no configured provider receives a deterministic `GUI provider is not configured` error.
 
