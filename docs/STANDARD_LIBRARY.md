@@ -137,9 +137,7 @@ Limits: 8 windows per interpreter, 128 widgets per window, dimensions from 100 t
 window titles up to 128 characters, widget text up to 4096 characters, and at most 256
 events per provider batch. Each dispatched event consumes one interpreter execution step.
 
-The abstract provider and fake-provider tests are implemented. No desktop, Android, or
-Termux adapter is bundled yet, so a real window cannot be displayed until a host supplies
-a compatible provider.
+The abstract provider, fake-provider tests, and optional Tkinter desktop adapter are implemented. Run `python -m thangix --gui path/to/program.thx` on a graphical desktop. Tkinter may be omitted from some Python distributions; a display server is required. Automated CI tests use a fake toolkit and do not verify real display rendering. Android and Termux adapters are not included.
 
 ## Errors and behavior
 
