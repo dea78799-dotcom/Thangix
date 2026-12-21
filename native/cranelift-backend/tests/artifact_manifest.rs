@@ -79,3 +79,31 @@ fn manifest_rejects_artifacts_newer_than_the_supported_minor_version() {
         Err(BackendError::InvalidManifest(_))
     ));
 }
+
+#[test]
+fn manifest_binary_encoding_round_trips_exactly() {
+    let artifact = artifact();
+    let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
+    let encoded = manifest.to_bytes().expect("encode manifest");
+    let decoded = ArtifactManifest::from_bytes(&encoded).expect("decode manifest");
+
+    assert_eq!(decoded, manifest);
+    decoded
+        .validate_artifact(&artifact, AbiVersion::new(1, 0))
+        .expect("decoded manifest validates the original object");
+}
+
+#[test]
+fn manifest_rejects_target_triple_mismatch() {
+    let artifact = artifact();
+    let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
+
+    assert!(matches!(
+        manifest.validate_bytes(
+            "aarch64-unknown-linux-gnu",
+            artifact.bytes(),
+            AbiVersion::new(1, 0)
+        ),
+        Err(BackendError::InvalidManifest(_))
+    ));
+}
