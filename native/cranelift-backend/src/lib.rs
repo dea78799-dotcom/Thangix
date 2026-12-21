@@ -208,7 +208,7 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
     use object::{
         Architecture, BinaryFormat, Object, ObjectKind, ObjectSection, ObjectSymbol,
         RelocationEncoding, RelocationFlags, RelocationKind, RelocationTarget, SymbolKind,
-        SymbolSection, SymbolScope,
+        SymbolScope, SymbolSection,
     };
 
     let file = object::File::parse(bytes).map_err(|error| {
@@ -373,8 +373,7 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
                             .is_some() => {}
                     _ => {
                         return Err(BackendError::InvalidArtifact(
-                            "ELF text symbol is outside the Thangix function namespace"
-                                .to_owned(),
+                            "ELF text symbol is outside the Thangix function namespace".to_owned(),
                         ));
                     }
                 }
