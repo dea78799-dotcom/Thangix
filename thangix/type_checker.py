@@ -1469,6 +1469,22 @@ class TypeChecker:
                     name, declaration = functions[index]
                     inferred = self._infer_return_type(declaration)
                     current = self.scope.get(name)
+                    binding = self.scope._binding_scope(name)
+                    alias_summary = self._last_return_alias_summary
+                    if binding is not None and alias_summary is not None:
+                        previous_alias_summary = binding.function_return_aliases.get(name)
+                        alias_sources = []
+                        for summary in (previous_alias_summary, alias_summary):
+                            if summary is not None:
+                                self._flatten_return_alias_sources(summary, alias_sources)
+                        merged_alias_summary = (
+                            alias_sources[0]
+                            if len(alias_sources) == 1
+                            else ("ambiguous", tuple(alias_sources))
+                        )
+                        if merged_alias_summary != previous_alias_summary:
+                            binding.function_return_aliases[name] = merged_alias_summary
+                            changed = True
                     if inferred == UNKNOWN:
                         continue
                     result = (
