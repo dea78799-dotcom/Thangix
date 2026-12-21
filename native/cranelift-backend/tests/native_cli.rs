@@ -67,7 +67,7 @@ fn python_source_cli_builds_a_native_object_end_to_end() {
     let output_path = directory.0.join("answer.o");
     fs::write(
         &source_path,
-        "let total = 40\ntotal = total + 2\ntotal * 1\n",
+        "let total = 0\nwhile total < 3 {\ntotal = total + 1\n}\nif total == 3 {\ntotal = total + 2\n} else {\ntotal = 0\n}\ntotal * 1\n",
     )
     .expect("write Thangix source");
 
