@@ -195,6 +195,16 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(interpreter.env.get("record"), {"count": 7})
 
 
+
+    def test_ast_dispatch_preserves_supported_subclasses(self):
+        class ExtendedBinary(ast.Binary):
+            pass
+
+        interpreter = Interpreter(output=lambda value: None)
+        expression = ExtendedBinary(ast.Literal(4), "+", ast.Literal(5))
+
+        self.assertEqual(interpreter.evaluate(expression), 9)
+
     def test_common_ast_dispatch_uses_fewer_type_checks(self):
         interpreter = Interpreter(output=lambda value: None)
         expression = ast.Binary(ast.Literal(1), "+", ast.Literal(2))
