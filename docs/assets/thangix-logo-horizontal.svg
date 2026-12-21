@@ -8,5 +8,5 @@
     <path fill="#FFFFFF" d="M94 66h18v77H94z"/>
     <path fill="#F47700" d="M126 66h22l13 22 13-22h22l-24 39 24 38h-22l-13-22-13 22h-22l24-38z"/>
   </g>
-  <text x="226" y="145" fill="#30343B" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="400" letter-spacing="-2">thang<tspan font-weight="500">IX</tspan></text>
+  <text x="226" y="145" fill="#F4F7FF" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="400" letter-spacing="-2">thang<tspan font-weight="500">IX</tspan></text>
 </svg>
