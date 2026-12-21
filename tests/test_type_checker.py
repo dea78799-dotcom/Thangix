@@ -1622,6 +1622,36 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second"), ANY)
 
 
+    def test_recursive_nested_parameter_return_invalidates_parent_collection(self):
+        source = (
+            'fn get_row(flag, matrix) {\n'
+            '  if flag { return matrix[0] } else { return get_row(true, matrix) }\n'
+            '}\n'
+            'let matrix = [[1]]\n'
+            'let row = get_row(false, matrix)\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+    def test_recursive_return_alias_with_swapped_arguments_invalidates_both_sources(self):
+        source = (
+            'fn choose(flag, first, second) {\n'
+            '  if flag { return first } else { return choose(true, second, first) }\n'
+            '}\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let result = choose(false, first, second)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+
+
 class TypeCheckerRobustnessTests(unittest.TestCase):
     def test_nested_type_error_reports_exact_statement_location(self):
         source = (
