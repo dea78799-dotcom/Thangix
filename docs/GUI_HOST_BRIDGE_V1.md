@@ -42,7 +42,7 @@ gui.run(window)
 - `gui.close(window)`: closes the window and invalidates its child widget handles.
 - `gui.run(window)`: enters the host event loop and returns after the window closes.
 
-Callback handlers must be declared zero-argument functions and passed by name. `gui.run` polls the provider until it reports that the window has closed. The API remains unavailable without an injected host provider.
+Callback handlers must be declared zero-argument functions and passed by name. `gui.run` polls the provider until it reports that the window has closed. The API requires an injected host provider; the CLI's `--gui` option injects the Tkinter provider.
 
 ## 4. Host-provider boundary
 
@@ -93,7 +93,7 @@ The provider must validate handles and reject operations on closed windows. Clos
 
 ## 8. Diagnostics
 
-- `E3016`: GUI provider is unavailable or not configured.
+- `E3016`: GUI provider is unavailable or not configured, including a missing Tk installation or graphical display.
 - `E3017`: invalid, stale, or foreign GUI handle.
 - `E3018`: invalid dimensions, text length, or resource limit.
 - `E3019`: provider operation failed.
