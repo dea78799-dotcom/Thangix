@@ -1192,6 +1192,49 @@ mod tests {
     }
 
     #[test]
+    fn lowers_mutable_locals_across_branch_merges() {
+        let mut input = program(&[
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 5),
+            (Opcode::ConstInt, 10),
+            (Opcode::StoreLocal, 0),
+            (Opcode::Jump, 7),
+            (Opcode::ConstInt, 20),
+            (Opcode::StoreLocal, 0),
+            (Opcode::LoadLocal, 0),
+            (Opcode::Halt, 0),
+        ]);
+        input.local_count = 1;
+
+        let function = build_ir(&input).unwrap();
+        assert_eq!(function.result_type, ValueType::I64);
+        assert_eq!(function.verify(), Ok(()));
+        assert_eq!(function.blocks[3].params.len(), 1);
+        assert!(matches!(
+            function.blocks[0].terminator,
+            Some(Terminator::BranchBool { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_local_read_when_only_one_branch_initializes_it() {
+        let mut input = program(&[
+            (Opcode::ConstBool, 1),
+            (Opcode::JumpIfFalse, 4),
+            (Opcode::ConstInt, 7),
+            (Opcode::StoreLocal, 0),
+            (Opcode::LoadLocal, 0),
+            (Opcode::Halt, 0),
+        ]);
+        input.local_count = 1;
+
+        assert!(matches!(
+            build_ir(&input),
+            Err(BuildError::UninitializedLocal { local: 0, .. })
+        ));
+    }
+
+    #[test]
     fn rejects_unreachable_bytecode_blocks() {
         assert!(matches!(
             build_ir(&program(&[
