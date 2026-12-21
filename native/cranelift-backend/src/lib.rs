@@ -212,10 +212,12 @@ fn elf_section_header_field_offset(
         .checked_mul(64)
         .and_then(|value| table_offset.checked_add(value))
         .and_then(|value| value.checked_add(field_offset))
-        .ok_or_else(|| BackendError::InvalidArtifact("ELF section-header field offset overflow".to_owned()))?;
-    let end = offset
-        .checked_add(field_size)
-        .ok_or_else(|| BackendError::InvalidArtifact("ELF section-header field size overflow".to_owned()))?;
+        .ok_or_else(|| {
+            BackendError::InvalidArtifact("ELF section-header field offset overflow".to_owned())
+        })?;
+    let end = offset.checked_add(field_size).ok_or_else(|| {
+        BackendError::InvalidArtifact("ELF section-header field size overflow".to_owned())
+    })?;
     if end > bytes.len() {
         return Err(BackendError::InvalidArtifact(
             "ELF section-header field is outside the object".to_owned(),
@@ -565,7 +567,9 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
         .filter(|symbol| symbol.scope() == SymbolScope::Compilation)
         .count();
     let first_global_symbol = u32::try_from(local_symbol_count + 1).map_err(|_| {
-        BackendError::InvalidArtifact("ELF local symbol count exceeds the supported range".to_owned())
+        BackendError::InvalidArtifact(
+            "ELF local symbol count exceeds the supported range".to_owned(),
+        )
     })?;
 
     if elf_section_header_u32(bytes, symtab_index, 40)? != strtab_index as u32
@@ -585,7 +589,8 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
             || elf_section_header_u64(bytes, rela_index, 56)? != 24
         {
             return Err(BackendError::InvalidArtifact(
-                "ELF relocation section has invalid symbol-table linkage or entry metadata".to_owned(),
+                "ELF relocation section has invalid symbol-table linkage or entry metadata"
+                    .to_owned(),
             ));
         }
     }
