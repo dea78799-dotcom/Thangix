@@ -42,10 +42,9 @@ jobs:
         run: rustc -Vv
       - name: Verify committed lockfile
         run: test -s native/backend-spike/Cargo.lock
-      - name: Verify native parity linker on x86-64 host
-        if: matrix.label == 'x86_64-host'
+      - name: Verify native parity compiler on build host
         run: cc --version
-      - name: Test object emitter with locked dependencies
+      - name: Test object emission and native VM parity with locked dependencies
         run: cargo test --manifest-path native/backend-spike/Cargo.toml --locked
       - name: Emit x86-64 ELF object with locked dependencies
         run: cargo run --manifest-path native/backend-spike/Cargo.toml --locked -- native/backend-spike/target/thangix-x86_64-linux.o
