@@ -170,5 +170,22 @@ class RuntimeContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
 
 
+
+    def test_numeric_array_update_avoids_revalidating_the_entire_graph(self):
+        class ScalarUpdateInterpreter(Interpreter):
+            @classmethod
+            def _validate_value(cls, value, additional_items=()):
+                if isinstance(value, (list, dict)):
+                    raise AssertionError("scalar replacement must not rescan the collection")
+                return super()._validate_value(value, additional_items)
+
+        interpreter = ScalarUpdateInterpreter(output=lambda value: None)
+        interpreter.env.define("values", [1, 2, 3])
+        program = Parser(Lexer("values[1] = 9").tokenize()).parse()
+
+        interpreter.run(program)
+
+        self.assertEqual(interpreter.env.get("values"), [1, 9, 3])
+
 if __name__ == "__main__":
     unittest.main()
