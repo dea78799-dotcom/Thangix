@@ -286,9 +286,8 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
             'let alias = values\n'
             'mutate(values)'
         ).tokenize()).parse())
-        expected = union_of(INT, STRING)
-        self.assertEqual(checker.scope.get("values"), array_of(expected))
-        self.assertEqual(checker.scope.get("alias"), array_of(expected))
+        self.assertIs(checker.scope.get("values"), ANY)
+        self.assertIs(checker.scope.get("alias"), ANY)
 
     def test_forwarded_function_mutation_effect_invalidates_caller_aliases(self):
         source = (
@@ -1805,8 +1804,9 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
-        self.assertIs(checker.scope.get("values"), ANY)
-        self.assertIs(checker.scope.get("alias"), ANY)
+        expected = union_of(INT, STRING)
+        self.assertEqual(checker.scope.get("values"), array_of(expected))
+        self.assertEqual(checker.scope.get("alias"), array_of(expected))
 
 
 if __name__ == "__main__":
