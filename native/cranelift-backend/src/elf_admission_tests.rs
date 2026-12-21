@@ -583,7 +583,6 @@ fn admission_rejects_forbidden_elf_section_types() {
     }
 }
 
-
 fn mutate_section_header_u32(
     bytes: &mut [u8],
     section_name: &str,
