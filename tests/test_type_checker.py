@@ -1652,6 +1652,30 @@ class ExpressionTypeInferenceTests(unittest.TestCase):
         self.assertIs(checker.scope.get("second"), ANY)
 
 
+    def test_recursive_alias_summaries_converge_across_three_function_cycle(self):
+        source = (
+            'fn alpha(flag, first, second, third) {\\n'
+            '  if flag { return first } else { return beta(true, second, third, first) }\\n'
+            '}\\n'
+            'fn beta(flag, first, second, third) {\\n'
+            '  if flag { return second } else { return gamma(true, third, first, second) }\\n'
+            '}\\n'
+            'fn gamma(flag, first, second, third) {\\n'
+            '  if flag { return third } else { return alpha(true, first, second, third) }\\n'
+            '}\\n'
+            'let first = [1]\\n'
+            'let second = [2]\\n'
+            'let third = [3]\\n'
+            'let result = alpha(false, first, second, third)\\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("third"), ANY)
+
+
 class TypeCheckerRobustnessTests(unittest.TestCase):
     def test_nested_type_error_reports_exact_statement_location(self):
         source = (
