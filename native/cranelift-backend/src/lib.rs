@@ -195,7 +195,6 @@ fn preflight_elf_header(bytes: &[u8]) -> Result<(), BackendError> {
     Ok(())
 }
 
-
 fn elf_section_header_field_offset(
     bytes: &[u8],
     section_index: usize,
@@ -207,7 +206,9 @@ fn elf_section_header_field_offset(
             .try_into()
             .expect("preflight validates the ELF section-table offset"),
     ))
-    .map_err(|_| BackendError::InvalidArtifact("ELF section-table offset is not addressable".to_owned()))?;
+    .map_err(|_| {
+        BackendError::InvalidArtifact("ELF section-table offset is not addressable".to_owned())
+    })?;
     let offset = section_index
         .checked_mul(64)
         .and_then(|value| table_offset.checked_add(value))
