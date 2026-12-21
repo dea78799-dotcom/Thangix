@@ -20,6 +20,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackendError {
     InvalidModule(String),
+    InvalidBytecode(String),
     UnsupportedTarget(String),
     Backend(String),
     InvalidArtifact(String),
@@ -51,6 +52,24 @@ impl ObjectArtifact {
     pub fn into_bytes(self) -> Vec<u8> {
         self.bytes
     }
+}
+
+/// Decode THXB v1 bytecode, build verified core IR, and emit a relocatable ELF object.
+///
+/// This is the supported native compilation path for the current bytecode frontend.
+/// It deliberately does not execute the artifact or alter the VM runtime path.
+pub fn emit_bytecode_object(
+    bytecode: &[u8],
+    target_triple: &str,
+) -> Result<ObjectArtifact, BackendError> {
+    let decoded = thangix_core::bytecode::decode_program(bytecode)
+        .map_err(|error| BackendError::InvalidBytecode(error.to_string()))?;
+    let function = thangix_core::ir_builder::build_ir(&decoded)
+        .map_err(|error| BackendError::InvalidBytecode(error.to_string()))?;
+    let module = ir::Module {
+        functions: vec![function],
+    };
+    emit_object(&module, target_triple)
 }
 
 /// Verify a complete core IR module and emit a relocatable ELF object.
