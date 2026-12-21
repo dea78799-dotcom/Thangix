@@ -175,8 +175,8 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_self_recursive_function_is_reported_as_recursive(self):
         order, recursive = self.plan(
-            "fn self_call() { return self_call() }\\n"
-            "fn independent() { return 1 }\\n"
+            "fn self_call() { return self_call() }\n"
+            "fn independent() { return 1 }\n"
         )
 
         self.assertEqual(order, [0, 1])
@@ -184,12 +184,12 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_multiple_sccs_are_ordered_before_their_callers(self):
         source = (
-            "fn alpha() { return beta() }\\n"
-            "fn beta() { return alpha() }\\n"
-            "fn gamma() { return delta() }\\n"
-            "fn delta() { return gamma() }\\n"
-            "fn combine() { return alpha() + gamma() }\\n"
-            "fn independent() { return 1 }\\n"
+            "fn alpha() { return beta() }\n"
+            "fn beta() { return alpha() }\n"
+            "fn gamma() { return delta() }\n"
+            "fn delta() { return gamma() }\n"
+            "fn combine() { return alpha() + gamma() }\n"
+            "fn independent() { return 1 }\n"
         )
         order, recursive = self.plan(source)
 
@@ -198,9 +198,9 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
 
     def test_dependency_order_is_stable_for_disconnected_components(self):
         source = (
-            "fn caller() { return helper() }\\n"
-            "fn helper() { return 1 }\\n"
-            "fn independent() { return 2 }\\n"
+            "fn caller() { return helper() }\n"
+            "fn helper() { return 1 }\n"
+            "fn independent() { return 2 }\n"
         )
 
         results = [self.plan(source) for _ in range(5)]
