@@ -2,12 +2,13 @@ use std::fs;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use thangix_cranelift_backend::{BackendError, ENTRY_SYMBOL, emit_object};
 use thangix_core::ir::{
     BasicBlock, BlockId, Function, FunctionId, Instruction, InstructionKind, Module, Terminator,
     ValueId, ValueType,
 };
 use thangix_core::vm::{self, Value};
+
+use thangix_cranelift_backend::{BackendError, ENTRY_SYMBOL, emit_object};
 
 static NEXT_DIRECTORY_ID: AtomicU64 = AtomicU64::new(0);
 
