@@ -71,7 +71,10 @@ fn thxb_branch_program(condition: bool) -> Vec<u8> {
     bytes.extend_from_slice(&6_u32.to_le_bytes());
     bytes.extend_from_slice(&0_u32.to_le_bytes());
     for (opcode, operand) in [
-        (thangix_core::vm::Opcode::ConstBool as u8, i64::from(condition)),
+        (
+            thangix_core::vm::Opcode::ConstBool as u8,
+            i64::from(condition),
+        ),
         (thangix_core::vm::Opcode::JumpIfFalse as u8, 4_i64),
         (thangix_core::vm::Opcode::ConstInt as u8, 42_i64),
         (thangix_core::vm::Opcode::Jump as u8, 5_i64),
@@ -306,13 +309,8 @@ fn thxb_control_flow_compiles_to_native_and_matches_vm() {
         let module = Module {
             functions: vec![ir],
         };
-        let vm_result = vm::execute_module(
-            &module,
-            FunctionId(0),
-            &[],
-            vm::DEFAULT_MAX_STEPS,
-        )
-        .expect("core VM executes branching IR");
+        let vm_result = vm::execute_module(&module, FunctionId(0), &[], vm::DEFAULT_MAX_STEPS)
+            .expect("core VM executes branching IR");
         assert_eq!(vm_result.value, Some(Value::Int(expected)));
 
         let artifact = emit_bytecode_object(&bytecode, target)
