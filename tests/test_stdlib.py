@@ -445,10 +445,6 @@ class StandardLibraryTests(unittest.TestCase):
             self.execute("import string\nstring.upper(42)")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_system_exposes_host_metadata_and_memory(self):
         output = self.execute(
             'import system\n'
@@ -510,3 +506,6 @@ if __name__ == "__main__":
             with self.subTest(value=value):
                 with self.assertRaisesRegex(RuntimeErrorThangix, "between 0 and 60"):
                     self.execute(f"import time\ntime.sleep({value})")
+
+if __name__ == "__main__":
+    unittest.main()
