@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 224" role="img" aria-labelledby="title">
+  <title id="title">Thangix</title>
+  <g transform="translate(0 4)">
+    <path fill="#2167B2" d="M100 8 188 58v100l-88 50-88-50V58z"/>
+    <path fill="#0A2340" d="M100 8 12 58v100l88-50z"/>
+    <path fill="#2B78C7" d="m12 158 88-50 88 50-88 50z"/>
+    <path fill="#FFFFFF" d="M31 66h58L78 82H63v61H43V82H21z"/>
+    <path fill="#FFFFFF" d="M94 66h18v77H94z"/>
+    <path fill="#F47700" d="M126 66h22l13 22 13-22h22l-24 39 24 38h-22l-13-22-13 22h-22l24-38z"/>
+  </g>
+  <text x="226" y="145" fill="#30343B" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="400" letter-spacing="-2">thang<tspan font-weight="500">IX</tspan></text>
+</svg>
