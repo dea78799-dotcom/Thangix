@@ -251,10 +251,22 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
             _ => unreachable!("supported machine checked above"),
         };
 
+    let text_section = file.section_by_name(".text").ok_or_else(|| {
+        BackendError::InvalidArtifact("ELF object is missing its .text section".to_owned())
+    })?;
+    if text_section.kind() != object::SectionKind::Text {
+        return Err(BackendError::InvalidArtifact(
+            "ELF .text section has an unexpected section kind".to_owned(),
+        ));
+    }
+    let text_section_index = text_section.index();
+
     let mut section_count = 0_usize;
     let mut symbol_count = 0_usize;
     let mut relocation_count = 0_usize;
     let mut entry_symbol_count = 0_usize;
+    let mut file_symbol_count = 0_usize;
+    let mut seen_symbol_names = std::collections::HashSet::new();
 
     for section in file.sections() {
         section_count += 1;
@@ -360,18 +372,36 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
                 "undefined or weak ELF symbols are not admitted".to_owned(),
             ));
         }
+        let name = symbol.name().map_err(|error| {
+            BackendError::InvalidArtifact(format!("invalid ELF symbol name: {error}"))
+        })?;
+        if !seen_symbol_names.insert(name.to_owned()) {
+            return Err(BackendError::InvalidArtifact(
+                "ELF contains duplicate symbol names".to_owned(),
+            ));
+        }
 
         match symbol.kind() {
-            SymbolKind::File => {}
-            SymbolKind::Text => {
-                if !symbol.is_definition() {
+            SymbolKind::File => {
+                if name != "thangix_native_backend"
+                    || symbol.scope() != SymbolScope::Compilation
+                    || symbol.section() != SymbolSection::None
+                {
                     return Err(BackendError::InvalidArtifact(
-                        "ELF text symbol is not a definition".to_owned(),
+                        "ELF file symbol is outside the backend identity allowlist".to_owned(),
                     ));
                 }
-                let name = symbol.name().map_err(|error| {
-                    BackendError::InvalidArtifact(format!("invalid ELF symbol name: {error}"))
-                })?;
+                file_symbol_count += 1;
+            }
+            SymbolKind::Text => {
+                if !symbol.is_definition()
+                    || symbol.size() == 0
+                    || symbol.section() != SymbolSection::Section(text_section_index)
+                {
+                    return Err(BackendError::InvalidArtifact(
+                        "ELF text symbol is not a definition in the .text section".to_owned(),
+                    ));
+                }
                 match name {
                     ENTRY_SYMBOL if symbol.scope() == SymbolScope::Dynamic => {
                         entry_symbol_count += 1;
@@ -396,9 +426,9 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
         }
     }
 
-    if entry_symbol_count != 1 {
+    if entry_symbol_count != 1 || file_symbol_count != 1 {
         return Err(BackendError::InvalidArtifact(
-            "ELF object must define exactly one exported Thangix entry symbol".to_owned(),
+            "ELF object must define one exported entry and one backend file symbol".to_owned(),
         ));
     }
 
