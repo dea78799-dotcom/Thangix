@@ -65,8 +65,11 @@ fn python_source_cli_builds_a_native_object_end_to_end() {
     let directory = TestDirectory::new();
     let source_path = directory.0.join("answer.thx");
     let output_path = directory.0.join("answer.o");
-    fs::write(&source_path, "let total = 40\ntotal = total + 2\ntotal * 1\n")
-        .expect("write Thangix source");
+    fs::write(
+        &source_path,
+        "let total = 40\ntotal = total + 2\ntotal * 1\n",
+    )
+    .expect("write Thangix source");
 
     let repository_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let result = Command::new("python3")
