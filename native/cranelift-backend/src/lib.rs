@@ -304,27 +304,27 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
         let expected_section = match section_name {
             ".text" => {
                 text_section_count += 1;
-                (1_u32, object::elf::SHF_ALLOC | object::elf::SHF_EXECINSTR)
+                (object::elf::SectionType(1), object::elf::SHF_ALLOC | object::elf::SHF_EXECINSTR)
             }
             ".note.GNU-stack" => {
                 stack_note_count += 1;
-                (1_u32, object::elf::SectionFlags(0))
+                (object::elf::SectionType(1), object::elf::SectionFlags(0))
             }
             ".rela.text" => {
                 rela_text_count += 1;
-                (4_u32, object::elf::SectionFlags(0x40))
+                (object::elf::SectionType(4), object::elf::SectionFlags(0x40))
             }
             ".symtab" => {
                 symtab_count += 1;
-                (2_u32, object::elf::SectionFlags(0))
+                (object::elf::SectionType(2), object::elf::SectionFlags(0))
             }
             ".strtab" => {
                 strtab_count += 1;
-                (3_u32, object::elf::SectionFlags(0))
+                (object::elf::SectionType(3), object::elf::SectionFlags(0))
             }
             ".shstrtab" => {
                 shstrtab_count += 1;
-                (3_u32, 0_u64)
+                (object::elf::SectionType(3), 0_u64)
             }
             _ => {
                 return Err(BackendError::InvalidArtifact(
