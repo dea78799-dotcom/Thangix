@@ -37,10 +37,16 @@ class TkinterGUIProvider(GUIProvider):
 
     def _ensure_root(self, toolkit):
         if self._root is None:
+            root = None
             try:
                 root = toolkit.Tk()
                 root.withdraw()
             except Exception:
+                if root is not None:
+                    try:
+                        root.destroy()
+                    except Exception:
+                        pass
                 raise GUIProviderUnavailable() from None
             self._root = root
         return self._root
@@ -87,10 +93,14 @@ class TkinterGUIProvider(GUIProvider):
             "closed": False,
             "widgets": [],
         }
-        window.protocol(
-            "WM_DELETE_WINDOW",
-            lambda window_handle=handle: self._request_close(window_handle),
-        )
+        try:
+            window.protocol(
+                "WM_DELETE_WINDOW",
+                lambda window_handle=handle: self._request_close(window_handle),
+            )
+        except Exception:
+            self._destroy_window(handle)
+            raise
         return handle
 
     def add_label(self, window_handle, text):
