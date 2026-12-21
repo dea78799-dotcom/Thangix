@@ -42,9 +42,8 @@ fn manifest_records_artifact_identity_and_supported_abi_version() {
 fn manifest_rejects_artifact_byte_corruption() {
     let artifact = artifact();
     let manifest = ArtifactManifest::new(&artifact, AbiVersion::new(1, 0));
-    let mut corrupted = artifact.clone();
-    let last = corrupted.bytes().len() - 1;
-    let mut bytes = corrupted.into_bytes();
+    let last = artifact.bytes().len() - 1;
+    let mut bytes = artifact.bytes().to_vec();
     bytes[last] ^= 0x01;
     let target = artifact.target_triple();
 
