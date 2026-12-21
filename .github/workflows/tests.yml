@@ -10,7 +10,7 @@ on:
       - "examples/**"
       - ".github/workflows/tests.yml"
   pull_request:
-    branches: [main, perf/scalar-index-update-bench-20261221]
+    branches: [main, feat/benchmark-baseline-main-20261221, perf/scalar-index-update-bench-20261221]
     paths:
       - "thangix/**"
       - "tests/**"
