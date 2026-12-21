@@ -109,6 +109,10 @@ class StandardLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid Base64"):
             self.execute('import crypto\ncrypto.base64_decode("not base64!")')
 
+    def test_crypto_base64_rejects_non_utf8_content(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "valid UTF-8"):
+            self.execute('import crypto\\ncrypto.base64_decode("/w==")')
+
     def test_crypto_hex_round_trip(self):
         self.assertEqual(
             self.execute(
