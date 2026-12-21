@@ -1,9 +1,14 @@
+import base64
+import binascii
 import datetime
+import hashlib
+import hmac
 import json
 import math
 import platform
 from pathlib import Path, PureWindowsPath
 import random
+import secrets
 import time
 
 
@@ -183,6 +188,150 @@ def _random(name, args):
     raise StandardLibraryError(f"Unknown random function '{name}'", code="E3001", hint="Check the random module API for supported functions.")
 
 
+
+def _crypto(name, args):
+    arities = {
+        "token": (0, 1),
+        "base64_encode": 1,
+        "base64_decode": 1,
+        "hex_encode": 1,
+        "hex_decode": 1,
+        "sha256": 1,
+        "hmac_sha256": 2,
+        "verify_hmac": 3,
+    }
+    if name not in arities:
+        raise StandardLibraryError(
+            f"Unknown crypto function '{name}'",
+            code="E3001",
+            hint="Check the crypto module API for supported functions.",
+        )
+    expected = arities[name]
+    _arity(f"crypto.{name}", args, *expected) if isinstance(expected, tuple) else _arity(
+        f"crypto.{name}", args, expected
+    )
+
+    if name == "token":
+        length = args[0] if args else 32
+        if type(length) is not int or not 16 <= length <= 64:
+            raise StandardLibraryError(
+                "crypto.token() byte length must be an integer from 16 to 64",
+                code="E3004",
+                hint="Pass a secure token entropy length between 16 and 64 bytes.",
+            )
+        return secrets.token_urlsafe(length)
+
+    for value in args:
+        _string(f"crypto.{name}", value)
+        if len(value.encode("utf-8")) > MAX_STRING_LENGTH:
+            raise StandardLibraryError(
+                f"crypto.{name}() input exceeds 1000000 UTF-8 byte limit",
+                code="E3009",
+                hint="Keep each text input at or below 1000000 UTF-8 bytes.",
+            )
+
+    if name == "base64_encode":
+        result = base64.b64encode(args[0].encode("utf-8")).decode("ascii")
+        if len(result) > MAX_STRING_LENGTH:
+            raise StandardLibraryError(
+                "crypto.base64_encode() result exceeds 1000000 character limit",
+                code="E3009",
+                hint="Use input text small enough for the encoded result to stay within 1000000 characters.",
+            )
+        return result
+
+    if name == "base64_decode":
+        try:
+            decoded = base64.b64decode(args[0].encode("ascii"), validate=True)
+            if len(decoded) > MAX_STRING_LENGTH:
+                raise StandardLibraryError(
+                    "crypto.base64_decode() result exceeds 1000000 byte limit",
+                    code="E3009",
+                    hint="Keep the decoded text at or below 1000000 bytes.",
+                )
+            return decoded.decode("utf-8")
+        except UnicodeDecodeError:
+            raise StandardLibraryError(
+                "crypto.base64_decode(): decoded content must be valid UTF-8",
+                code="E3004",
+                hint="Pass Base64 data that decodes to UTF-8 text.",
+            ) from None
+        except (UnicodeEncodeError, binascii.Error, ValueError):
+            raise StandardLibraryError(
+                "crypto.base64_decode(): invalid Base64",
+                code="E3004",
+                hint="Pass valid standard Base64 text.",
+            ) from None
+
+    if name == "hex_encode":
+        result = args[0].encode("utf-8").hex()
+        if len(result) > MAX_STRING_LENGTH:
+            raise StandardLibraryError(
+                "crypto.hex_encode() result exceeds 1000000 character limit",
+                code="E3009",
+                hint="Use input text small enough for the encoded result to stay within 1000000 characters.",
+            )
+        return result
+
+    if name == "hex_decode":
+        try:
+            decoded = binascii.unhexlify(args[0])
+            if len(decoded) > MAX_STRING_LENGTH:
+                raise StandardLibraryError(
+                    "crypto.hex_decode() result exceeds 1000000 byte limit",
+                    code="E3009",
+                    hint="Keep the decoded text at or below 1000000 bytes.",
+                )
+            return decoded.decode("utf-8")
+        except UnicodeDecodeError:
+            raise StandardLibraryError(
+                "crypto.hex_decode(): decoded content must be valid UTF-8",
+                code="E3004",
+                hint="Pass hexadecimal data that decodes to UTF-8 text.",
+            ) from None
+        except (binascii.Error, ValueError):
+            raise StandardLibraryError(
+                "crypto.hex_decode(): invalid hexadecimal text",
+                code="E3004",
+                hint="Pass an even-length string containing only hexadecimal characters.",
+            ) from None
+
+    if name == "sha256":
+        return hashlib.sha256(args[0].encode("utf-8")).hexdigest()
+
+    if name == "hmac_sha256":
+        message, key = args
+        if not key:
+            raise StandardLibraryError(
+                "crypto.hmac_sha256() key cannot be empty",
+                code="E3004",
+                hint="Use a non-empty secret key for HMAC authentication.",
+            )
+        return hmac.new(
+            key.encode("utf-8"),
+            message.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+
+    message, key, signature = args
+    if not key:
+        raise StandardLibraryError(
+            "crypto.verify_hmac() key cannot be empty",
+            code="E3004",
+            hint="Use the same non-empty secret key that created the HMAC tag.",
+        )
+    if len(signature) != 64 or any(
+        character not in "0123456789abcdefABCDEF" for character in signature
+    ):
+        return False
+    expected = hmac.new(
+        key.encode("utf-8"),
+        message.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature.lower())
+
+
 def _reject_json_constant(value):
     raise ValueError(value)
 
@@ -265,6 +414,7 @@ MODULES = {
     "json": (_json, {}),
     "time": (_time, {}),
     "collections": (_collections, {}),
+    "crypto": (_crypto, {}),
     "system": (None, {
         "name": platform.system(),
         "version": platform.python_version(),

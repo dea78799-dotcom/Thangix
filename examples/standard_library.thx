@@ -12,3 +12,16 @@ print("Average input count:", list.len(scores))
 print("Unique scores:", collections.unique(scores))
 print("Square root of 144:", math.sqrt(144))
 print(string.upper("thangix standard library"))
+
+import crypto
+
+let token = crypto.token()
+let encoded = crypto.base64_encode("thangix_xin_chao")
+let digest = crypto.sha256("thangix_xin_chao")
+let signature = crypto.hmac_sha256("thangix_xin_chao", "keep-this-key-secret")
+
+print("Token:", token)
+print("Base64:", encoded)
+print("Decoded:", crypto.base64_decode(encoded))
+print("SHA-256:", digest)
+print("HMAC valid:", crypto.verify_hmac("thangix_xin_chao", "keep-this-key-secret", signature))
