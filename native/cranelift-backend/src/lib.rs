@@ -143,3 +143,7 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "elf_admission_tests.rs"]
+mod elf_admission_tests;
