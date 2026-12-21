@@ -70,3 +70,5 @@ jobs:
         run: python -m thangix examples/standard_library.thx
       - name: Run Language example
         run: python -m thangix examples/language.thx
+      - name: Run system tools example
+        run: python -m thangix examples/system_tools.thx
