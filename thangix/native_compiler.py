@@ -106,6 +106,10 @@ class AstBytecodeCompiler:
 
             raise CompileError(f"Unsupported native statement: {type(statement).__name__}")
 
+        if self._locals and any(
+            item.opcode in (JUMP, JUMP_IF_FALSE) for item in self._code
+        ):
+            raise CompileError("Native v1 does not support short-circuit control flow with local variables")
         self._code.append(Instruction(HALT))
         return CompiledExpression(tuple(self._code), result_type, len(self._locals))
 
