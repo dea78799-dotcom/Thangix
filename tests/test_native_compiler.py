@@ -34,7 +34,7 @@ class NativeCompilerTests(unittest.TestCase):
         )
 
     def test_compiles_short_circuit_control_flow_with_locals(self):
-        program = Parser(Lexer("let flag = true and false\\nflag\\n").tokenize()).parse()
+        program = Parser(Lexer("let flag = true and false\nflag\n").tokenize()).parse()
         compiled = compile_program(program)
         self.assertEqual(compiled.local_count, 1)
         self.assertEqual(compiled.result_type, "bool")
@@ -107,13 +107,13 @@ class NativeCompilerTests(unittest.TestCase):
 
     def test_compiles_if_else_with_mutable_local_and_merge(self):
         program = Parser(Lexer(
-            "let value = 0\\n"
-            "if value < 3 {\\n"
-            "value = value + 1\\n"
-            "} else {\\n"
-            "value = 9\\n"
-            "}\\n"
-            "value\\n"
+            "let value = 0\n"
+            "if value < 3 {\n"
+            "value = value + 1\n"
+            "} else {\n"
+            "value = 9\n"
+            "}\n"
+            "value\n"
         ).tokenize()).parse()
         compiled = compile_program(program)
         code = compiled.instructions
@@ -130,11 +130,11 @@ class NativeCompilerTests(unittest.TestCase):
 
     def test_compiles_while_loop_with_loop_carried_mutable_local(self):
         program = Parser(Lexer(
-            "let count = 0\\n"
-            "while count < 3 {\\n"
-            "count = count + 1\\n"
-            "}\\n"
-            "count\\n"
+            "let count = 0\n"
+            "while count < 3 {\n"
+            "count = count + 1\n"
+            "}\n"
+            "count\n"
         ).tokenize()).parse()
         compiled = compile_program(program)
         code = compiled.instructions
