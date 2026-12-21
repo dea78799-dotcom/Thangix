@@ -35,20 +35,101 @@ def _iter_nodes(root):
         stack.extend(reversed(children))
 
 
-def _shadowed_names(function):
-    shadowed = set(function.parameters)
-    for node in _iter_nodes(function.body):
-        if isinstance(node, (ast.Let, ast.Assign, ast.Import)):
+def _scoped_dependencies(function, builtins, method_receiver):
+    def expression_dependencies(expression, shadowed, assigned):
+        if expression is None:
+            return
+        for node in _iter_nodes(expression):
+            if isinstance(node, ast.Call):
+                if (
+                    node.name not in builtins
+                    and node.name not in shadowed
+                    and node.name not in assigned
+                ):
+                    yield node.name
+            elif (
+                method_receiver is not None
+                and isinstance(node, ast.MethodCall)
+                and isinstance(node.object, ast.Variable)
+                and node.object.name == method_receiver
+                and method_receiver not in shadowed
+                and method_receiver not in assigned
+            ):
+                yield node.name
+
+    def visit_block(block, inherited, inherited_assigned):
+        shadowed = set(inherited)
+        assigned = set(inherited_assigned)
+        # These declarations are registered before the block's let/assign
+        # pre-scan, so they shadow outer names in every initializer.
+        for wrapped in block.statements:
+            declaration = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            if isinstance(declaration, (ast.Import, ast.Function, ast.Struct)):
+                shadowed.add(declaration.name)
+
+        # TypeChecker pre-scans direct let/assign statements before inferring
+        # functions in this block. Let initializers see only earlier lets;
+        # function bodies and other statements see every direct let binding.
+        scan_shadowed = set(shadowed)
+        for wrapped in block.statements:
+            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            if isinstance(node, ast.Let):
+                yield from expression_dependencies(node.initializer, scan_shadowed, assigned)
+                scan_shadowed.add(node.name)
+            elif isinstance(node, ast.Assign):
+                yield from expression_dependencies(node.value, scan_shadowed, assigned)
+                if node.name not in scan_shadowed:
+                    assigned.add(node.name)
+        shadowed.update(scan_shadowed)
+
+        for wrapped in block.statements:
+            node = wrapped.statement if isinstance(wrapped, ast.Located) else wrapped
+            yield from visit_statement(node, shadowed, assigned)
+        return
+
+    def visit_statement(node, shadowed, assigned):
+        if isinstance(node, ast.Block):
+            yield from visit_block(node, shadowed, assigned)
+        elif isinstance(node, ast.Let):
             shadowed.add(node.name)
+        elif isinstance(node, ast.Assign):
+            if node.name not in shadowed:
+                assigned.add(node.name)
+        elif isinstance(node, ast.Import):
+            shadowed.add(node.name)
+        elif isinstance(node, (ast.Function, ast.Struct)):
+            shadowed.add(node.name)
+        elif isinstance(node, ast.If):
+            yield from expression_dependencies(node.condition, shadowed, assigned)
+            yield from visit_block(node.then_branch, shadowed, assigned)
+            if node.else_branch is not None:
+                yield from visit_block(node.else_branch, shadowed, assigned)
+        elif isinstance(node, ast.While):
+            yield from expression_dependencies(node.condition, shadowed, assigned)
+            yield from visit_block(node.body, shadowed, assigned)
         elif isinstance(node, ast.For):
-            shadowed.add(node.name)
+            yield from expression_dependencies(node.iterable, shadowed, assigned)
+            loop_scope = set(shadowed)
+            loop_scope.add(node.name)
+            yield from visit_block(node.body, loop_scope, assigned)
         elif isinstance(node, ast.TryCatch):
-            shadowed.add(node.catch_name)
-        elif isinstance(node, ast.Function):
-            shadowed.add(node.name)
-        elif isinstance(node, ast.Struct):
-            shadowed.add(node.name)
-    return shadowed
+            yield from visit_block(node.try_branch, shadowed, assigned)
+            catch_scope = set(shadowed)
+            catch_scope.add(node.catch_name)
+            yield from visit_block(node.catch_branch, catch_scope, assigned)
+        elif isinstance(node, ast.Set):
+            yield from expression_dependencies(node.object, shadowed, assigned)
+            yield from expression_dependencies(node.value, shadowed, assigned)
+        elif isinstance(node, ast.IndexAssign):
+            yield from expression_dependencies(node.collection, shadowed, assigned)
+            yield from expression_dependencies(node.index, shadowed, assigned)
+            yield from expression_dependencies(node.value, shadowed, assigned)
+        elif isinstance(node, ast.ExpressionStatement):
+            yield from expression_dependencies(node.expression, shadowed, assigned)
+        elif isinstance(node, (ast.Return, ast.Throw)):
+            yield from expression_dependencies(node.value, shadowed, assigned)
+
+    yield from visit_block(function.body, set(function.parameters), set())
 
 
 def function_dependency_plan(functions, builtins, *, method_receiver=None):
@@ -70,22 +151,9 @@ def function_dependency_plan(functions, builtins, *, method_receiver=None):
     reverse = [set() for _ in functions]
 
     for index, (_, declaration) in enumerate(functions):
-        shadowed = _shadowed_names(declaration)
-        for node in _iter_nodes(declaration.body):
-            if isinstance(node, ast.Call):
-                target_name = node.name
-                if target_name in builtins or target_name in shadowed:
-                    continue
-            elif (
-                method_receiver is not None
-                and isinstance(node, ast.MethodCall)
-                and isinstance(node.object, ast.Variable)
-                and node.object.name == method_receiver
-                and method_receiver not in shadowed
-            ):
-                target_name = node.name
-            else:
-                continue
+        for target_name in _scoped_dependencies(
+            declaration, builtins, method_receiver
+        ):
             target = name_to_index.get(target_name)
             if target is None:
                 continue
