@@ -1966,6 +1966,83 @@ class TypeChecker:
             self._active_return_aliases = previous_aliases
             self.scope = previous
 
+    def _snapshot_return_alias_state(self):
+        state = {}
+        scope = self.scope
+        while scope is not None:
+            state[scope] = {
+                "aliases": dict(scope.binding_alias_sources),
+                "function_aliases": dict(scope.function_return_aliases),
+                "collections": dict(scope.collection_ids),
+            }
+            scope = scope.parent
+        return state
+
+    def _restore_return_alias_state(self, state):
+        for scope, values in state.items():
+            scope.binding_alias_sources = dict(values["aliases"])
+            scope.function_return_aliases = dict(values["function_aliases"])
+            scope.collection_ids = dict(values["collections"])
+
+    @staticmethod
+    def _flatten_return_alias_sources(source, output):
+        if source[0] == "ambiguous":
+            for nested in source[1]:
+                TypeChecker._flatten_return_alias_sources(nested, output)
+        elif source not in output:
+            output.append(source)
+
+    def _merge_return_alias_states(self, *states):
+        scopes = set().union(*(set(state) for state in states))
+        for scope in scopes:
+            alias_names = set().union(*(
+                set(state.get(scope, {}).get("aliases", {}))
+                for state in states
+            ))
+            merged_aliases = {}
+            for name in alias_names:
+                sources = []
+                missing = False
+                for state in states:
+                    values = state.get(scope)
+                    aliases = values["aliases"] if values is not None else {}
+                    if name not in aliases:
+                        missing = True
+                    else:
+                        self._flatten_return_alias_sources(aliases[name], sources)
+                if missing:
+                    self._flatten_return_alias_sources(("unknown", None), sources)
+                if len(sources) == 1:
+                    merged_aliases[name] = sources[0]
+                elif sources:
+                    merged_aliases[name] = ("ambiguous", tuple(sources))
+            scope.binding_alias_sources = merged_aliases
+
+            common_function_names = set.intersection(*(
+                set(state.get(scope, {}).get("function_aliases", {}))
+                for state in states
+            )) if states else set()
+            merged_function_aliases = {}
+            for name in common_function_names:
+                summaries = [
+                    state[scope]["function_aliases"][name]
+                    for state in states
+                ]
+                if all(summary == summaries[0] for summary in summaries[1:]):
+                    merged_function_aliases[name] = summaries[0]
+            scope.function_return_aliases = merged_function_aliases
+
+            common_collection_names = set.intersection(*(
+                set(state.get(scope, {}).get("collections", {}))
+                for state in states
+            )) if states else set()
+            merged_collections = {}
+            for name in common_collection_names:
+                tokens = [state[scope]["collections"][name] for state in states]
+                if all(token is tokens[0] for token in tokens[1:]):
+                    merged_collections[name] = tokens[0]
+            scope.collection_ids = merged_collections
+
     def _collect_returns(self, block, *, create_scope=False):
         previous = self.scope
         if create_scope:
@@ -2008,14 +2085,25 @@ class TypeChecker:
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
                         self._expression(node.condition)
+                        baseline = self._snapshot_return_alias_state()
                         results.extend(self._collect_returns(node.then_branch, create_scope=True))
+                        then_state = self._snapshot_return_alias_state()
+                        self._restore_return_alias_state(baseline)
                         if node.else_branch is not None:
                             results.extend(self._collect_returns(node.else_branch, create_scope=True))
+                            else_state = self._snapshot_return_alias_state()
+                        else:
+                            else_state = baseline
+                        self._merge_return_alias_states(then_state, else_state)
                     elif isinstance(node, ast.While):
                         self._expression(node.condition)
+                        baseline = self._snapshot_return_alias_state()
                         results.extend(self._collect_returns(node.body, create_scope=True))
+                        body_state = self._snapshot_return_alias_state()
+                        self._merge_return_alias_states(baseline, body_state)
                     elif isinstance(node, ast.For):
                         iterable_type = self._expression(node.iterable)
+                        baseline = self._snapshot_return_alias_state()
                         loop_scope = TypeScope(self.scope)
                         loop_scope.define(node.name, self._iterable_item_type(iterable_type))
                         outer_scope = self.scope
@@ -2024,8 +2112,13 @@ class TypeChecker:
                             results.extend(self._collect_returns(node.body))
                         finally:
                             self.scope = outer_scope
+                        body_state = self._snapshot_return_alias_state()
+                        self._merge_return_alias_states(baseline, body_state)
                     elif isinstance(node, ast.TryCatch):
+                        baseline = self._snapshot_return_alias_state()
                         results.extend(self._collect_returns(node.try_branch, create_scope=True))
+                        try_state = self._snapshot_return_alias_state()
+                        self._restore_return_alias_state(baseline)
                         catch_scope = TypeScope(self.scope)
                         catch_scope.define(node.catch_name, ANY)
                         outer_scope = self.scope
@@ -2034,6 +2127,8 @@ class TypeChecker:
                             results.extend(self._collect_returns(node.catch_branch))
                         finally:
                             self.scope = outer_scope
+                        catch_state = self._snapshot_return_alias_state()
+                        self._merge_return_alias_states(try_state, catch_state)
                     else:
                         self._statement(node)
                     if self._statement_always_terminates(node):
