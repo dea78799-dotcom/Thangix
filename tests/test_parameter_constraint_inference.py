@@ -379,8 +379,8 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
 
     def test_recursive_parameter_constraints_propagate_through_three_function_cycle(self):
         checker = self.analyze(
-            "fn alpha(flag, value) { if flag { return beta(true, value) } else { return \"a\" } }\\n"
-            "fn beta(flag, value) { if flag { return gamma(true, value) } else { return \"b\" } }\\n"
+            "fn alpha(flag, value) { if flag { return beta(true, value) } else { return \"a\" } }\n"
+            "fn beta(flag, value) { if flag { return gamma(true, value) } else { return \"b\" } }\n"
             "fn gamma(flag, value) { if flag { return upper(value) } else { return alpha(true, value) } }"
         )
         self.assertEqual(checker.scope.get("alpha").parameters[1], STRING)
