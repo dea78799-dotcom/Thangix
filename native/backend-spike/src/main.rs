@@ -905,7 +905,7 @@ mod tests {
                         assert_eq!(native_status, 0, "{name}: status at {optimization}");
                         let expected = match result.value {
                             Some(vm::Value::Int(value)) => value,
-                            Some(vm::Value::Bool(value)) => i64::from(value),
+                            Some(vm::Value::Bool(value)) => if value { 1 } else { 0 },
                             None => -1_234_567_890_123_456_789,
                         };
                         assert_eq!(native_value, expected, "{name}: result at {optimization}");
