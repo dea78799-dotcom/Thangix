@@ -10,6 +10,10 @@ MAX_DIMENSION = 4096
 MAX_EVENTS_PER_POLL = 256
 
 
+class GUIProviderUnavailable(Exception):
+    """Raised when the host cannot initialize a desktop GUI toolkit."""
+
+
 class GUIError(Exception):
     def __init__(self, message, *, code, hint):
         super().__init__(message)
@@ -131,6 +135,12 @@ class GUIHostModule:
     def _provider_call(self, method, *arguments):
         try:
             result = method(*arguments)
+        except GUIProviderUnavailable:
+            raise GUIError(
+                "Desktop GUI is unavailable on this host",
+                code="E3016",
+                hint="Use a Python build with Tk support and run inside a graphical desktop session.",
+            ) from None
         except Exception:
             raise GUIError(
                 "GUI provider operation failed",
