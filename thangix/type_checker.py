@@ -1461,7 +1461,11 @@ class TypeChecker:
             functions[index][0] for index in recursive
         }
         try:
-            for _ in range(len(recursive) + 1):
+            alias_domain_size = sum(
+                len(functions[index][1].parameters) for index in recursive
+            )
+            max_iterations = (len(recursive) + 1) * (alias_domain_size + 1)
+            for _ in range(max_iterations):
                 changed = False
                 for index in order:
                     if index not in recursive:
