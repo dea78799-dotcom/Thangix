@@ -225,20 +225,23 @@ class Interpreter:
     def run(self, program):
         self.steps = 0
         try:
-            self.execute(program)
-        except ReturnSignal:
-            error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
-            if self.last_location is not None:
-                error.set_location(*self.last_location)
-            raise error from None
-        except ThrowSignal as signal:
-            error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
-            if signal.location is not None:
-                error.set_location(*signal.location)
-            elif self.last_location is not None:
-                error.set_location(*self.last_location)
-            error.stack_trace.extend(signal.stack_trace)
-            raise error from None
+            try:
+                self.execute(program)
+            except ReturnSignal:
+                error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
+                if self.last_location is not None:
+                    error.set_location(*self.last_location)
+                raise error from None
+            except ThrowSignal as signal:
+                error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
+                if signal.location is not None:
+                    error.set_location(*signal.location)
+                elif self.last_location is not None:
+                    error.set_location(*self.last_location)
+                error.stack_trace.extend(signal.stack_trace)
+                raise error from None
+        finally:
+            self.gui_module.close_all()
 
     def standard_library_error(self, error):
         diagnostic = RuntimeErrorThangix(
