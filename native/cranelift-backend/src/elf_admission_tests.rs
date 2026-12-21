@@ -342,7 +342,6 @@ symbol index=3 name="thangix_entry" kind=Text scope=Dynamic section=Section(Sect
     );
 }
 
-
 fn relocation_info_offset(bytes: &[u8]) -> usize {
     use object::{Object, ObjectSection};
 
@@ -444,11 +443,8 @@ fn admission_rejects_unsupported_relocation_types_on_both_architectures() {
 
 #[test]
 fn admission_rejects_undefined_internal_call_targets() {
-    let artifact = emit_object(
-        &sample_call_module(),
-        "x86_64-unknown-linux-gnu",
-    )
-    .expect("emit x86-64 call object");
+    let artifact = emit_object(&sample_call_module(), "x86_64-unknown-linux-gnu")
+        .expect("emit x86-64 call object");
     let mut bytes = artifact.bytes().to_vec();
     mutate_symbol_section_index(&mut bytes, "thangix_function_1", 0);
 
