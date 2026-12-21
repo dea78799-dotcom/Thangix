@@ -345,5 +345,36 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertIs(checker.scope.get("append").parameters[1], UNKNOWN)
 
+
+    def test_while_rebinding_keeps_possible_parameter_alias_for_mutation(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(flag, values) { let alias = values\n'
+            'while flag { alias = [] }\n'
+            'let text = string.join("", values)\n'
+            'push(alias, 1)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[1], UNKNOWN)
+
+    def test_for_rebinding_keeps_possible_parameter_alias_for_mutation(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(items, values) { let alias = values\n'
+            'for item in items { alias = [] }\n'
+            'let text = string.join("", values)\n'
+            'push(alias, 1)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[1], UNKNOWN)
+
+    def test_try_catch_merges_possible_parameter_aliases_for_mutation(self):
+        checker = self.analyze(
+            'import string\n'
+            'fn append(values) { let alias = values\n'
+            'try { alias = [] } catch (error) { alias = values }\n'
+            'let text = string.join("", values)\n'
+            'push(alias, 1)\n return text }'
+        )
+        self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
+
 if __name__ == "__main__":
     unittest.main()
