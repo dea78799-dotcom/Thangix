@@ -60,6 +60,11 @@ class StandardLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid JSON"):
             self.execute(source)
 
+    def test_json_nesting_guard_ignores_delimiters_inside_strings(self):
+        brackets = "[" * 150 + "]" * 150
+        source = 'import json\nprint(json.parse("\\\"' + brackets + '\\\""))'
+        self.assertEqual(self.execute(source), [brackets])
+
     def test_json_rejects_circular_values_cleanly(self):
         source = "import json\nlet values = []\npush(values, values)\njson.stringify(values)"
         with self.assertRaisesRegex(RuntimeErrorThangix, "unsupported value"):
