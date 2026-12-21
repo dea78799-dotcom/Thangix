@@ -133,7 +133,7 @@ class StandardLibraryTests(unittest.TestCase):
                 'import crypto\\nlet signature = crypto.hmac_sha256("message", "secret")\\nprint(signature)\\nprint(crypto.verify_hmac("message", "secret", signature))\\nprint(crypto.verify_hmac("changed", "secret", signature))'
             ),
             [
-                "8b7d1a3187ab355dc31bc683aaa71ab6",
+                "8b5f48702995c1598c573db1e21866a9b825d4a794d169d7060a03605796360b",
                 "true",
                 "false",
             ],
