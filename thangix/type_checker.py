@@ -1561,6 +1561,37 @@ class TypeChecker:
                         changed = True
                 if not changed:
                     break
+
+            for _ in range(len(recursive) + 1):
+                aliases_changed = False
+                for index in order:
+                    if index not in recursive:
+                        continue
+                    name, declaration = methods[index]
+                    self._infer_return_type(
+                        declaration,
+                        method=True,
+                        struct_name=struct_name,
+                    )
+                    alias_summary = self._last_return_alias_summary
+                    key = (struct_name, name)
+                    if alias_summary is None:
+                        continue
+                    previous_alias_summary = self._method_return_aliases.get(key)
+                    alias_sources = []
+                    for summary in (previous_alias_summary, alias_summary):
+                        if summary is not None:
+                            self._flatten_return_alias_sources(summary, alias_sources)
+                    merged_alias_summary = (
+                        alias_sources[0]
+                        if len(alias_sources) == 1
+                        else ("ambiguous", tuple(alias_sources))
+                    )
+                    if merged_alias_summary != previous_alias_summary:
+                        self._method_return_aliases[key] = merged_alias_summary
+                        aliases_changed = True
+                if not aliases_changed:
+                    break
         finally:
             self._recursive_method_names = previous_names
             self._recursive_method_struct = previous_struct
