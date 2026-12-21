@@ -1,4 +1,7 @@
-use thangix_core::ir::{BasicBlock, BlockId, Function, Instruction, InstructionKind, Module, Terminator, ValueId, ValueType};
+use thangix_core::ir::{
+    BasicBlock, BlockId, Function, Instruction, InstructionKind, Module, Terminator, ValueId,
+    ValueType,
+};
 use thangix_cranelift_backend::{AbiVersion, ArtifactManifest, BackendError, emit_object};
 
 fn artifact() -> thangix_cranelift_backend::ObjectArtifact {
@@ -14,7 +17,9 @@ fn artifact() -> thangix_cranelift_backend::ObjectArtifact {
                     result: ValueId(0),
                     kind: InstructionKind::ConstI64(42),
                 }],
-                terminator: Some(Terminator::Return { value: Some(ValueId(0)) }),
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(0)),
+                }),
             }],
         }],
     };
