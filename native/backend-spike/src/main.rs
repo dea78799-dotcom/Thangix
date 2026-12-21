@@ -55,6 +55,75 @@ fn sample_ir() -> ir::Function {
     }
 }
 
+fn sample_module() -> ir::Module {
+    let signature = ir::FunctionSignature {
+        params: vec![ir::ValueType::I64, ir::ValueType::I64],
+        result_type: ir::ValueType::I64,
+    };
+    let caller = ir::Function {
+        params: Vec::new(),
+        entry: ir::BlockId(0),
+        result_type: ir::ValueType::I64,
+        blocks: vec![ir::BasicBlock {
+            id: ir::BlockId(0),
+            params: Vec::new(),
+            instructions: vec![
+                ir::Instruction {
+                    result: ir::ValueId(0),
+                    kind: ir::InstructionKind::ConstI64(20),
+                },
+                ir::Instruction {
+                    result: ir::ValueId(1),
+                    kind: ir::InstructionKind::ConstI64(22),
+                },
+                ir::Instruction {
+                    result: ir::ValueId(2),
+                    kind: ir::InstructionKind::Call {
+                        function: ir::FunctionId(1),
+                        args: vec![ir::ValueId(0), ir::ValueId(1)],
+                        signature,
+                    },
+                },
+            ],
+            terminator: Some(ir::Terminator::Return {
+                value: Some(ir::ValueId(2)),
+            }),
+        }],
+    };
+    let callee = ir::Function {
+        params: vec![ir::ValueType::I64, ir::ValueType::I64],
+        entry: ir::BlockId(0),
+        result_type: ir::ValueType::I64,
+        blocks: vec![ir::BasicBlock {
+            id: ir::BlockId(0),
+            params: Vec::new(),
+            instructions: vec![
+                ir::Instruction {
+                    result: ir::ValueId(0),
+                    kind: ir::InstructionKind::FunctionParam { index: 0 },
+                },
+                ir::Instruction {
+                    result: ir::ValueId(1),
+                    kind: ir::InstructionKind::FunctionParam { index: 1 },
+                },
+                ir::Instruction {
+                    result: ir::ValueId(2),
+                    kind: ir::InstructionKind::AddChecked {
+                        lhs: ir::ValueId(0),
+                        rhs: ir::ValueId(1),
+                    },
+                },
+            ],
+            terminator: Some(ir::Terminator::Return {
+                value: Some(ir::ValueId(2)),
+            }),
+        }],
+    };
+    ir::Module {
+        functions: vec![caller, callee],
+    }
+}
+
 fn emit_object_for(source: &ir::Function) -> Result<Vec<u8>, Box<dyn Error>> {
     let isa_builder = isa::lookup_by_name(TARGET_TRIPLE)?;
     let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
@@ -65,8 +134,18 @@ fn emit_object_for(source: &ir::Function) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(module.finish().emit()?)
 }
 
+fn emit_object_for_module(source: &ir::Module) -> Result<Vec<u8>, Box<dyn Error>> {
+    let isa_builder = isa::lookup_by_name(TARGET_TRIPLE)?;
+    let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
+    let builder = ObjectBuilder::new(isa, "thangix_backend_spike", default_libcall_names())?;
+    let mut module = ObjectModule::new(builder);
+
+    lowering::define_module(&mut module, source)?;
+    Ok(module.finish().emit()?)
+}
+
 fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
-    emit_object_for(&sample_ir())
+    emit_object_for_module(&sample_module())
 }
 
 fn validate_x86_64_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
@@ -106,7 +185,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn emits_x86_64_elf_from_verified_checked_ir() {
+    fn emits_x86_64_elf_from_verified_direct_call_module() {
         let bytes = emit_object().expect("verified IR lowers and emits an object");
         validate_x86_64_elf(&bytes).expect("object header matches requested target");
         assert!(bytes.len() > 64);
@@ -505,6 +584,201 @@ mod tests {
 
         fn run_native(source: &ir::Function) -> (i32, i64) {
             run_native_with_optimization(source, "-O0")
+        }
+
+        fn run_native_module(module: &ir::Module, optimization: &str) -> (i32, i64) {
+            const SENTINEL: i64 = -1_234_567_890_123_456_789;
+            let directory = TestDirectory::new();
+            let object_path = directory.0.join("generated.o");
+            let runner_path = directory.0.join("runner.c");
+            let executable_path = directory.0.join("runner");
+            let object = emit_object_for_module(module).expect("lower verified module");
+            validate_x86_64_elf(&object).expect("validate module object");
+            fs::write(&object_path, object).expect("write module object");
+            let runner = concat!(
+                "#include <stdint.h>\n",
+                "#include <stdio.h>\n",
+                "#include <unistd.h>\n",
+                "extern int32_t thangix_spike_answer(int64_t *);\n",
+                "int main(void) {\n",
+                "  alarm(2);\n",
+                "  int64_t output = INT64_C(-1234567890123456789);\n",
+                "  int32_t status = thangix_spike_answer(&output);\n",
+                "  printf(\"%d %lld\\n\", status, (long long)output);\n",
+                "  return 0;\n",
+                "}\n"
+            );
+            fs::write(&runner_path, runner).expect("write module runner");
+            let compile = Command::new("cc")
+                .arg("-std=c11")
+                .arg("-Wall")
+                .arg("-Wextra")
+                .arg("-Werror")
+                .arg(optimization)
+                .arg(&object_path)
+                .arg(&runner_path)
+                .arg("-o")
+                .arg(&executable_path)
+                .output()
+                .expect("link native module runner");
+            assert!(
+                compile.status.success(),
+                "module link failed: {}",
+                String::from_utf8_lossy(&compile.stderr)
+            );
+            let execution = Command::new(&executable_path)
+                .output()
+                .expect("execute native module runner");
+            assert!(
+                execution.status.success(),
+                "module runner failed: {}",
+                String::from_utf8_lossy(&execution.stderr)
+            );
+            let output = String::from_utf8(execution.stdout).expect("module output is UTF-8");
+            let mut fields = output.split_whitespace();
+            let status = fields.next().expect("status").parse().expect("integer status");
+            let value = fields.next().expect("value").parse().expect("integer value");
+            assert!(fields.next().is_none(), "module runner emits exactly two fields");
+            if status != 0 {
+                assert_eq!(value, SENTINEL, "failed calls must not overwrite caller output");
+            }
+            (status, value)
+        }
+
+        fn direct_call_module(lhs: i64, rhs: i64) -> ir::Module {
+            let signature = ir::FunctionSignature {
+                params: vec![ir::ValueType::I64, ir::ValueType::I64],
+                result_type: ir::ValueType::I64,
+            };
+            let caller = ir::Function {
+                params: Vec::new(),
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::I64,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        ir::Instruction { result: ir::ValueId(0), kind: ir::InstructionKind::ConstI64(lhs) },
+                        ir::Instruction { result: ir::ValueId(1), kind: ir::InstructionKind::ConstI64(rhs) },
+                        ir::Instruction {
+                            result: ir::ValueId(2),
+                            kind: ir::InstructionKind::Call {
+                                function: ir::FunctionId(1),
+                                args: vec![ir::ValueId(0), ir::ValueId(1)],
+                                signature,
+                            },
+                        },
+                    ],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(2)) }),
+                }],
+            };
+            let callee = ir::Function {
+                params: vec![ir::ValueType::I64, ir::ValueType::I64],
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::I64,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        ir::Instruction { result: ir::ValueId(0), kind: ir::InstructionKind::FunctionParam { index: 0 } },
+                        ir::Instruction { result: ir::ValueId(1), kind: ir::InstructionKind::FunctionParam { index: 1 } },
+                        ir::Instruction {
+                            result: ir::ValueId(2),
+                            kind: ir::InstructionKind::AddChecked { lhs: ir::ValueId(0), rhs: ir::ValueId(1) },
+                        },
+                    ],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(2)) }),
+                }],
+            };
+            ir::Module { functions: vec![caller, callee] }
+        }
+
+        fn bool_direct_call_module() -> ir::Module {
+            let signature = ir::FunctionSignature {
+                params: vec![ir::ValueType::Bool],
+                result_type: ir::ValueType::Bool,
+            };
+            let caller = ir::Function {
+                params: Vec::new(),
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::Bool,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        ir::Instruction { result: ir::ValueId(0), kind: ir::InstructionKind::ConstBool(true) },
+                        ir::Instruction {
+                            result: ir::ValueId(1),
+                            kind: ir::InstructionKind::Call {
+                                function: ir::FunctionId(1),
+                                args: vec![ir::ValueId(0)],
+                                signature,
+                            },
+                        },
+                    ],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(1)) }),
+                }],
+            };
+            let callee = ir::Function {
+                params: vec![ir::ValueType::Bool],
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::Bool,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![ir::Instruction {
+                        result: ir::ValueId(0),
+                        kind: ir::InstructionKind::FunctionParam { index: 0 },
+                    }],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(0)) }),
+                }],
+            };
+            ir::Module { functions: vec![caller, callee] }
+        }
+
+        fn unit_direct_call_module() -> ir::Module {
+            let signature = ir::FunctionSignature {
+                params: Vec::new(),
+                result_type: ir::ValueType::Unit,
+            };
+            let caller = ir::Function {
+                params: Vec::new(),
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::I64,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        ir::Instruction {
+                            result: ir::ValueId(0),
+                            kind: ir::InstructionKind::Call {
+                                function: ir::FunctionId(1),
+                                args: Vec::new(),
+                                signature,
+                            },
+                        },
+                        ir::Instruction { result: ir::ValueId(1), kind: ir::InstructionKind::ConstI64(40) },
+                        ir::Instruction { result: ir::ValueId(2), kind: ir::InstructionKind::ConstI64(2) },
+                        ir::Instruction {
+                            result: ir::ValueId(3),
+                            kind: ir::InstructionKind::AddChecked { lhs: ir::ValueId(1), rhs: ir::ValueId(2) },
+                        },
+                    ],
+                    terminator: Some(ir::Terminator::Return { value: Some(ir::ValueId(3)) }),
+                }],
+            };
+            let callee = ir::Function {
+                params: Vec::new(),
+                entry: ir::BlockId(0),
+                result_type: ir::ValueType::Unit,
+                blocks: vec![ir::BasicBlock {
+                    id: ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: Vec::new(),
+                    terminator: Some(ir::Terminator::Return { value: None }),
+                }],
+            };
+            ir::Module { functions: vec![caller, callee] }
         }
 
         #[derive(Clone, Copy)]
@@ -1330,6 +1604,44 @@ mod tests {
                 );
             }
         }
+
+        #[test]
+        fn direct_calls_lower_and_propagate_status_at_o0_and_o2() {
+            let success = direct_call_module(40, 2);
+            assert_eq!(success.verify(), Ok(()));
+            for optimization in ["-O0", "-O2"] {
+                assert_eq!(
+                    run_native_module(&success, optimization),
+                    (0, 42),
+                    "successful direct call at {optimization}"
+                );
+            }
+
+            let overflow = direct_call_module(i64::MAX, 1);
+            for optimization in ["-O0", "-O2"] {
+                assert_eq!(
+                    run_native_module(&overflow, optimization),
+                    (13, -1_234_567_890_123_456_789),
+                    "callee overflow must propagate at {optimization}"
+                );
+            }
+        }
+        #[test]
+        fn typed_bool_and_unit_direct_calls_lower_correctly() {
+            for optimization in ["-O0", "-O2"] {
+                assert_eq!(
+                    run_native_module(&bool_direct_call_module(), optimization),
+                    (0, 1),
+                    "Bool call result at {optimization}"
+                );
+                assert_eq!(
+                    run_native_module(&unit_direct_call_module(), optimization),
+                    (0, 42),
+                    "Unit call before checked arithmetic at {optimization}"
+                );
+            }
+        }
+
     }
 
 }
