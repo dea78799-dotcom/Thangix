@@ -493,7 +493,6 @@ fn admission_rejects_call_relocations_with_unexpected_addends_on_both_architectu
     }
 }
 
-
 fn section_header_offset(bytes: &[u8], section_name: &str) -> usize {
     use object::{Object, ObjectSection};
 
@@ -538,10 +537,6 @@ fn rename_section(bytes: &mut [u8], old_name: &str, new_name: &str) {
             .try_into()
             .expect("ELF sh_name field"),
     ) as usize;
-    let names = file
-        .sections()
-        .find(|candidate| candidate.name().ok() == Some(".shstrtab"))
-        .expect("find section-name string table");
     let table_header = section_header_offset(bytes, ".shstrtab");
     let data_offset = u64::from_le_bytes(
         bytes[table_header + 24..table_header + 32]
@@ -553,7 +548,6 @@ fn rename_section(bytes: &mut [u8], old_name: &str, new_name: &str) {
     let start = data_offset + name_offset;
     bytes[start..start + new_name.len()].copy_from_slice(new_name.as_bytes());
     bytes[start + new_name.len()] = 0;
-    drop(names);
 }
 
 #[test]
