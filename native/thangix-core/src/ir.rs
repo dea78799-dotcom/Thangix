@@ -293,6 +293,7 @@ impl Module {
 }
 
 
+/// Detect call cycles in O(V + E) time using Kahn's topological traversal.
 fn has_recursive_call_cycle(callees: &[Vec<usize>]) -> bool {
     let mut indegree = vec![0_usize; callees.len()];
     for targets in callees {
