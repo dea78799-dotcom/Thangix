@@ -56,6 +56,13 @@ class SecurityModuleTests(unittest.TestCase):
         )
         self.assertEqual(output, ["false"])
 
+    def test_non_ascii_hmac_signature_returns_false(self):
+        output = self.execute(
+            'import security\\n'
+            'print(security.verify_hmac("message", "key", "chữ-ký"))'
+        )
+        self.assertEqual(output, ["false"])
+
     def test_security_rejects_invalid_arguments(self):
         cases = (
             'import security\nsecurity.token(8)',
