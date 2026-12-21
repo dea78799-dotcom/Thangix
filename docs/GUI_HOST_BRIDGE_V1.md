@@ -24,11 +24,11 @@ The names below are proposed until the API review is complete.
 import gui
 
 let window = gui.window("Thangix", 480, 360)
-gui.label(window, "Welcome to Thangix")
-let button = gui.button(window, "Close")
-gui.on_click(button, fn() {
+fn close_window() {
     gui.close(window)
-})
+}
+gui.label(window, "Welcome to Thangix")
+gui.button(window, "Close", close_window)
 gui.show(window)
 gui.run(window)
 ```
@@ -37,13 +37,12 @@ gui.run(window)
 
 - `gui.window(title, width, height)`: creates a window and returns an opaque window handle.
 - `gui.label(window, text)`: adds a non-editable text label.
-- `gui.button(window, text)`: adds a button and returns an opaque widget handle.
-- `gui.on_click(button, handler)`: registers a Thangix function with zero parameters. The host queues click events; callbacks execute on the interpreter thread, never on a toolkit worker thread.
+- `gui.button(window, text, handler)`: adds a button, registers a declared zero-argument Thangix function, and returns an opaque widget handle. The host queues click events; callbacks execute on the interpreter thread, never on a toolkit worker thread.
 - `gui.show(window)`: makes the window visible.
 - `gui.close(window)`: closes the window and invalidates its child widget handles.
 - `gui.run(window)`: enters the host event loop and returns after the window closes.
 
-The exact callback syntax and zero-argument function support must be verified against the parser/runtime before implementation. The example is a proposal, not runnable code today.
+Callback handlers must be declared zero-argument functions and passed by name. `gui.run` polls the provider until it reports that the window has closed. The API remains unavailable without an injected host provider.
 
 ## 4. Host-provider boundary
 
@@ -53,7 +52,7 @@ The provider contract should expose only the operations required by the API:
 - create and close a window;
 - add a label or button;
 - register a callback token;
-- show a window and pump events;
+- show a window and block while pumping events until the window closes;
 - deliver click events to the interpreter's callback queue.
 
 The provider owns toolkit objects. The interpreter sees opaque integer handles only. Handles are scoped to one interpreter instance and must not be reusable across instances.
