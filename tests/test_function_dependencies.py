@@ -159,5 +159,17 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         self.assertEqual(order, [0, 1])
         self.assertEqual(recursive, set())
 
+
+    def test_assignment_in_one_branch_does_not_hide_sibling_function_dependency(self):
+        order, recursive = self.plan(
+            "fn caller(flag) {\\n"
+            "    if flag { helper = 1 } else { return helper() }\\n"
+            "}\\n"
+            "fn helper() { return \\"ready\\" }\\n"
+        )
+
+        self.assertEqual(order, [1, 0])
+        self.assertEqual(recursive, set())
+
 if __name__ == "__main__":
     unittest.main()
