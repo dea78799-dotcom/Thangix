@@ -84,7 +84,7 @@ No fallback may replay a program after native execution has begun unless the run
 - Treat the current entry signature and status meanings as **proposed V1**, not as a promise that every future backend already implements them.
 - Do not silently change parameter order, widths, result-slot semantics, calling convention, entry symbol, or status meanings.
 - Any incompatible change requires a new ABI major version and a separately named entry contract; old artifacts must be rejected rather than guessed.
-- A future artifact manifest should carry at least ABI major/minor, target triple, object format, entry symbol, and content digest. The loader must validate these fields before linking.
+- The initial THXM v1 metadata and validation contract is documented in [Native Artifact Manifest v1](NATIVE_ARTIFACT_MANIFEST_V1.md). Its CRC32 field detects accidental corruption only; it is not a cryptographic content digest or producer authentication.
 - The loader must reject unknown ABI majors, unsupported targets, malformed manifests, mismatched hashes, and missing entry symbols before execution.
 
 ## 7. Required gates before runtime integration
@@ -94,7 +94,7 @@ The following work is still required before this proposal can become a supported
 1. Publish a C header that declares the generated entry contract and fixed-width status constants.
 2. Add cross-language layout and calling-convention tests for zero through five parameters, all supported scalar types, integer/boolean/unit results, and invalid argument cases.
 3. Add tests proving output-slot behavior on success, overflow, and propagated callee failure.
-4. Define and test an artifact manifest, integrity validation, and target compatibility checks.
+4. Add a cryptographic digest and, where required, authenticated provenance; the current manifest uses CRC32 only for accidental-corruption detection.
 5. Select and review a linker/loader strategy for Linux x86-64 and AArch64, including relocation policy and W^X memory permissions.
 6. Define loaded-module ownership, concurrent invocation, in-flight call tracking, unload safety, and deterministic cleanup.
 7. Define enforceable native resource limits and cancellation behavior; do not reuse VM step-limit claims without equivalent enforcement.
