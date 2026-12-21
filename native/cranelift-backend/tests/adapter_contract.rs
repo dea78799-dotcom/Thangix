@@ -262,20 +262,15 @@ fn emits_aarch64_object_from_the_same_core_ir() {
 #[test]
 fn thxb_bytecode_compiles_to_native_object_and_matches_vm() {
     let bytecode = thxb_add_program();
-    let decoded = thangix_core::bytecode::decode_program(&bytecode)
-        .expect("test THXB program decodes");
+    let decoded =
+        thangix_core::bytecode::decode_program(&bytecode).expect("test THXB program decodes");
     let ir = thangix_core::ir_builder::build_ir(&decoded)
         .expect("test THXB program builds verified core IR");
     let module = Module {
         functions: vec![ir],
     };
-    let vm_result = vm::execute_module(
-        &module,
-        FunctionId(0),
-        &[],
-        vm::DEFAULT_MAX_STEPS,
-    )
-    .expect("core VM executes bytecode-derived IR");
+    let vm_result = vm::execute_module(&module, FunctionId(0), &[], vm::DEFAULT_MAX_STEPS)
+        .expect("core VM executes bytecode-derived IR");
     assert_eq!(vm_result.value, Some(Value::Int(42)));
 
     let target = if cfg!(target_arch = "aarch64") {
@@ -342,10 +337,7 @@ fn thxb_control_flow_compiles_to_native_and_matches_vm() {
 fn thxb_compilation_rejects_invalid_bytecode_before_codegen() {
     let error = emit_bytecode_object(b"not THXB", "x86_64-unknown-linux-gnu")
         .expect_err("invalid bytecode must not reach code generation");
-    assert!(matches!(
-        error,
-        BackendError::InvalidBytecode(_)
-    ));
+    assert!(matches!(error, BackendError::InvalidBytecode(_)));
 }
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
