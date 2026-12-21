@@ -149,7 +149,7 @@ The Python CLI compiles supported top-level `let` declarations, assignments, and
 
 ## 9. Acceptance evidence
 
-Exact-head evidence for current PR head `d26c1803125b5ac478bfbbf19bd1f3b8a1d38298`:
+Validated implementation evidence for commit `d26c1803125b5ac478bfbbf19bd1f3b8a1d38298` (the subsequent change only updates this acceptance record):
 
 - Cranelift PR workflow run `50727011961` and push workflow run `50727005883` both passed on x86-64 and AArch64.
 - Each architecture passed all 9 adapter contract tests, all 5 native CLI integration tests, and all 49 `thangix-core` tests.
