@@ -177,11 +177,16 @@ fn preflight_elf_header(bytes: &[u8]) -> Result<(), BackendError> {
 
     let table_size = u64::from(section_count)
         .checked_mul(u64::from(section_entry_size))
-        .ok_or_else(|| BackendError::InvalidArtifact("ELF section table size overflow".to_owned()))?;
+        .ok_or_else(|| {
+            BackendError::InvalidArtifact("ELF section table size overflow".to_owned())
+        })?;
     let table_end = section_table_offset
         .checked_add(table_size)
-        .ok_or_else(|| BackendError::InvalidArtifact("ELF section table offset overflow".to_owned()))?;
-    if section_table_offset < 64 || section_table_offset % 8 != 0 || table_end > bytes.len() as u64 {
+        .ok_or_else(|| {
+            BackendError::InvalidArtifact("ELF section table offset overflow".to_owned())
+        })?;
+    if section_table_offset < 64 || section_table_offset % 8 != 0 || table_end > bytes.len() as u64
+    {
         return Err(BackendError::InvalidArtifact(
             "ELF section-header table is outside the object".to_owned(),
         ));
