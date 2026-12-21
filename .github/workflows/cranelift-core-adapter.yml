@@ -13,6 +13,7 @@ on:
     paths:
       - "native/cranelift-backend/**"
       - "native/thangix-core/**"
+      - "docs/NATIVE_BACKEND_ADAPTER_INTEGRATION_V1.md"
       - ".github/workflows/cranelift-core-adapter.yml"
   workflow_dispatch:
 
