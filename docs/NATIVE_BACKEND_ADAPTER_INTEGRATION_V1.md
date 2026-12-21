@@ -148,13 +148,15 @@ The Python CLI compiles one supported integer/boolean expression into THXB, pass
 
 ## 9. Acceptance evidence
 
-Exact-head evidence recorded for adapter commit `852ce286938f71c9850ab24dc2bf315c4b5c6f97`:
+Exact-head evidence recorded for implementation commit `ac856a05d27250f8c1f5865cbda7e610003f90b1`:
 
-- Pull-request Actions run `50724720747` passed on both x86-64 and AArch64.
-- Each architecture passed all 9 adapter contract tests. These include THXB-to-object compilation, arithmetic and both conditional CFG outcomes, VM parity at `-O0` and `-O2`, checked overflow, null output-pointer rejection, output guard preservation, malformed-bytecode rejection, and explicit classification of valid-but-unsupported bytecode.
-- Each architecture passed all 57 `thangix-core` tests, rustfmt, Clippy with warnings denied, and the dependency-isolation assertion.
-- The emitted artifacts passed target-specific ELF validation.
-- `thangix-core` remains independently buildable and has no third-party dependencies.
+- Native adapter workflow run `50725708463` passed on both x86-64 and AArch64.
+- Each architecture passed all 9 adapter contract tests, all 5 native CLI integration tests, and all 57 `thangix-core` tests.
+- The Python-source-to-native-object end-to-end test passed on both architectures: the Python CLI compiled a real `.thx` expression, invoked the built `thangix-native` executable, and produced a validated x86-64 ELF object.
+- Both architecture jobs passed rustfmt, Clippy with warnings denied, and the dependency-isolation assertion.
+- Python workflow run `50725717050` passed on Python 3.10 Ubuntu, Python 3.12 Ubuntu, and Python 3.12 Windows; each matrix job ran 278 tests.
+- The native compiler CLI rejected malformed bytecode and unsupported targets without creating an output file, and preserved an existing artifact when compilation failed.
+- The VM remains the default production execution path; native object generation is explicitly opt-in.
 
 The default runtime remains unchanged: the adapter is not wired into production execution and the VM remains the supported path.
 
