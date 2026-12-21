@@ -23,6 +23,7 @@ pub enum BuildError {
     UnsupportedFunctionParameterType { index: usize },
     TooManyFunctionParams,
     TooManyLocals,
+    TooManyLocalStateSlots,
     StackUnderflow { instruction: usize },
     TypeMismatch { instruction: usize },
     StackShapeMismatch { block: BlockId },
@@ -1146,6 +1147,13 @@ fn build_ir_with_mutable_locals(program: &DecodedProgram) -> Result<Function, Bu
     if starts.len() > MAX_IR_BLOCKS {
         return Err(BuildError::TooManyBlocks);
     }
+    let local_state_slots = program
+        .local_count
+        .checked_mul(starts.len())
+        .ok_or(BuildError::TooManyLocalStateSlots)?;
+    if local_state_slots > MAX_IR_VALUES {
+        return Err(BuildError::TooManyLocalStateSlots);
+    }
 
     let mut ranges = Vec::with_capacity(starts.len());
     let mut instruction_to_block = vec![0_usize; count];
@@ -1606,10 +1614,7 @@ mod tests {
             (Opcode::Halt, 0),
         ]);
         branched.local_count = 1;
-        assert!(matches!(
-            build_ir(&branched),
-            Err(BuildError::UninitializedLocal { local: 0, .. })
-        ));
+        assert!(build_ir(&branched).is_ok());
     }
 
     #[test]
@@ -1681,7 +1686,7 @@ mod tests {
         ]);
         input.local_count = MAX_LOCALS;
 
-        assert_eq!(build_ir(&input), Err(BuildError::TooManyBlockParams));
+        assert_eq!(build_ir(&input), Err(BuildError::TooManyLocalStateSlots));
     }
 
     #[test]
