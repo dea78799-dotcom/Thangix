@@ -10,7 +10,7 @@ on:
       - "examples/**"
       - ".github/workflows/tests.yml"
   pull_request:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'test/**']
     paths:
       - "thangix/**"
       - "tests/**"
