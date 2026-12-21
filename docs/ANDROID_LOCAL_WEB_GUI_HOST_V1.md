@@ -47,7 +47,9 @@ AndroidLocalWebGUIProvider
 ```
 
 - The provider implements `create_window`, `add_label`, `add_button`, `show_window`, `close_window`, and `poll_events`.
-- The HTTP server thread may validate requests and enqueue immutable GUI events only. It must never call the interpreter, evaluate Thangix code, or execute callbacks.
+- Use one standard-library `HTTPServer` loop on a dedicated host thread; do not create an unbounded request-thread pool. Keep request handlers short and non-blocking.
+- The HTTP server thread may validate requests, read a bounded immutable presentation snapshot, and enqueue immutable GUI events only. It must never call the interpreter, evaluate Thangix code, or execute callbacks.
+- Protect shared presentation state and session lifecycle with a small lock. Never hold that lock while waiting for user input, waiting on the event queue, or executing a callback.
 - The interpreter thread drains the queue and dispatches callbacks, preserving the existing thread-affinity contract.
 - The first version supports one active browser window per provider instance. Multi-window support is deferred until lifecycle and routing semantics are proven.
 - The existing VM remains the only execution engine. No native object loading, JIT, subprocess execution, or dynamic code evaluation is involved.
@@ -83,7 +85,7 @@ The exact route names may be finalized during implementation, but the protocol s
 
 The browser must not submit source code for evaluation. The only accepted actions are the GUI operations represented by the provider contract.
 
-Use bounded polling or long-polling; do not create an unbounded stream, WebSocket server, background worker pool, or high-frequency busy loop. The browser should back off when idle and stop polling after close.
+Use short, bounded polling at a modest interval (initial target: 500 ms) for presentation-state updates; send user actions as small POST requests. Do not use long-polling on the single-threaded HTTP server, create an unbounded stream, WebSocket server, background worker pool, or high-frequency busy loop. The browser should back off when idle and stop polling after close.
 
 The first implementation should avoid a complicated bidirectional event protocol. Prefer a small request/response contract that can be tested deterministically.
 
