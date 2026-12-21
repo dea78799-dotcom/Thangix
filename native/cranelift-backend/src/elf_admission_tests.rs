@@ -524,13 +524,6 @@ fn mutate_named_section_flags(bytes: &mut [u8], section_name: &str, flags: u64) 
 }
 
 fn rename_section(bytes: &mut [u8], old_name: &str, new_name: &str) {
-    use object::{Object, ObjectSection};
-
-    let file = object::File::parse(&*bytes).expect("parse emitted ELF");
-    let section = file
-        .sections()
-        .find(|section| section.name().ok() == Some(old_name))
-        .expect("find section to rename");
     let header = section_header_offset(bytes, old_name);
     let name_offset = u32::from_le_bytes(
         bytes[header..header + 4]
