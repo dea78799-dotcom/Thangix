@@ -172,7 +172,6 @@ class FunctionDependencyLexicalScopeTests(unittest.TestCase):
         self.assertEqual(recursive, set())
 
 
-
     def test_self_recursive_function_is_reported_as_recursive(self):
         order, recursive = self.plan(
             "fn self_call() { return self_call() }\n"
