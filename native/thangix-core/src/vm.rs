@@ -290,7 +290,6 @@ fn execute_internal(
     }
 }
 
-
 /// Execute a verified target-independent IR module with a shared instruction budget.
 ///
 /// Function calls are direct and statically non-recursive (enforced by module
@@ -328,8 +327,7 @@ pub fn execute_module(
 fn value_matches_type(value: Value, ty: crate::ir::ValueType) -> bool {
     matches!(
         (value, ty),
-        (Value::Int(_), crate::ir::ValueType::I64)
-            | (Value::Bool(_), crate::ir::ValueType::Bool)
+        (Value::Int(_), crate::ir::ValueType::I64) | (Value::Bool(_), crate::ir::ValueType::Bool)
     )
 }
 
@@ -406,9 +404,11 @@ fn execute_ir_function(
         for instruction in &block.instructions {
             charge_module_step(steps, max_steps)?;
             let result = match &instruction.kind {
-                InstructionKind::FunctionParam { index } => {
-                    Some(*args.get(*index as usize).ok_or(VmError::InvalidArgumentCount)?)
-                }
+                InstructionKind::FunctionParam { index } => Some(
+                    *args
+                        .get(*index as usize)
+                        .ok_or(VmError::InvalidArgumentCount)?,
+                ),
                 InstructionKind::Call {
                     function,
                     args: call_args,
@@ -510,12 +510,10 @@ fn execute_ir_function(
                     };
                     Some(Value::Bool(result))
                 }
-                InstructionKind::NotBool { value } => {
-                    match read_ir_value(&values, *value)? {
-                        Value::Bool(value) => Some(Value::Bool(!value)),
-                        Value::Int(_) => return Err(VmError::TypeMismatch),
-                    }
-                }
+                InstructionKind::NotBool { value } => match read_ir_value(&values, *value)? {
+                    Value::Bool(value) => Some(Value::Bool(!value)),
+                    Value::Int(_) => return Err(VmError::TypeMismatch),
+                },
             };
             values.insert(instruction.result, result);
         }
@@ -812,13 +810,8 @@ mod tests {
     #[test]
     fn executes_verified_direct_call_module() {
         let module = direct_call_module(40, 2);
-        let result = execute_module(
-            &module,
-            crate::ir::FunctionId(0),
-            &[],
-            DEFAULT_MAX_STEPS,
-        )
-        .expect("module execution should succeed");
+        let result = execute_module(&module, crate::ir::FunctionId(0), &[], DEFAULT_MAX_STEPS)
+            .expect("module execution should succeed");
         assert_eq!(result.value, Some(Value::Int(42)));
     }
 
@@ -826,12 +819,7 @@ mod tests {
     fn propagates_checked_overflow_from_called_function() {
         let module = direct_call_module(i64::MAX, 1);
         assert_eq!(
-            execute_module(
-                &module,
-                crate::ir::FunctionId(0),
-                &[],
-                DEFAULT_MAX_STEPS,
-            ),
+            execute_module(&module, crate::ir::FunctionId(0), &[], DEFAULT_MAX_STEPS,),
             Err(VmError::ArithmeticOverflow)
         );
     }
@@ -961,5 +949,4 @@ mod tests {
             Some(Value::Int(42))
         );
     }
-
 }
