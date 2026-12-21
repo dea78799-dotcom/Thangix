@@ -266,6 +266,13 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
     let mut relocation_count = 0_usize;
     let mut entry_symbol_count = 0_usize;
     let mut file_symbol_count = 0_usize;
+    let mut text_section_count = 0_usize;
+    let mut stack_note_count = 0_usize;
+    let mut symtab_count = 0_usize;
+    let mut strtab_count = 0_usize;
+    let mut shstrtab_count = 0_usize;
+    let mut rela_text_count = 0_usize;
+    let mut seen_section_names = std::collections::HashSet::new();
     let mut seen_symbol_names = std::collections::HashSet::new();
 
     for section in file.sections() {
@@ -275,25 +282,70 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
                 "ELF section count or section size exceeds the admission limit".to_owned(),
             ));
         }
-        if let object::SectionFlags::Elf { sh_flags, .. } = section.flags() {
-            let writable_executable = sh_flags
-                & (object::elf::SHF_WRITE | object::elf::SHF_EXECINSTR)
-                == (object::elf::SHF_WRITE | object::elf::SHF_EXECINSTR);
-            let thread_local = sh_flags & object::elf::SHF_TLS != object::elf::SectionFlags(0);
-            if writable_executable || thread_local {
-                return Err(BackendError::InvalidArtifact(
-                    "ELF section uses a forbidden writable-executable or TLS flag".to_owned(),
-                ));
-            }
-        } else {
-            return Err(BackendError::InvalidArtifact(
-                "ELF section flags are not in the expected ELF format".to_owned(),
-            ));
-        }
-
         let section_name = section.name().map_err(|error| {
             BackendError::InvalidArtifact(format!("invalid ELF section name: {error}"))
         })?;
+        if !seen_section_names.insert(section_name.to_owned()) {
+            return Err(BackendError::InvalidArtifact(
+                "ELF contains duplicate section names".to_owned(),
+            ));
+        }
+
+        let (section_type, section_flags) = match section.flags() {
+            object::SectionFlags::Elf {
+                sh_type, sh_flags, ..
+            } => (sh_type, sh_flags),
+            _ => {
+                return Err(BackendError::InvalidArtifact(
+                    "ELF section flags are not in the expected ELF format".to_owned(),
+                ));
+            }
+        };
+        let expected_section = match section_name {
+            ".text" => {
+                text_section_count += 1;
+                (
+                    object::elf::SectionType(1),
+                    object::elf::SHF_ALLOC | object::elf::SHF_EXECINSTR,
+                )
+            }
+            ".note.GNU-stack" => {
+                stack_note_count += 1;
+                (object::elf::SectionType(1), object::elf::SectionFlags(0))
+            }
+            ".rela.text" => {
+                rela_text_count += 1;
+                (object::elf::SectionType(4), object::elf::SectionFlags(0x40))
+            }
+            ".symtab" => {
+                symtab_count += 1;
+                (object::elf::SectionType(2), object::elf::SectionFlags(0))
+            }
+            ".strtab" => {
+                strtab_count += 1;
+                (object::elf::SectionType(3), object::elf::SectionFlags(0))
+            }
+            ".shstrtab" => {
+                shstrtab_count += 1;
+                (object::elf::SectionType(3), object::elf::SectionFlags(0))
+            }
+            _ => {
+                return Err(BackendError::InvalidArtifact(
+                    "ELF section name is outside the native artifact allowlist".to_owned(),
+                ));
+            }
+        };
+        if section_type != expected_section.0 || section_flags != expected_section.1 {
+            return Err(BackendError::InvalidArtifact(format!(
+                "ELF section {section_name} has an unsupported type or flag combination"
+            )));
+        }
+        if section_flags & object::elf::SHF_TLS != object::elf::SectionFlags(0) {
+            return Err(BackendError::InvalidArtifact(
+                "ELF thread-local storage sections are not admitted".to_owned(),
+            ));
+        }
+
         for (_, relocation) in section.relocations() {
             relocation_count += 1;
             if relocation_count > MAX_ELF_RELOCATIONS {
@@ -429,6 +481,17 @@ fn validate_elf_object(bytes: &[u8], expected_machine: u16) -> Result<(), Backen
     if entry_symbol_count != 1 || file_symbol_count != 1 {
         return Err(BackendError::InvalidArtifact(
             "ELF object must define one exported entry and one backend file symbol".to_owned(),
+        ));
+    }
+    if text_section_count != 1
+        || stack_note_count != 1
+        || symtab_count != 1
+        || strtab_count != 1
+        || shstrtab_count != 1
+        || rela_text_count > 1
+    {
+        return Err(BackendError::InvalidArtifact(
+            "ELF section inventory does not match the native artifact contract".to_owned(),
         ));
     }
 
