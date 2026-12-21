@@ -52,6 +52,6 @@ The profile lists the top ten functions by cumulative time for lexer/parser, exe
 
 Run both revisions on the same machine with the same Python version, power mode, warm-up, repetitions, and scale. Prefer medians over single samples. Close unrelated CPU-intensive applications. Repeat the complete benchmark if results vary substantially.
 
-Benchmark timings are intentionally not CI pass/fail thresholds: shared CI machines are noisy. CI runs seven measured repetitions after two warm-ups on each supported matrix target and uploads the JSON report as a short-lived artifact. CI timings are diagnostic baselines, not portable performance claims.
+Benchmark timings are intentionally not CI pass/fail thresholds: shared CI machines are noisy. CI runs fifteen measured repetitions after three warm-ups at scale 3 on each supported matrix target and uploads the JSON report as a short-lived artifact. CI timings are diagnostic baselines, not portable performance claims.
 
 This measures the current Python-hosted tree-walk implementation. It does not claim native-code performance and does not compare against other languages. No external service or paid dependency is required.
