@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: cranelift-backend-spike-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   emit-x86-64-elf:
