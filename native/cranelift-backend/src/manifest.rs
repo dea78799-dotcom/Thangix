@@ -97,7 +97,7 @@ impl ArtifactManifest {
         self.checksum
     }
 
-    /// Encode the manifest using the deterministic THXM v1 binary format.
+    /// Encode the manifest using the deterministic THXM binary format.
     pub fn to_bytes(&self) -> Result<Vec<u8>, BackendError> {
         self.validate_metadata()?;
         let target = self.target_triple.as_bytes();
@@ -125,7 +125,7 @@ impl ArtifactManifest {
         Ok(bytes)
     }
 
-    /// Decode a THXM v1 manifest. Unknown versions and trailing bytes are rejected.
+    /// Decode a THXM v1 or v2 manifest. Unknown versions and trailing bytes are rejected.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, BackendError> {
         let mut cursor = Cursor::new(bytes);
         if cursor.take(4)? != MANIFEST_MAGIC {
