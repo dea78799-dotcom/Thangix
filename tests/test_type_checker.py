@@ -1947,10 +1947,10 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
             'fn beta(flag, items) { '
             'if flag { return self.alpha(false, items) } else { return items } '
             '} '
-            '}\\n'
-            'let box = Box()\\n'
-            'let values = [1]\\n'
-            'let alias = box.alpha(false, values)\\n'
+            '}\n'
+            'let box = Box()\n'
+            'let values = [1]\n'
+            'let alias = box.alpha(false, values)\n'
             'push(alias, 2.5)'
         )
         checker = TypeChecker()
