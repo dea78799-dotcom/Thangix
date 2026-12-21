@@ -1,6 +1,6 @@
 # Thangix GUI Host Bridge v1
 
-Status: Gate 1 runtime foundation implemented. The interpreter API and provider contract are present; no real desktop, Android, or Termux backend is included.
+Status: Gate 1 runtime foundation and a Tkinter desktop adapter are implemented. Automated tests use a fake toolkit; real-display verification remains pending. Android and Termux backends are not included.
 
 ## 1. Goals
 
@@ -61,12 +61,12 @@ The provider owns toolkit objects. The interpreter sees opaque integer handles o
 
 | Platform | Adapter strategy | Availability |
 |---|---|---|
-| Windows / Linux / macOS | Optional desktop toolkit adapter behind the provider interface | To be implemented and tested |
+| Windows / Linux / macOS | Optional Tkinter desktop adapter behind the provider interface | Implemented; real-display verification pending |
 | Android | Native Android host bridge; no direct Tkinter assumption | Separate milestone |
 | Termux | Report unavailable until an Android/Termux-compatible host is connected | Explicitly unsupported initially |
 | Headless CI | Deterministic fake provider for tests; no real display required | Test-only |
 
-The language runtime must not import a GUI toolkit at module import time. A missing toolkit must not break non-GUI Thangix programs.
+The language runtime must not import a GUI toolkit at module import time. The Tk adapter imports Tkinter lazily when the first window is created. A missing toolkit or graphical display must not break non-GUI Thangix programs; GUI use returns `E3016`.
 
 ## 6. Resource and safety limits
 
@@ -116,7 +116,7 @@ Run focused tests first, then the full test suite on the repository's supported 
 
 - Gate 0: approve API names, callback semantics, limits, and provider boundary.
 - Gate 1: provider contract, interpreter injection, callback dispatch, bounded resources, diagnostics, and deterministic fake-provider tests are implemented. No real GUI backend is included.
-- Gate 2: implement one desktop adapter and verify it on a real display.
+- Gate 2: implement one desktop adapter, add automated toolkit-contract tests, and verify it on a real display. The implementation and automated tests are present; real-display verification remains open.
 - Gate 3: implement Android host bridge and verify on a physical Android device.
 - Gate 4: add the Christmas-tree GUI example only after a real backend passes runtime tests.
 
