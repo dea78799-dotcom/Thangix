@@ -48,8 +48,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Benchmark engine smoke test
-        run: python -m benchmarks --warmup 0 --repeats 1 --scale 1
+      - name: Collect benchmark baseline
+        run: python -m benchmarks --warmup 2 --repeats 7 --scale 1 --json --output benchmark-results.json
+      - name: Upload benchmark baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: benchmark-results.json
+          retention-days: 14
       - name: Run hello example
         run: python -m thangix examples/hello.thx
       - name: Run functions example
