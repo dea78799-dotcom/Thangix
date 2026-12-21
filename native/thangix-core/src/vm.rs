@@ -825,6 +825,188 @@ mod tests {
     }
 
     #[test]
+    fn executes_direct_call_after_cfg_block_parameter_transfer() {
+        use crate::ir::{
+            BasicBlock, BlockId, Function, FunctionId, FunctionSignature,
+            Instruction as IrInstruction, InstructionKind, Terminator, ValueId, ValueType,
+        };
+
+        let signature = FunctionSignature {
+            params: vec![ValueType::I64, ValueType::I64],
+            result_type: ValueType::I64,
+        };
+        let caller = Function {
+            params: Vec::new(),
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![
+                BasicBlock {
+                    id: BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![
+                        IrInstruction {
+                            result: ValueId(0),
+                            kind: InstructionKind::ConstBool(true),
+                        },
+                        IrInstruction {
+                            result: ValueId(1),
+                            kind: InstructionKind::ConstI64(40),
+                        },
+                        IrInstruction {
+                            result: ValueId(2),
+                            kind: InstructionKind::ConstI64(2),
+                        },
+                    ],
+                    terminator: Some(Terminator::BranchBool {
+                        condition: ValueId(0),
+                        then_target: BlockId(1),
+                        then_args: vec![ValueId(1), ValueId(2)],
+                        else_target: BlockId(2),
+                        else_args: vec![ValueId(1), ValueId(2)],
+                    }),
+                },
+                BasicBlock {
+                    id: BlockId(1),
+                    params: vec![
+                        crate::ir::BlockParam {
+                            value: ValueId(3),
+                            ty: ValueType::I64,
+                        },
+                        crate::ir::BlockParam {
+                            value: ValueId(4),
+                            ty: ValueType::I64,
+                        },
+                    ],
+                    instructions: vec![IrInstruction {
+                        result: ValueId(5),
+                        kind: InstructionKind::Call {
+                            function: FunctionId(1),
+                            args: vec![ValueId(3), ValueId(4)],
+                            signature,
+                        },
+                    }],
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(5)),
+                    }),
+                },
+                BasicBlock {
+                    id: BlockId(2),
+                    params: vec![
+                        crate::ir::BlockParam {
+                            value: ValueId(6),
+                            ty: ValueType::I64,
+                        },
+                        crate::ir::BlockParam {
+                            value: ValueId(7),
+                            ty: ValueType::I64,
+                        },
+                    ],
+                    instructions: Vec::new(),
+                    terminator: Some(Terminator::Return {
+                        value: Some(ValueId(6)),
+                    }),
+                },
+            ],
+        };
+        let callee = Function {
+            params: vec![ValueType::I64, ValueType::I64],
+            entry: BlockId(0),
+            result_type: ValueType::I64,
+            blocks: vec![BasicBlock {
+                id: BlockId(0),
+                params: Vec::new(),
+                instructions: vec![
+                    IrInstruction {
+                        result: ValueId(0),
+                        kind: InstructionKind::FunctionParam { index: 0 },
+                    },
+                    IrInstruction {
+                        result: ValueId(1),
+                        kind: InstructionKind::FunctionParam { index: 1 },
+                    },
+                    IrInstruction {
+                        result: ValueId(2),
+                        kind: InstructionKind::AddChecked {
+                            lhs: ValueId(0),
+                            rhs: ValueId(1),
+                        },
+                    },
+                ],
+                terminator: Some(Terminator::Return {
+                    value: Some(ValueId(2)),
+                }),
+            }],
+        };
+        let module = crate::ir::Module {
+            functions: vec![caller, callee],
+        };
+
+        assert_eq!(module.verify(), Ok(()));
+        assert_eq!(
+            execute_module(&module, FunctionId(0), &[], DEFAULT_MAX_STEPS)
+                .unwrap()
+                .value,
+            Some(Value::Int(42))
+        );
+    }
+
+    #[test]
+    fn enforces_module_step_and_call_depth_limits() {
+        let module = direct_call_module(40, 2);
+        assert_eq!(
+            execute_module(&module, crate::ir::FunctionId(0), &[], 0),
+            Err(VmError::StepLimitExceeded)
+        );
+
+        let signature = crate::ir::FunctionSignature {
+            params: Vec::new(),
+            result_type: crate::ir::ValueType::I64,
+        };
+        let mut functions = Vec::new();
+        for index in 0..=MAX_MODULE_CALL_DEPTH {
+            let instruction = if index == MAX_MODULE_CALL_DEPTH {
+                crate::ir::Instruction {
+                    result: crate::ir::ValueId(0),
+                    kind: crate::ir::InstructionKind::ConstI64(42),
+                }
+            } else {
+                crate::ir::Instruction {
+                    result: crate::ir::ValueId(0),
+                    kind: crate::ir::InstructionKind::Call {
+                        function: crate::ir::FunctionId((index + 1) as u32),
+                        args: Vec::new(),
+                        signature: signature.clone(),
+                    },
+                }
+            };
+            functions.push(crate::ir::Function {
+                params: Vec::new(),
+                entry: crate::ir::BlockId(0),
+                result_type: crate::ir::ValueType::I64,
+                blocks: vec![crate::ir::BasicBlock {
+                    id: crate::ir::BlockId(0),
+                    params: Vec::new(),
+                    instructions: vec![instruction],
+                    terminator: Some(crate::ir::Terminator::Return {
+                        value: Some(crate::ir::ValueId(0)),
+                    }),
+                }],
+            });
+        }
+        let deep_module = crate::ir::Module { functions };
+        assert_eq!(deep_module.verify(), Ok(()));
+        assert_eq!(
+            execute_module(
+                &deep_module,
+                crate::ir::FunctionId(0),
+                &[],
+                DEFAULT_MAX_STEPS,
+            ),
+            Err(VmError::CallDepthExceeded)
+        );
+    }
+
+    #[test]
     fn executes_bool_and_unit_direct_calls() {
         use crate::ir::{
             BasicBlock, BlockId, Function, FunctionId, FunctionSignature,
