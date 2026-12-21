@@ -3,6 +3,7 @@ import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
 from .diagnostics import DiagnosticError, suggest_name
+from .gui import GUIError, GUIHostModule
 
 MAX_CALL_DEPTH = 40
 MAX_COLLECTION_ITEMS = 100_000
@@ -198,12 +199,14 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None):
+    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None, gui_provider=None):
         self.env = Environment()
         self.output = output
         self.input_fn = input_fn
         self.file_root = Path(file_root or Path.cwd()).resolve()
         self.language_provider = language_provider
+        self.gui_provider = gui_provider
+        self.gui_module = GUIHostModule(gui_provider)
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
             raise ValueError("max_steps must be a non-negative integer")
         self.max_steps = max_steps
@@ -274,10 +277,13 @@ class Interpreter:
             for statement in node.statements:
                 self.execute(statement)
         elif isinstance(node, ast.Import):
-            try:
-                self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root, language_provider=self.language_provider))
-            except StandardLibraryError as error:
-                raise RuntimeErrorThangix(str(error), code="E2006", hint=error.hint) from None
+            if node.name == "gui":
+                self.env.define(node.name, self.gui_module)
+            else:
+                try:
+                    self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root, language_provider=self.language_provider))
+                except StandardLibraryError as error:
+                    raise RuntimeErrorThangix(str(error), code="E2006", hint=error.hint) from None
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
@@ -462,6 +468,13 @@ class Interpreter:
         if isinstance(node, ast.MethodCall):
             instance = self.evaluate(node.object)
             arguments = [self.evaluate(arg) for arg in node.arguments]
+            if isinstance(instance, GUIHostModule):
+                try:
+                    result = instance.call(node.name, arguments, self)
+                    self._validate_value(result)
+                    return result
+                except GUIError as error:
+                    raise RuntimeErrorThangix(str(error), code=error.code, hint=error.hint) from None
             if isinstance(instance, StandardModule):
                 try:
                     if instance.name == "list" and node.name == "push" and len(arguments) == 2 and isinstance(arguments[0], list) and len(arguments[0]) < MAX_COLLECTION_ITEMS:

@@ -117,6 +117,30 @@ rejected. The API does not expose file deletion or unrestricted system access.
 Read and write operations have a 1 MB limit per file. The file module does not create
 nested directories; use file names directly inside `.thangix_data`.
 
+### gui (optional host module)
+
+The `gui` module is available only when an embedding host constructs
+`Interpreter(gui_provider=provider)` with a trusted `GUIProvider`. The standard CLI
+does not configure a GUI provider; calling a GUI function there returns `E3016`.
+Thangix source code cannot import or construct Python GUI toolkits.
+
+- `gui.window(title, width, height)`: creates a window and returns an opaque handle.
+- `gui.label(window, text)`: adds a text label.
+- `gui.button(window, text, handler)`: adds a button and registers a declared
+  zero-argument function passed by name.
+- `gui.show(window)`: displays the window.
+- `gui.close(window)`: closes the window and invalidates its handles.
+- `gui.run(window)`: blocks while the provider pumps events; returns when the provider
+  reports that the window has closed. Callbacks execute serially on the interpreter thread.
+
+Limits: 8 windows per interpreter, 128 widgets per window, dimensions from 100 to 4096,
+window titles up to 128 characters, widget text up to 4096 characters, and at most 256
+events per provider batch. Each dispatched event consumes one interpreter execution step.
+
+The abstract provider and fake-provider tests are implemented. No desktop, Android, or
+Termux adapter is bundled yet, so a real window cannot be displayed until a host supplies
+a compatible provider.
+
 ## Errors and behavior
 
 ## Standard-library diagnostics
@@ -135,6 +159,11 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3012`: translation provider returned an invalid or oversized response.
 - `E3013`: requested translation language is unsupported.
 - `E3014`: invalid language tag or Unicode normalization option.
+- `E3016`: GUI provider is not configured.
+- `E3017`: invalid, stale, or foreign GUI handle.
+- `E3018`: invalid GUI arguments or resource limit.
+- `E3019`: GUI provider operation failed.
+- `E3020`: invalid GUI event handler or callback.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
