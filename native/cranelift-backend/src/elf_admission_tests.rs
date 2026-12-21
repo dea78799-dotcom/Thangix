@@ -584,16 +584,24 @@ fn admission_rejects_forbidden_elf_section_types() {
 }
 
 
-fn mutate_section_header_u32(bytes: &mut [u8], section_name: &str, field_offset: usize, value: u32) {
+fn mutate_section_header_u32(
+    bytes: &mut [u8],
+    section_name: &str,
+    field_offset: usize,
+    value: u32,
+) {
     let header = section_header_offset(bytes, section_name);
-    bytes[header + field_offset..header + field_offset + 4]
-        .copy_from_slice(&value.to_le_bytes());
+    bytes[header + field_offset..header + field_offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
-fn mutate_section_header_u64(bytes: &mut [u8], section_name: &str, field_offset: usize, value: u64) {
+fn mutate_section_header_u64(
+    bytes: &mut [u8],
+    section_name: &str,
+    field_offset: usize,
+    value: u64,
+) {
     let header = section_header_offset(bytes, section_name);
-    bytes[header + field_offset..header + field_offset + 8]
-        .copy_from_slice(&value.to_le_bytes());
+    bytes[header + field_offset..header + field_offset + 8].copy_from_slice(&value.to_le_bytes());
 }
 
 #[test]
