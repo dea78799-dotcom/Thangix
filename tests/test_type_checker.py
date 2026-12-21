@@ -1809,5 +1809,23 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertIs(checker.scope.get("alias"), ANY)
 
 
+    def test_struct_method_forwarding_preserves_parameter_return_alias(self):
+        source = (
+            'struct Box { '
+            'fn relay(items) { return self.identity(items) } '
+            'fn identity(items) { return items } '
+            '}\n'
+            'let box = Box()\n'
+            'let values = [1]\n'
+            'let alias = box.relay(values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        expected = union_of(INT, STRING)
+        self.assertEqual(checker.scope.get("values"), array_of(expected))
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+
 if __name__ == "__main__":
     unittest.main()
