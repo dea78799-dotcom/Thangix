@@ -81,6 +81,66 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertIn("print(missing)", stderr)
         self.assertIn("hint:", stderr)
 
+    def test_native_build_compiles_supported_expression_and_passes_thxb_to_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "answer.thx"
+            output = Path(directory) / "answer.o"
+            source.write_text("40 + 2 * 1\\n", encoding="utf-8")
+            with patch("thangix.cli.subprocess.run") as run:
+                run.return_value.returncode = 0
+                run.return_value.stderr = b""
+                result, stdout, stderr = self.invoke([
+                    str(source), "--emit-native", "--output", str(output),
+                    "--target", "x86_64-unknown-linux-gnu",
+                ])
+        self.assertEqual(result, 0)
+        self.assertIn("Native object written", stdout)
+        self.assertEqual(stderr, "")
+        args = run.call_args.args[0]
+        self.assertEqual(args[0], "thangix-native")
+        self.assertEqual(args[1:], [
+            "--output", str(output), "--target", "x86_64-unknown-linux-gnu",
+        ])
+        bytecode = run.call_args.kwargs["input"]
+        self.assertEqual(bytecode[:4], b"THXB")
+        self.assertEqual(run.call_args.kwargs["capture_output"], True)
+        self.assertEqual(run.call_args.kwargs["timeout"], 120)
+
+    def test_native_build_rejects_unsupported_source_without_invoking_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "unsupported.thx"
+            output = Path(directory) / "unsupported.o"
+            source.write_text('print("not supported by native v1")\\n', encoding="utf-8")
+            with patch("thangix.cli.subprocess.run") as run:
+                result, _, stderr = self.invoke([
+                    str(source), "--emit-native", "--output", str(output),
+                ])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E4007]", stderr)
+        run.assert_not_called()
+        self.assertFalse(output.exists())
+
+    def test_native_build_requires_output_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "answer.thx"
+            source.write_text("42\\n", encoding="utf-8")
+            result, _, stderr = self.invoke([str(source), "--emit-native"])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E4007]", stderr)
+
+    def test_native_build_reports_missing_backend_binary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "answer.thx"
+            output = Path(directory) / "answer.o"
+            source.write_text("42\\n", encoding="utf-8")
+            with patch("thangix.cli.subprocess.run", side_effect=FileNotFoundError):
+                result, _, stderr = self.invoke([
+                    str(source), "--emit-native", "--output", str(output),
+                ])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E4008]", stderr)
+        self.assertIn("thangix-native", stderr)
+
     def test_valid_source_file_runs_successfully(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hello.thx"
