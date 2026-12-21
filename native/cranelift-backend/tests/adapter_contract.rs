@@ -8,7 +8,7 @@ use thangix_core::ir::{
 };
 use thangix_core::vm::{self, Value};
 
-use thangix_cranelift_backend::{BackendError, ENTRY_SYMBOL, emit_object};
+use thangix_cranelift_backend::{BackendError, ENTRY_SYMBOL, emit_bytecode_object, emit_object};
 
 static NEXT_DIRECTORY_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -44,6 +44,24 @@ fn answer_module() -> Module {
             }],
         }],
     }
+}
+
+fn thxb_add_program() -> Vec<u8> {
+    let mut bytes = Vec::from(*thangix_core::bytecode::MAGIC);
+    bytes.extend_from_slice(&thangix_core::bytecode::FORMAT_MAJOR.to_le_bytes());
+    bytes.extend_from_slice(&thangix_core::bytecode::FORMAT_MINOR.to_le_bytes());
+    bytes.extend_from_slice(&4_u32.to_le_bytes());
+    bytes.extend_from_slice(&0_u32.to_le_bytes());
+    for (opcode, operand) in [
+        (thangix_core::vm::Opcode::ConstInt as u8, 40_i64),
+        (thangix_core::vm::Opcode::ConstInt as u8, 2_i64),
+        (thangix_core::vm::Opcode::Add as u8, 0_i64),
+        (thangix_core::vm::Opcode::Halt as u8, 0_i64),
+    ] {
+        bytes.push(opcode);
+        bytes.extend_from_slice(&operand.to_le_bytes());
+    }
+    bytes
 }
 
 fn overflow_module() -> Module {
@@ -218,6 +236,52 @@ fn emits_aarch64_object_from_the_same_core_ir() {
         u16::from_le_bytes([artifact.bytes()[18], artifact.bytes()[19]]),
         183
     );
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn thxb_bytecode_compiles_to_native_object_and_matches_vm() {
+    let bytecode = thxb_add_program();
+    let decoded = thangix_core::bytecode::decode_program(&bytecode)
+        .expect("test THXB program decodes");
+    let ir = thangix_core::ir_builder::build_ir(&decoded)
+        .expect("test THXB program builds verified core IR");
+    let module = Module {
+        functions: vec![ir],
+    };
+    let vm_result = vm::execute_module(
+        &module,
+        FunctionId(0),
+        &[],
+        vm::DEFAULT_MAX_STEPS,
+    )
+    .expect("core VM executes bytecode-derived IR");
+    assert_eq!(vm_result.value, Some(Value::Int(42)));
+
+    let target = if cfg!(target_arch = "aarch64") {
+        "aarch64-unknown-linux-gnu"
+    } else {
+        "x86_64-unknown-linux-gnu"
+    };
+    let artifact = emit_bytecode_object(&bytecode, target)
+        .expect("THXB bytecode compiles through IR to a native object");
+    for optimization in ["-O0", "-O2"] {
+        assert_eq!(
+            run_native_entry(artifact.bytes(), optimization),
+            (0, 42, 14, 0x1122_3344_5566_7788, 0x8877_6655_4433_2211),
+            "compiled bytecode matches VM at {optimization}"
+        );
+    }
+}
+
+#[test]
+fn thxb_compilation_rejects_invalid_bytecode_before_codegen() {
+    let error = emit_bytecode_object(b"not THXB", "x86_64-unknown-linux-gnu")
+        .expect_err("invalid bytecode must not reach code generation");
+    assert!(matches!(
+        error,
+        BackendError::InvalidBytecode(_)
+    ));
 }
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
