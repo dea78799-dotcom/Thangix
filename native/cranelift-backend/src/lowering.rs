@@ -13,8 +13,7 @@ use cranelift_object::ObjectModule;
 
 use crate::ir::{
     BasicBlock, BlockId, Function as ThangixFunction, FunctionId as IrFunctionId, InstructionKind,
-    IntCompare,
-    Module as ThangixModule, Terminator, ValueId, ValueType,
+    IntCompare, Module as ThangixModule, Terminator, ValueId, ValueType,
 };
 
 const EXEC_STATUS_OK: i64 = 0;
