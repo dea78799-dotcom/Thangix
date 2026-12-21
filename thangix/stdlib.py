@@ -196,6 +196,33 @@ def _reject_json_constant(value):
     raise ValueError(value)
 
 
+def _validate_json_nesting(text):
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in "[{":
+            depth += 1
+            if depth > 100:
+                raise StandardLibraryError(
+                    "json.parse(): invalid JSON (nesting exceeds 100 levels)",
+                    code="E3006",
+                    hint="Keep JSON arrays and objects within 100 nested levels.",
+                )
+        elif character in "]}":
+            depth = max(0, depth - 1)
+
+
 def _json(name, args):
     if name == "stringify":
         _arity("json.stringify", args, 1)
@@ -204,6 +231,7 @@ def _json(name, args):
     if name == "parse":
         _arity("json.parse", args, 1)
         _string("json.parse", args[0])
+        _validate_json_nesting(args[0])
         try:
             return json.loads(
                 args[0],
