@@ -53,6 +53,7 @@ The existing VM remains the execution fallback and semantic reference. No defaul
 `native/cranelift-backend` currently exposes:
 
 - `emit_object(&ir::Module, target_triple)`: verifies the complete core module, accepts x86-64/AArch64 Linux ELF targets, lowers it, and returns an owned object artifact.
+- `emit_bytecode_object(thxb_bytes, target_triple)`: strictly decodes THXB v1, builds verified IR with `thangix-core::ir_builder`, wraps it as a core module, and delegates to `emit_object`.
 - `ObjectArtifact`: owns bytes and target-triple metadata; callers cannot mutate the backend's internal state.
 - `BackendError`: distinguishes invalid core IR, unsupported targets, backend failures, and invalid emitted ELF.
 - `ENTRY_SYMBOL`: the stable object entry symbol `thangix_entry`; additional functions use local `thangix_function_N` symbols.
@@ -69,7 +70,10 @@ The following work is now present in `native/cranelift-backend`:
 4. The exported entry symbol is `thangix_entry`; internal functions use local `thangix_function_N` symbols.
 5. Host-native integration tests link emitted objects with a temporary C harness and execute them at `-O0` and `-O2`.
 6. The harness compares checked-add results and overflow behavior with `thangix_core::vm::execute_module`, checks null output-pointer status, and protects the output slot with guard fields and ABI-width/offset assertions.
-7. CI runs the adapter contract on native x86-64 and AArch64 Linux runners and separately confirms that the core remains independently buildable with no third-party dependencies.
+7. `emit_bytecode_object` connects the existing THXB v1 decoder and IR builder to the Cranelift object backend without introducing another compiler crate or adding Cranelift to core.
+8. End-to-end tests compile THXB arithmetic and conditional-control-flow programs into native objects, execute them at `-O0` and `-O2`, and compare results with the core VM.
+9. Invalid THXB input is rejected before code generation.
+10. CI runs the adapter contract on native x86-64 and AArch64 Linux runners and separately confirms that the core remains independently buildable with no third-party dependencies.
 
 Do not copy the entire VM into the backend crate. Do not make the backend depend on private source paths from the spike.
 
@@ -81,6 +85,7 @@ The adapter is not ready for runtime use until all of these are true:
 - Invalid modules are rejected without invoking Cranelift lowering.
 - Unsupported target triples and unsupported object formats return explicit errors.
 - All current IR instructions and CFG forms are either supported or rejected explicitly; no silent instruction omission.
+- THXB bytecode must pass strict decoding and IR construction before object emission.
 - Checked add/subtract/multiply/negate preserve Thangix overflow status semantics.
 - Direct calls preserve argument/result types and propagate callee status.
 - Unit results do not write a fabricated value to the output slot.
@@ -116,7 +121,18 @@ Only after adapter parity is stable should a separate proposal define:
 
 Until that proposal is reviewed and implemented, the supported production execution path remains the existing VM/Python runtime.
 
-## 8. Acceptance evidence
+## 8. THXB-to-native compilation path
+
+The adapter now also exposes `emit_bytecode_object(&[u8], target_triple)`. This is the first integrated compiler path from the existing serialized bytecode frontend contract:
+
+1. `decode_program` validates THXB v1 framing, opcodes, operands, and control-flow targets.
+2. `ir_builder::build_ir` converts the decoded program into typed, verified CFG IR.
+3. The adapter wraps that function in a core IR module and calls the same `emit_object` verification/lowering path.
+4. The caller receives an owned relocatable ELF artifact or a typed error. No generated code is loaded or executed by the library.
+
+The integration tests exercise arithmetic and both conditional branch outcomes. Native results are checked against the core VM at `-O0` and `-O2` on each supported host architecture. This connects the bytecode-to-IR and IR-to-object stages, but does not yet prove direct Python source compilation or production runtime dispatch.
+
+## 9. Acceptance evidence
 
 Exact-head evidence recorded for adapter commit `13d20892b974ca63bdc049db66eded7dd68f9556`:
 
