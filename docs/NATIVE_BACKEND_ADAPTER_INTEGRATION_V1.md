@@ -76,9 +76,9 @@ The following work is now present in `native/cranelift-backend`:
 9. Invalid THXB input is rejected before code generation.
 10. `thangix-native` accepts THXB from stdin, enforces the core bytecode size limit, and writes the ELF artifact through a same-directory temporary file followed by rename; invalid input leaves an existing output untouched.
 11. The Python CLI adds opt-in `--emit-native --output ... --target ...`. Its conservative source bridge accepts top-level `let`, assignment, and integer/boolean expression statements. It uses typed local slots, emits `LOAD_LOCAL`/`STORE_LOCAL`/`POP`, and streams THXB to `thangix-native`.
-14. The core IR builder lowers straight-line mutable local slots into SSA value references. Reads before initialization are rejected; mutable locals across control-flow edges remain unsupported.
-12. Unsupported source remains on the normal interpreter path; native compilation never silently approximates unsupported syntax.
-13. CI runs the adapter contract on native x86-64 and AArch64 Linux runners and separately confirms that the core remains independently buildable with no third-party dependencies.
+12. The core IR builder lowers straight-line mutable local slots into SSA value references. Reads before initialization are rejected; mutable locals across control-flow edges remain unsupported.
+13. Unsupported source remains on the normal interpreter path; native compilation never silently approximates unsupported syntax.
+14. CI runs the adapter contract on native x86-64 and AArch64 Linux runners and separately confirms that the core remains independently buildable with no third-party dependencies.
 
 Do not copy the entire VM into the backend crate. Do not make the backend depend on private source paths from the spike.
 
