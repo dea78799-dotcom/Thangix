@@ -1911,6 +1911,7 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertEqual(
             tuple(checker.scope.get(name) for name in ("first", "second", "third")),
             (ANY, ANY, ANY),
+            msg=f"method alias summaries: {checker._method_return_aliases!r}",
         )
 
     def test_recursive_struct_method_nested_aliases_invalidate_all_parent_collections(self):
