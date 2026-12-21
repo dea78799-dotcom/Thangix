@@ -105,7 +105,7 @@ def _scoped_dependencies(function, builtins, method_receiver):
             if node.else_branch is not None:
                 yield from visit_block(node.else_branch, shadowed, assigned)
         elif isinstance(node, ast.While):
-            yield from expression_dependencies(node.condition, shadowed)
+            yield from expression_dependencies(node.condition, shadowed, assigned)
             yield from visit_block(node.body, shadowed, assigned)
         elif isinstance(node, ast.For):
             yield from expression_dependencies(node.iterable, shadowed, assigned)
@@ -127,7 +127,7 @@ def _scoped_dependencies(function, builtins, method_receiver):
         elif isinstance(node, ast.ExpressionStatement):
             yield from expression_dependencies(node.expression, shadowed, assigned)
         elif isinstance(node, (ast.Return, ast.Throw)):
-            yield from expression_dependencies(node.value, shadowed)
+            yield from expression_dependencies(node.value, shadowed, assigned)
 
     yield from visit_block(function.body, set(function.parameters), set())
 
