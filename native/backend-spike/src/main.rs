@@ -21,6 +21,14 @@ mod ir_builder;
 mod lowering;
 
 const TARGET_TRIPLE: &str = "x86_64-unknown-linux-gnu";
+#[cfg(target_arch = "x86_64")]
+const NATIVE_TARGET_TRIPLE: &str = "x86_64-unknown-linux-gnu";
+#[cfg(target_arch = "aarch64")]
+const NATIVE_TARGET_TRIPLE: &str = "aarch64-unknown-linux-gnu";
+#[cfg(target_arch = "x86_64")]
+const NATIVE_ELF_MACHINE: u16 = 62;
+#[cfg(target_arch = "aarch64")]
+const NATIVE_ELF_MACHINE: u16 = 183;
 const FUNCTION_NAME: &str = "thangix_spike_answer";
 
 fn sample_ir() -> ir::Function {
@@ -149,6 +157,30 @@ fn emit_object_for_module_target(
 
     lowering::define_module(&mut module, source)?;
     Ok(module.finish().emit()?)
+}
+
+fn emit_native_object_for(source: &ir::Function) -> Result<Vec<u8>, Box<dyn Error>> {
+    let isa_builder = isa::lookup_by_name(NATIVE_TARGET_TRIPLE)?;
+    let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
+    let builder = ObjectBuilder::new(isa, "thangix_backend_spike", default_libcall_names())?;
+    let mut module = ObjectModule::new(builder);
+
+    lowering::define_function(&mut module, source, FUNCTION_NAME)?;
+    Ok(module.finish().emit()?)
+}
+
+fn emit_native_object_for_module(source: &ir::Module) -> Result<Vec<u8>, Box<dyn Error>> {
+    let isa_builder = isa::lookup_by_name(NATIVE_TARGET_TRIPLE)?;
+    let isa = isa_builder.finish(settings::Flags::new(settings::builder()))?;
+    let builder = ObjectBuilder::new(isa, "thangix_backend_spike", default_libcall_names())?;
+    let mut module = ObjectModule::new(builder);
+
+    lowering::define_module(&mut module, source)?;
+    Ok(module.finish().emit()?)
+}
+
+fn validate_native_elf(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
+    validate_elf_machine(bytes, NATIVE_ELF_MACHINE)
 }
 
 fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
@@ -448,7 +480,7 @@ mod tests {
         validate_x86_64_elf(&bytes).expect("object header matches requested target");
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     mod vm_parity {
         use super::*;
         use std::process::Command;
@@ -509,8 +541,8 @@ mod tests {
             let runner_path = directory.0.join("runner.c");
             let executable_path = directory.0.join("runner");
 
-            let object = emit_object_for(source).expect("lower verified IR to x86-64 ELF");
-            validate_x86_64_elf(&object).expect("validate generated object before execution");
+            let object = emit_native_object_for(source).expect("lower verified IR to native ELF");
+            validate_native_elf(&object).expect("validate generated object before execution");
             fs::write(&object_path, object).expect("write generated object");
 
             let runner_source = concat!(
@@ -618,8 +650,8 @@ mod tests {
             let object_path = directory.0.join("generated.o");
             let runner_path = directory.0.join("runner.c");
             let executable_path = directory.0.join("runner");
-            let object = emit_object_for_module(module).expect("lower verified module");
-            validate_x86_64_elf(&object).expect("validate module object");
+            let object = emit_native_object_for_module(module).expect("lower verified module");
+            validate_native_elf(&object).expect("validate module object");
             fs::write(&object_path, object).expect("write module object");
             let runner = concat!(
                 "#include <stdint.h>\n",
@@ -852,8 +884,8 @@ mod tests {
             let object_path = directory.0.join("generated.o");
             let runner_path = directory.0.join("runner.c");
             let executable_path = directory.0.join("runner");
-            let object = emit_object_for(source).expect("lower parameterized IR to x86-64 ELF");
-            validate_x86_64_elf(&object).expect("validate generated object before execution");
+            let object = emit_native_object_for(source).expect("lower parameterized IR to native ELF");
+            validate_native_elf(&object).expect("validate generated object before execution");
             fs::write(&object_path, object).expect("write generated object");
 
             let runner_source = format!(
@@ -1727,6 +1759,40 @@ mod tests {
                     (13, -1_234_567_890_123_456_789),
                     "native must propagate callee overflow at {optimization}"
                 );
+            }
+        }
+
+        #[cfg(target_arch = "aarch64")]
+        #[test]
+        fn aarch64_native_execution_matches_vm_for_direct_calls_and_overflow() {
+            for (module, expected) in [
+                (direct_call_module(40, 2), (0, 42)),
+                (bool_direct_call_module(), (0, 1)),
+                (unit_direct_call_module(), (0, 42)),
+                (
+                    direct_call_module(i64::MAX, 1),
+                    (13, -1_234_567_890_123_456_789),
+                ),
+            ] {
+                let vm_result = vm::execute_module(
+                    &module,
+                    ir::FunctionId(0),
+                    &[],
+                    vm::DEFAULT_MAX_STEPS,
+                );
+                match expected.0 {
+                    0 => assert_eq!(vm_result.expect("VM direct call succeeds").value,
+                        if expected.1 == 1 { Some(vm::Value::Bool(true)) } else { Some(vm::Value::Int(expected.1)) }),
+                    13 => assert_eq!(vm_result, Err(vm::VmError::ArithmeticOverflow)),
+                    _ => unreachable!(),
+                }
+                for optimization in ["-O0", "-O2"] {
+                    assert_eq!(
+                        run_native_module(&module, optimization),
+                        expected,
+                        "AArch64 native/VM parity at {optimization}"
+                    );
+                }
             }
         }
 
