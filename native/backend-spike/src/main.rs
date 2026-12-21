@@ -156,7 +156,7 @@ fn emit_object() -> Result<Vec<u8>, Box<dyn Error>> {
 }
 
 fn validate_elf_machine(bytes: &[u8], expected_machine: u16) -> Result<(), Box<dyn Error>> {
-    if bytes.len() < 64 || &bytes[0..4] != b"\\x7fELF" {
+    if bytes.len() < 64 || &bytes[0..4] != b"\x7fELF" {
         return Err("emitted artifact has no valid ELF64 header".into());
     }
     if bytes[4] != 2 || bytes[5] != 1 {
