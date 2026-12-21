@@ -13,6 +13,16 @@ MAX_VALUE_NESTING_DEPTH = 100
 MAX_INTEGER_BITS = 4096
 
 
+def _queue_comparisons(pending, comparisons):
+    for comparison in comparisons:
+        if len(pending) >= MAX_TOTAL_VALUE_ITEMS:
+            raise RuntimeErrorThangix(
+                "Collection equality exceeds 100000 pending comparison limit",
+                code="E2007",
+            )
+        pending.append(comparison)
+
+
 def _values_equal(left, right):
     if type(left) is not type(right):
         return False
@@ -54,19 +64,16 @@ def _values_equal(left, right):
             return False
 
         if isinstance(current_left, list):
-            pending.extend(zip(current_left, current_right))
+            _queue_comparisons(pending, zip(current_left, current_right))
         else:
             if current_left.keys() != current_right.keys():
                 return False
-            pending.extend(
-                (current_left[key], current_right[key])
-                for key in current_left
-            )
-
-        if len(pending) > MAX_TOTAL_VALUE_ITEMS:
-            raise RuntimeErrorThangix(
-                "Collection equality exceeds 100000 pending comparison limit",
-                code="E2007",
+            _queue_comparisons(
+                pending,
+                (
+                    (current_left[key], current_right[key])
+                    for key in current_left
+                ),
             )
 
     return True
