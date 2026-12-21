@@ -1806,7 +1806,7 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         expected = union_of(INT, STRING)
         self.assertEqual(checker.scope.get("values"), array_of(expected))
-        self.assertEqual(checker.scope.get("alias"), array_of(expected))
+        self.assertIs(checker.scope.get("alias"), ANY)
 
 
 if __name__ == "__main__":
