@@ -1,7 +1,9 @@
 use crate::{BackendError, ENTRY_SYMBOL, ObjectArtifact, validate_elf_object};
+use sha2::{Digest, Sha256};
 
 const MANIFEST_MAGIC: &[u8; 4] = b"THXM";
-const MANIFEST_VERSION: u16 = 1;
+const LEGACY_MANIFEST_VERSION: u16 = 1;
+const MANIFEST_VERSION: u16 = 2;
 const OBJECT_FORMAT_ELF64_LE: u8 = 1;
 const OBJECT_FORMAT_NAME: &str = "elf64-little-endian";
 
@@ -27,8 +29,8 @@ impl AbiVersion {
 
 /// Describes one emitted object without loading or executing it.
 ///
-/// The CRC32 checksum detects accidental corruption only. It is not a
-/// cryptographic digest and does not provide authenticity or tamper resistance.
+/// CRC32 detects accidental corruption. V2 additionally carries SHA-256 for
+/// strong content-integrity checking; neither digest authenticates the producer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtifactManifest {
     manifest_version: u16,
@@ -38,18 +40,20 @@ pub struct ArtifactManifest {
     entry_symbol: String,
     object_size: u64,
     checksum: u32,
+    sha256: Option<[u8; 32]>,
 }
 
 impl ArtifactManifest {
     pub fn new(artifact: &ObjectArtifact, abi_version: AbiVersion) -> Self {
         Self {
-            manifest_version: MANIFEST_VERSION,
+            manifest_version: LEGACY_MANIFEST_VERSION,
             abi_version,
             target_triple: artifact.target_triple.clone(),
             object_format: OBJECT_FORMAT_NAME.to_owned(),
             entry_symbol: ENTRY_SYMBOL.to_owned(),
             object_size: artifact.bytes.len() as u64,
             checksum: crc32fast::hash(&artifact.bytes),
+            sha256: Some(Sha256::digest(&artifact.bytes).into()),
         }
     }
 
@@ -78,7 +82,15 @@ impl ArtifactManifest {
     }
 
     pub const fn checksum_algorithm(&self) -> &'static str {
-        "crc32"
+        if self.sha256.is_some() {
+            "sha256+crc32"
+        } else {
+            "crc32"
+        }
+    }
+
+    pub const fn sha256_digest(&self) -> Option<&[u8; 32]> {
+        self.sha256.as_ref()
     }
 
     pub const fn checksum(&self) -> u32 {
@@ -95,7 +107,7 @@ impl ArtifactManifest {
         let entry_len =
             u16::try_from(entry.len()).map_err(|_| invalid_manifest("entry symbol is too long"))?;
 
-        let mut bytes = Vec::with_capacity(27 + target.len() + entry.len());
+        let mut bytes = Vec::with_capacity(27 + target.len() + entry.len() + 32);
         bytes.extend_from_slice(MANIFEST_MAGIC);
         bytes.extend_from_slice(&self.manifest_version.to_le_bytes());
         bytes.extend_from_slice(&self.abi_version.major.to_le_bytes());
@@ -107,6 +119,9 @@ impl ArtifactManifest {
         bytes.extend_from_slice(entry);
         bytes.extend_from_slice(&self.object_size.to_le_bytes());
         bytes.extend_from_slice(&self.checksum.to_le_bytes());
+        if let Some(digest) = self.sha256 {
+            bytes.extend_from_slice(&digest);
+        }
         Ok(bytes)
     }
 
@@ -117,7 +132,7 @@ impl ArtifactManifest {
             return Err(invalid_manifest("invalid manifest magic"));
         }
         let manifest_version = cursor.u16()?;
-        if manifest_version != MANIFEST_VERSION {
+        if manifest_version != LEGACY_MANIFEST_VERSION && manifest_version != MANIFEST_VERSION {
             return Err(invalid_manifest("unsupported manifest version"));
         }
         let abi_version = AbiVersion::new(cursor.u16()?, cursor.u16()?);
@@ -135,6 +150,11 @@ impl ArtifactManifest {
             .to_owned();
         let object_size = cursor.u64()?;
         let checksum = cursor.u32()?;
+        let sha256 = if manifest_version == MANIFEST_VERSION {
+            Some(cursor.take(32)?.try_into().expect("32-byte digest"))
+        } else {
+            None
+        };
         if !cursor.is_empty() {
             return Err(invalid_manifest("manifest contains trailing bytes"));
         }
@@ -147,6 +167,7 @@ impl ArtifactManifest {
             entry_symbol,
             object_size,
             checksum,
+            sha256,
         };
         manifest.validate_metadata()?;
         Ok(manifest)
@@ -184,6 +205,12 @@ impl ArtifactManifest {
         if self.checksum != crc32fast::hash(object_bytes) {
             return Err(invalid_manifest("artifact CRC32 checksum mismatch"));
         }
+        if let Some(expected_digest) = self.sha256 {
+            let actual_digest: [u8; 32] = Sha256::digest(object_bytes).into();
+            if expected_digest != actual_digest {
+                return Err(invalid_manifest("artifact SHA-256 digest mismatch"));
+            }
+        }
         let expected_machine = match target_triple {
             "x86_64-unknown-linux-gnu" => 62,
             "aarch64-unknown-linux-gnu" => 183,
@@ -195,8 +222,13 @@ impl ArtifactManifest {
     }
 
     fn validate_metadata(&self) -> Result<(), BackendError> {
-        if self.manifest_version != MANIFEST_VERSION {
+        if self.manifest_version != LEGACY_MANIFEST_VERSION
+            && self.manifest_version != MANIFEST_VERSION
+        {
             return Err(invalid_manifest("unsupported manifest version"));
+        }
+        if (self.manifest_version == MANIFEST_VERSION) != self.sha256.is_some() {
+            return Err(invalid_manifest("manifest version and SHA-256 field do not match"));
         }
         if self.target_triple.is_empty() || self.target_triple.len() > usize::from(u16::MAX) {
             return Err(invalid_manifest("invalid target triple length"));
@@ -282,6 +314,7 @@ mod tests {
             entry_symbol: ENTRY_SYMBOL.to_owned(),
             object_size: 128,
             checksum: 0x1234_5678,
+            sha256: None,
         };
         let encoded = manifest.to_bytes().expect("encode manifest");
         assert_eq!(ArtifactManifest::from_bytes(&encoded), Ok(manifest));
@@ -297,6 +330,7 @@ mod tests {
             entry_symbol: ENTRY_SYMBOL.to_owned(),
             object_size: 128,
             checksum: 0,
+            sha256: None,
         };
         let encoded = manifest.to_bytes().expect("encode manifest");
         assert!(ArtifactManifest::from_bytes(&encoded[..encoded.len() - 1]).is_err());
