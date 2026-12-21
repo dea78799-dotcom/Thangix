@@ -193,6 +193,16 @@ def _random(name, args):
 
 
 def _security(name, args):
+    if name == "random_number":
+        _arity("security.random_number", args, 1)
+        length = args[0]
+        if type(length) is not int or not 6 <= length <= 10:
+            raise StandardLibraryError(
+                "security.random_number() length must be an integer from 6 to 10",
+                code="E3015",
+                hint="Pass the required number of digits: an integer from 6 to 10.",
+            )
+        return "".join(str(secrets.randbelow(10)) for _ in range(length))
     if name == "token":
         _arity("security.token", args, 0, 1)
         byte_length = args[0] if args else 32
@@ -238,7 +248,7 @@ def _security(name, args):
     raise StandardLibraryError(
         f"Unknown security function '{name}'",
         code="E3001",
-        hint="Use security.token(), security.sha256(), security.hmac_sha256(), or security.verify_hmac().",
+        hint="Use security.token(), security.random_number(), security.sha256(), security.hmac_sha256(), or security.verify_hmac().",
     )
 
 
