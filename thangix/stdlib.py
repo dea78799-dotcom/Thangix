@@ -1,8 +1,14 @@
 import datetime
+import hashlib
+import hmac
+import ipaddress
 import json
 import locale
 import math
 import os
+import secrets
+import shutil
+import socket
 import platform
 import re
 from pathlib import Path, PureWindowsPath
@@ -215,11 +221,120 @@ def _json(name, args):
 
 
 def _time(name, args):
+    if name == "sleep":
+        _arity("time.sleep", args, 1)
+        _number("time.sleep", args[0])
+        duration = float(args[0])
+        if not math.isfinite(duration) or not 0 <= duration <= 60:
+            raise StandardLibraryError("time.sleep() duration must be between 0 and 60 seconds", code="E3004", hint="Pass a finite duration from 0 to 60 seconds.")
+        time.sleep(duration)
+        return None
     _arity(f"time.{name}", args, 0)
     if name == "unix": return int(time.time())
     if name == "unix_ms": return int(time.time() * 1000)
     if name == "iso": return datetime.datetime.now(datetime.timezone.utc).isoformat()
     raise StandardLibraryError(f"Unknown time function '{name}'", code="E3001", hint="Check the time module API for supported functions.")
+
+
+def _memory_info():
+    try:
+        if hasattr(os, "sysconf"):
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            total_pages = os.sysconf("SC_PHYS_PAGES")
+            available_pages = os.sysconf("SC_AVPHYS_PAGES")
+            if page_size > 0 and total_pages > 0 and available_pages >= 0:
+                return total_pages * page_size, available_pages * page_size
+    except (OSError, ValueError, KeyError):
+        pass
+    if platform.system() == "Windows":
+        try:
+            import ctypes
+
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            status = MemoryStatus()
+            status.dwLength = ctypes.sizeof(status)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return int(status.ullTotalPhys), int(status.ullAvailPhys)
+        except (AttributeError, OSError, TypeError):
+            pass
+    return None, None
+
+
+def _storage(name, args, file_root):
+    if name != "info":
+        raise StandardLibraryError(f"Unknown storage function '{name}'", code="E3001", hint="Use storage.info() to inspect the project-root volume.")
+    _arity("storage.info", args, 0)
+    try:
+        usage = shutil.disk_usage(file_root)
+    except OSError:
+        raise StandardLibraryError("storage.info(): volume information is unavailable", code="E3015", hint="Run the program from an accessible project directory.") from None
+    return {
+        "total_bytes": usage.total,
+        "used_bytes": usage.used,
+        "free_bytes": usage.free,
+    }
+
+
+def _network(name, args):
+    _arity(f"network.{name}", args, 0)
+    if name == "hostname":
+        try:
+            return socket.gethostname()
+        except OSError:
+            raise StandardLibraryError("network.hostname(): hostname is unavailable", code="E3015", hint="Check the host operating-system configuration.") from None
+    if name == "local_addresses":
+        try:
+            hostname = socket.gethostname()
+            records = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+        except OSError:
+            return []
+        addresses = set()
+        for record in records:
+            address = record[4][0].split("%", 1)[0]
+            try:
+                parsed = ipaddress.ip_address(address)
+            except ValueError:
+                continue
+            if not parsed.is_loopback:
+                addresses.add(address)
+        return sorted(addresses)
+    raise StandardLibraryError(f"Unknown network function '{name}'", code="E3001", hint="Use network.hostname() or network.local_addresses().")
+
+
+def _crypto(name, args):
+    if name == "secure_token":
+        _arity("crypto.secure_token", args, 0, 1)
+        size = args[0] if args else 32
+        if type(size) is not int or not 16 <= size <= 64:
+            raise StandardLibraryError("crypto.secure_token() size must be an integer between 16 and 64 bytes", code="E3004", hint="Use a cryptographically secure token size from 16 to 64 bytes.")
+        return secrets.token_urlsafe(size)
+    if name == "sha256":
+        _arity("crypto.sha256", args, 1)
+        _string("crypto.sha256", args[0])
+        return hashlib.sha256(args[0].encode("utf-8")).hexdigest()
+    if name == "hmac_sha256":
+        _arity("crypto.hmac_sha256", args, 2)
+        _string("crypto.hmac_sha256", args[0])
+        _string("crypto.hmac_sha256", args[1])
+        return hmac.new(args[0].encode("utf-8"), args[1].encode("utf-8"), hashlib.sha256).hexdigest()
+    if name == "constant_time_equal":
+        _arity("crypto.constant_time_equal", args, 2)
+        if any(type(value) is not str for value in args):
+            raise StandardLibraryError("crypto.constant_time_equal() requires two strings", code="E3003", hint="Pass two digest or token strings.")
+        return hmac.compare_digest(args[0], args[1])
+    raise StandardLibraryError(f"Unknown crypto function '{name}'", code="E3001", hint="Use secure_token(), sha256(), hmac_sha256(), or constant_time_equal().")
 
 
 def _collections(name, args):
@@ -561,7 +676,15 @@ MODULES = {
         "name": platform.system(),
         "version": platform.python_version(),
         "implementation": platform.python_implementation(),
+        "os_version": platform.version() or platform.release() or "unknown",
+        "machine": platform.machine() or "unknown",
+        "processor": platform.processor() or platform.machine() or "unknown",
+        "memory_total_bytes": _memory_info()[0],
+        "memory_available_bytes": _memory_info()[1],
     }),
+    "storage": (None, {}),
+    "network": (_network, {}),
+    "crypto": (_crypto, {}),
     "io": (None, {}),
     "file": (None, {}),
 }
@@ -587,6 +710,8 @@ class StandardModule:
     def call(self, name, arguments):
         if self.name == "language":
             return self.function(name, arguments, self.language_provider)
+        if self.name == "storage":
+            return _storage(name, arguments, self.file_root)
         if self.name == "io":
             return self._call_io(name, arguments)
         if self.name == "file":
