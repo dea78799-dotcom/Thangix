@@ -57,7 +57,7 @@ The existing VM remains the default execution path and semantic reference. Nativ
 - `ObjectArtifact`: owns bytes and target-triple metadata; callers cannot mutate the backend's internal state.
 - `BackendError`: distinguishes invalid core IR, THXB decode failures, valid-but-unsupported bytecode/IR construction failures, unsupported targets, backend failures, and invalid emitted ELF.
 - `ENTRY_SYMBOL`: the stable object entry symbol `thangix_entry`; additional functions use local `thangix_function_N` symbols.
-- `thangix-native`: a bounded stdin-to-ELF CLI that validates THXB through the adapter and atomically replaces the requested output only after successful compilation.
+- `thangix-native`: a bounded stdin-to-ELF CLI that validates THXB through the adapter, emits a `.thxm` sidecar, round-trips and validates that manifest against the object before writing, and atomically replaces each output file.
 
 Cranelift types remain private. The adapter does not load objects, allocate executable memory, or expose generated function pointers. The entry symbol is an object-level ABI contract for the current harness, not yet a public application ABI.
 
@@ -74,7 +74,7 @@ The following work is now present in `native/cranelift-backend`:
 7. `emit_bytecode_object` connects the existing THXB v1 decoder and IR builder to the Cranelift object backend without introducing another compiler crate or adding Cranelift to core.
 8. End-to-end tests compile THXB arithmetic and conditional-control-flow programs into native objects, execute them at `-O0` and `-O2`, and compare results with the core VM.
 9. Invalid THXB input is rejected before code generation.
-10. `thangix-native` accepts THXB from stdin, enforces the core bytecode size limit, and writes the ELF artifact through a same-directory temporary file followed by rename; invalid input leaves an existing output untouched.
+10. `thangix-native` accepts THXB from stdin, enforces the core bytecode size limit, creates a deterministic `.thxm` sidecar beside the requested object, decodes and validates the manifest against the emitted ELF object before writing, and writes both files through same-directory temporary files followed by rename; invalid input leaves existing outputs untouched.
 11. The Python CLI adds opt-in `--emit-native --output ... --target ...`. Its conservative source bridge accepts top-level `let`, assignment, integer/boolean expression statements, `if/else`, and `while`. It uses typed local slots, emits `LOAD_LOCAL`/`STORE_LOCAL`/`POP` and explicit jump targets, and streams THXB to `thangix-native`.
 12. The core IR builder carries mutable local state across control-flow edges using typed SSA block parameters. Definite-assignment analysis rejects reads that are uninitialized on any incoming path; conflicting local types at a merge are rejected. Local-state storage is bounded by the IR value budget.
 13. Unsupported source remains on the normal interpreter path; native compilation never silently approximates unsupported syntax.
@@ -117,7 +117,7 @@ This adapter milestone does not include:
 
 The Cranelift adapter now exposes a versioned THXM v1 manifest for emitted objects. It records the ABI version, target triple, ELF format, entry symbol, object length, and CRC32 checksum; the binary encoding is deterministic and rejects malformed or trailing data.
 
-The checksum is for accidental-corruption detection only. It is not cryptographic integrity or producer authentication. See [Native Artifact Manifest v1](NATIVE_ARTIFACT_MANIFEST_V1.md) for the wire format and trust boundary. This metadata validator does not load or execute objects.
+The CLI writes the manifest to the requested object's path with the extension replaced by `.thxm` (for example, `program.o` produces `program.thxm`). The manifest is encoded, decoded, and validated against the generated object before either output is written. The checksum is for accidental-corruption detection only. It is not cryptographic integrity or producer authentication. See [Native Artifact Manifest v1](NATIVE_ARTIFACT_MANIFEST_V1.md) for the wire format and trust boundary. This metadata validator does not load or execute objects.
 
 ## 7. Follow-on runtime integration gate
 
