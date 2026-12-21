@@ -192,6 +192,21 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E2007")
         self.assertIn(("close_window", 11), provider.operations)
 
+    def test_reimporting_gui_preserves_open_handles(self):
+        provider = FakeGUIProvider()
+        source = (
+            'import gui\n'
+            'let window = gui.window("Test", 320, 240)\n'
+            'import gui\n'
+            'gui.show(window)\n'
+            'gui.close(window)'
+        )
+        self.execute(source, provider)
+        self.assertEqual(
+            [operation[0] for operation in provider.operations],
+            ["create_window", "show_window", "close_window"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
