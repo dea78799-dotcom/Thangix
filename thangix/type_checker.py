@@ -282,6 +282,7 @@ class TypeChecker:
         self.struct_field_types = {}
         self.struct_methods = {}
         self._method_mutation_effects = {}
+        self._method_return_aliases = {}
         self._recursive_function_names = set()
         self._recursive_method_names = set()
         self._recursive_method_struct = None
@@ -674,29 +675,57 @@ class TypeChecker:
                 binding.function_return_aliases.get(expression.name)
                 if binding is not None else None
             )
-            if summary is None:
-                return None
-            kind, value = summary
-            if kind in ("binding", "fresh", "unknown", "nested_binding", "nested_field"):
-                return summary
-            if kind == "nested_parameter" and value < len(expression.arguments):
-                return self._nested_alias_source(
-                    self._collection_alias_source(expression.arguments[value])
-                )
-            if kind == "parameter" and value < len(expression.arguments):
-                return self._collection_alias_source(expression.arguments[value])
-            if kind == "ambiguous":
-                resolved = []
-                for source in value:
-                    if source[0] == "parameter" and source[1] < len(expression.arguments):
-                        source = self._collection_alias_source(expression.arguments[source[1]])
-                    elif source[0] == "nested_parameter" and source[1] < len(expression.arguments):
-                        source = self._nested_alias_source(
-                            self._collection_alias_source(expression.arguments[source[1]])
-                        )
-                    if source is not None and source not in resolved:
-                        resolved.append(source)
-                return ("ambiguous", tuple(resolved)) if resolved else None
+        elif isinstance(expression, ast.MethodCall):
+            receiver_type = (
+                self.scope.get(expression.object.name)
+                if isinstance(expression.object, ast.Variable)
+                else UNKNOWN
+            )
+            summary = (
+                self._method_return_aliases.get((receiver_type.name, expression.name))
+                if receiver_type.kind == "Struct" else None
+            )
+        else:
+            summary = None
+        if summary is None:
+            return None
+        kind, value = summary
+        arguments = expression.arguments
+        if kind in ("binding", "fresh", "unknown", "nested_binding", "nested_field"):
+            return summary
+        if kind == "nested_parameter" and value < len(arguments):
+            return self._nested_alias_source(
+                self._collection_alias_source(arguments[value])
+            )
+        if kind == "parameter" and value < len(arguments):
+            return self._collection_alias_source(arguments[value])
+        if kind == "ambiguous":
+            resolved = []
+
+            def resolve_source(source):
+                source_kind, source_value = source
+                if source_kind == "parameter" and source_value < len(arguments):
+                    return self._collection_alias_source(arguments[source_value])
+                if source_kind == "nested_parameter" and source_value < len(arguments):
+                    return self._nested_alias_source(
+                        self._collection_alias_source(arguments[source_value])
+                    )
+                if source_kind == "ambiguous":
+                    nested = []
+                    for candidate in source_value:
+                        candidate_source = resolve_source(candidate)
+                        if candidate_source is not None:
+                            self._flatten_return_alias_sources(candidate_source, nested)
+                    if not nested:
+                        return None
+                    return nested[0] if len(nested) == 1 else ("ambiguous", tuple(nested))
+                return source
+
+            for source in value:
+                source = resolve_source(source)
+                if source is not None:
+                    self._flatten_return_alias_sources(source, resolved)
+            return ("ambiguous", tuple(resolved)) if resolved else None
         return None
 
     def _bind_collection_value(self, name, expression, value_type):
@@ -717,8 +746,18 @@ class TypeChecker:
             if alias_source is not None:
                 self.scope.set_alias_source(name, alias_source)
             return
-        if isinstance(expression, ast.Call):
+        if isinstance(expression, (ast.Call, ast.MethodCall)):
             summary = self._collection_alias_source(expression)
+            if summary is None and isinstance(expression, ast.MethodCall):
+                if TypeScope._is_mutable_collection(value_type):
+                    self.scope.invalidate_all_collections()
+                    self._invalidate_all_struct_fields()
+                    self.scope.assign_exact(name, ANY)
+                    self.scope.detach_alias(name)
+                    self.scope.set_alias_source(name, ("unknown", None))
+                else:
+                    self.scope.detach_alias(name)
+                return
             target_scope = self.scope._binding_scope(name)
             if target_scope is not None:
                 target_scope.function_return_aliases.pop(name, None)
@@ -805,16 +844,6 @@ class TypeChecker:
         target_scope = self.scope._binding_scope(name)
         if target_scope is not None:
             target_scope.function_return_aliases.pop(name, None)
-        if isinstance(expression, ast.MethodCall):
-            if TypeScope._is_mutable_collection(value_type):
-                self.scope.invalidate_all_collections()
-                self._invalidate_all_struct_fields()
-                self.scope.assign_exact(name, ANY)
-                self.scope.detach_alias(name)
-                self.scope.set_alias_source(name, ("unknown", None))
-            else:
-                self.scope.detach_alias(name)
-            return
         if (
             not TypeScope._is_mutable_collection(value_type)
             and value_type not in (ANY, UNKNOWN)
@@ -1540,11 +1569,17 @@ class TypeChecker:
                     if index not in recursive:
                         continue
                     name, declaration = methods[index]
+                    key = (struct_name, name)
+                    previous_alias_summary = self._method_return_aliases.get(key)
                     inferred = self._infer_return_type(
                         declaration,
                         method=True,
                         struct_name=struct_name,
                     )
+                    if previous_alias_summary is None:
+                        self._method_return_aliases.pop(key, None)
+                    else:
+                        self._method_return_aliases[key] = previous_alias_summary
                     current = self.struct_methods[struct_name][name]
                     if inferred == UNKNOWN:
                         continue
@@ -1561,6 +1596,45 @@ class TypeChecker:
                         changed = True
                 if not changed:
                     break
+
+            max_alias_iterations = (
+                len(recursive)
+                * max(len(methods[index][1].parameters) for index in recursive)
+                + 1
+            )
+            for _ in range(max_alias_iterations):
+                aliases_changed = False
+                for index in order:
+                    if index not in recursive:
+                        continue
+                    name, declaration = methods[index]
+                    key = (struct_name, name)
+                    previous_alias_summary = self._method_return_aliases.get(key)
+                    self._infer_return_type(
+                        declaration,
+                        method=True,
+                        struct_name=struct_name,
+                    )
+                    alias_summary = self._last_return_alias_summary
+                    if alias_summary is None:
+                        if previous_alias_summary is not None:
+                            self._method_return_aliases[key] = previous_alias_summary
+                        continue
+                    alias_sources = []
+                    for summary in (previous_alias_summary, alias_summary):
+                        if summary is not None:
+                            self._flatten_return_alias_sources(summary, alias_sources)
+                    merged_alias_summary = (
+                        alias_sources[0]
+                        if len(alias_sources) == 1
+                        else ("ambiguous", tuple(alias_sources))
+                    )
+                    if merged_alias_summary != previous_alias_summary:
+                        self._method_return_aliases[key] = merged_alias_summary
+                        aliases_changed = True
+                if not aliases_changed:
+                    break
+
         finally:
             self._recursive_method_names = previous_names
             self._recursive_method_struct = previous_struct
@@ -1948,7 +2022,19 @@ class TypeChecker:
         returns = self._infer_return_type(
             declaration, method=method, struct_name=struct_name
         )
-        if not method:
+        if method:
+            key = (struct_name, declaration.name)
+            if (
+                self._last_return_alias_summary is None
+                or (
+                    returns == UNKNOWN
+                    and self._last_return_alias_summary[0] not in ("parameter", "nested_parameter")
+                )
+            ):
+                self._method_return_aliases.pop(key, None)
+            else:
+                self._method_return_aliases[key] = self._last_return_alias_summary
+        else:
             binding = self.scope._binding_scope(declaration.name)
             if binding is not None:
                 if self._last_return_alias_summary is None:
@@ -2119,7 +2205,18 @@ class TypeChecker:
                             results.append(value_type)
                             self._active_return_aliases.append(alias_source)
                         else:
-                            self._active_return_aliases.append(("unknown", None))
+                            unresolved_method_cycle = (
+                                isinstance(node.value, ast.MethodCall)
+                                and isinstance(node.value.object, ast.Variable)
+                                and node.value.object.name == "self"
+                                and node.value.name in self._recursive_method_names
+                                and self._recursive_method_struct is not None
+                            )
+                            alias_source = (
+                                self._collection_alias_source(node.value)
+                                if unresolved_method_cycle else ("unknown", None)
+                            )
+                            self._active_return_aliases.append(alias_source)
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):

@@ -1794,5 +1794,175 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
         self.assertIs(checker.scope.get("alias"), ANY)
 
 
+    def test_struct_method_returning_parameter_preserves_collection_alias(self):
+        source = (
+            'struct Box { fn identity(items) { return items } }\n'
+            'let box = Box()\n'
+            'let values = [1]\n'
+            'let alias = box.identity(values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        expected = union_of(INT, STRING)
+        self.assertEqual(checker.scope.get("values"), array_of(expected))
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+
+    def test_struct_method_forwarding_preserves_parameter_return_alias(self):
+        source = (
+            'struct Box { '
+            'fn relay(items) { return self.identity(items) } '
+            'fn identity(items) { return items } '
+            '}\n'
+            'let box = Box()\n'
+            'let values = [1]\n'
+            'let alias = box.relay(values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        expected = union_of(INT, STRING)
+        self.assertEqual(checker.scope.get("values"), array_of(expected))
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+
+    def test_recursive_struct_method_cycle_converges_parameter_return_alias(self):
+        source = (
+            'struct Box { '
+            'fn alpha(flag, items) { '
+            'if flag { return self.beta(false, items) } else { return items } '
+            '} '
+            'fn beta(flag, items) { '
+            'if flag { return self.alpha(false, items) } else { return items } '
+            '} '
+            '}\n'
+            'let box = Box()\n'
+            'let values = [1]\n'
+            'let alias = box.alpha(true, values)\n'
+            'push(alias, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        expected = union_of(INT, STRING)
+        self.assertEqual(checker.scope.get("values"), array_of(expected))
+        self.assertIs(checker.scope.get("alias"), ANY)
+
+
+
+    def test_recursive_struct_method_alias_converges_with_swapped_parameters(self):
+        source = (
+            'struct Box { '
+            'fn alpha(flag, first, second) { '
+            'if flag { return first } else { return self.beta(false, second, first) } '
+            '} '
+            'fn beta(flag, first, second) { '
+            'if flag { return first } else { return self.alpha(false, second, first) } '
+            '} '
+            '}\n'
+            'let box = Box()\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let result = box.alpha(false, first, second)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("result"), ANY)
+
+    def test_struct_method_nested_parameter_return_invalidates_parent_collection(self):
+        source = (
+            'struct Box { fn first_row(matrix) { return matrix[0] } }\n'
+            'let box = Box()\n'
+            'let matrix = [[1]]\n'
+            'let row = box.first_row(matrix)\n'
+            'push(row, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("matrix"), ANY)
+        self.assertIs(checker.scope.get("row"), ANY)
+
+
+    def test_recursive_struct_method_aliases_converge_across_three_method_cycle(self):
+        source = (
+            'struct Box { '
+            'fn alpha(flag, first, second, third) { '
+            'if flag { return first } else { return self.beta(false, second, third, first) } '
+            '} '
+            'fn beta(flag, first, second, third) { '
+            'if flag { return first } else { return self.gamma(false, third, first, second) } '
+            '} '
+            'fn gamma(flag, first, second, third) { '
+            'if flag { return third } else { return self.alpha(false, first, second, third) } '
+            '} '
+            '}\n'
+            'let box = Box()\n'
+            'let first = [1]\n'
+            'let second = [2]\n'
+            'let third = [3]\n'
+            'let result = box.alpha(false, first, second, third)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            tuple(checker.scope.get(name) for name in ("first", "second", "third")),
+            (ANY, ANY, ANY),
+        )
+
+    def test_recursive_struct_method_nested_aliases_invalidate_all_parent_collections(self):
+        source = (
+            'struct Box { '
+            'fn alpha(flag, first, second) { '
+            'if flag { return first[0] } else { return self.beta(true, second, first) } '
+            '} '
+            'fn beta(flag, first, second) { '
+            'if flag { return first[0] } else { return self.alpha(true, second, first) } '
+            '} '
+            '}\n'
+            'let box = Box()\n'
+            'let first = [[1]]\n'
+            'let second = [[2]]\n'
+            'let result = box.alpha(false, first, second)\n'
+            'push(result, "text")'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertIs(checker.scope.get("first"), ANY)
+        self.assertIs(checker.scope.get("second"), ANY)
+        self.assertIs(checker.scope.get("result"), ANY)
+
+
+
+    def test_recursive_method_mutation_effect_and_return_alias_converge_together(self):
+        source = (
+            'struct Box { cache '
+            'fn alpha(flag, items) { '
+            'if flag { self.cache = ["inside"]; return self.beta(false, items) } '
+            'else { return items } '
+            '} '
+            'fn beta(flag, items) { '
+            'if flag { return self.alpha(false, items) } else { return items } '
+            '} '
+            '}\n'
+            'let box = Box()\n'
+            'box.cache = [0]\n'
+            'let values = [1]\n'
+            'let alias = box.alpha(false, values)\n'
+            'push(alias, 2.5)'
+        )
+        checker = TypeChecker()
+        checker.analyze(Parser(Lexer(source).tokenize()).parse())
+        self.assertEqual(
+            checker.scope.get("values"),
+            array_of(union_of(INT, FLOAT)),
+        )
+        self.assertIs(checker.scope.get("alias"), ANY)
+        self.assertIs(checker.struct_field_types["Box"]["cache"], UNKNOWN)
+
+
 if __name__ == "__main__":
     unittest.main()
