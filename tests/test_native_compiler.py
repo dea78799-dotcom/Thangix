@@ -124,7 +124,8 @@ class NativeCompilerTests(unittest.TestCase):
         self.assertEqual(code[2].opcode, LOAD_LOCAL)
         self.assertEqual(code[4].opcode, LESS)
         self.assertEqual(code[5].opcode, JUMP_IF_FALSE)
-        self.assertEqual(code[9].opcode, JUMP)
+        self.assertEqual(code[9].opcode, STORE_LOCAL)
+        self.assertEqual(code[10].opcode, JUMP)
         self.assertEqual(code[-2], type(code[-2])(LOAD_LOCAL, 0))
         self.assertEqual(code[-1].opcode, HALT)
 
