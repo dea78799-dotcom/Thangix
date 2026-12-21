@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use thangix_cranelift_backend::{emit_object, BackendError, ENTRY_SYMBOL};
+use thangix_cranelift_backend::{BackendError, ENTRY_SYMBOL, emit_object};
 use thangix_core::ir::{
     BasicBlock, BlockId, Function, FunctionId, Instruction, InstructionKind, Module, Terminator,
     ValueId, ValueType,
@@ -99,10 +99,7 @@ impl Drop for TestDirectory {
     }
 }
 
-fn run_native_entry(
-    object: &[u8],
-    optimization: &str,
-) -> (i32, i64, i32, u64, u64) {
+fn run_native_entry(object: &[u8], optimization: &str) -> (i32, i64, i32, u64, u64) {
     const GUARD_BEFORE: u64 = 0x1122_3344_5566_7788;
     const GUARD_AFTER: u64 = 0x8877_6655_4433_2211;
     let directory = TestDirectory::new();
@@ -171,13 +168,21 @@ fn emits_verified_core_ir_as_x86_64_elf() {
         .expect("verified core IR should emit an x86-64 object");
     assert_eq!(artifact.target_triple(), "x86_64-unknown-linux-gnu");
     assert_eq!(&artifact.bytes()[0..4], b"\x7fELF");
-    assert_eq!(u16::from_le_bytes([artifact.bytes()[18], artifact.bytes()[19]]), 62);
+    assert_eq!(
+        u16::from_le_bytes([artifact.bytes()[18], artifact.bytes()[19]]),
+        62
+    );
 }
 
 #[test]
 fn rejects_invalid_core_ir_before_backend_lowering() {
-    let error = emit_object(&Module { functions: Vec::new() }, "x86_64-unknown-linux-gnu")
-        .expect_err("empty modules must be rejected");
+    let error = emit_object(
+        &Module {
+            functions: Vec::new(),
+        },
+        "x86_64-unknown-linux-gnu",
+    )
+    .expect_err("empty modules must be rejected");
     assert!(matches!(error, BackendError::InvalidModule(_)));
 }
 
@@ -192,7 +197,10 @@ fn rejects_unsupported_target_triples() {
 fn emits_aarch64_object_from_the_same_core_ir() {
     let artifact = emit_object(&answer_module(), "aarch64-unknown-linux-gnu")
         .expect("verified core IR should cross-compile to AArch64");
-    assert_eq!(u16::from_le_bytes([artifact.bytes()[18], artifact.bytes()[19]]), 183);
+    assert_eq!(
+        u16::from_le_bytes([artifact.bytes()[18], artifact.bytes()[19]]),
+        183
+    );
 }
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
@@ -208,13 +216,8 @@ fn emitted_native_entry_matches_vm_and_preserves_output_on_errors_at_o0_and_o2()
     };
 
     let success = answer_module();
-    let vm_success = vm::execute_module(
-        &success,
-        FunctionId(0),
-        &[],
-        vm::DEFAULT_MAX_STEPS,
-    )
-    .expect("core VM executes the same verified IR");
+    let vm_success = vm::execute_module(&success, FunctionId(0), &[], vm::DEFAULT_MAX_STEPS)
+        .expect("core VM executes the same verified IR");
     assert_eq!(vm_success.value, Some(Value::Int(42)));
 
     let overflow = overflow_module();
