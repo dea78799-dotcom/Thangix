@@ -54,6 +54,16 @@ Arrays and dictionaries are limited to 100,000 items. `list.push()` rejects addi
 JSON objects are returned as dictionaries. Their string keys can be accessed and updated
 with normal dictionary indexing, including nested objects and arrays.
 
+### crypto
+- `crypto.token([byte_length])`: creates a URL-safe cryptographically random token. The default is 32 bytes; accepted entropy lengths are 16–64 bytes.
+- `crypto.base64_encode(text)`, `crypto.base64_decode(encoded)`: encode or decode UTF-8 text using standard Base64.
+- `crypto.hex_encode(text)`, `crypto.hex_decode(encoded)`: encode or decode UTF-8 text as hexadecimal.
+- `crypto.sha256(text)`: returns the lowercase hexadecimal SHA-256 digest.
+- `crypto.hmac_sha256(message, key)`: returns an HMAC-SHA256 authentication tag.
+- `crypto.verify_hmac(message, key, signature)`: verifies a hexadecimal HMAC-SHA256 tag using constant-time comparison; malformed signatures return `false`.
+
+Base64 and hexadecimal are encodings, not encryption. SHA-256 is a one-way digest, not encryption. Keep HMAC keys secret. This module does not yet provide authenticated encryption; do not use hashes or encodings as a substitute for encryption.
+
 ### time
 - `time.unix()`: current Unix timestamp in seconds.
 - `time.unix_ms()`: current Unix timestamp in milliseconds.
