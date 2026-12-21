@@ -114,8 +114,8 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
     def test_duplicate_native_window_handles_are_rejected(self):
         provider = FakeGUIProvider()
         source = (
-            'import gui\\n'
-            'let first = gui.window("First", 320, 240)\\n'
+            'import gui\n'
+            'let first = gui.window("First", 320, 240)\n'
             'let second = gui.window("Second", 320, 240)'
         )
         with self.assertRaisesRegex(RuntimeErrorThangix, "invalid window handle") as caught:
@@ -127,7 +127,7 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
             def create_window(self, title, width, height):
                 raise RuntimeError("private toolkit details")
 
-        source = 'import gui\\nlet window = gui.window("Test", 320, 240)'
+        source = 'import gui\nlet window = gui.window("Test", 320, 240)'
         with self.assertRaisesRegex(RuntimeErrorThangix, "GUI provider operation failed") as caught:
             self.execute(source, BrokenProvider())
         self.assertEqual(caught.exception.code, "E3019")
@@ -136,9 +136,9 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
     def test_button_rejects_callbacks_with_parameters(self):
         provider = FakeGUIProvider()
         source = (
-            'import gui\\n'
-            'fn clicked(value) { print(value) }\\n'
-            'let window = gui.window("Test", 320, 240)\\n'
+            'import gui\n'
+            'fn clicked(value) { print(value) }\n'
+            'let window = gui.window("Test", 320, 240)\n'
             'gui.button(window, "Click", clicked)'
         )
         with self.assertRaisesRegex(RuntimeErrorThangix, "zero-argument function") as caught:
@@ -152,11 +152,11 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
     def test_callback_failure_closes_window_and_preserves_language_diagnostic(self):
         provider = FakeGUIProvider()
         source = (
-            'import gui\\n'
-            'fn clicked() { throw "stop" }\\n'
-            'let window = gui.window("Test", 320, 240)\\n'
-            'gui.button(window, "Click", clicked)\\n'
-            'gui.show(window)\\n'
+            'import gui\n'
+            'fn clicked() { throw "stop" }\n'
+            'let window = gui.window("Test", 320, 240)\n'
+            'gui.button(window, "Click", clicked)\n'
+            'gui.show(window)\n'
             'gui.run(window)'
         )
         with self.assertRaisesRegex(RuntimeErrorThangix, "Uncaught throw: stop") as caught:
