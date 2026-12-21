@@ -119,10 +119,10 @@ nested directories; use file names directly inside `.thangix_data`.
 
 ### gui (optional host module)
 
-The `gui` module is available only when an embedding host constructs
-`Interpreter(gui_provider=provider)` with a trusted `GUIProvider`. The standard CLI
-does not configure a GUI provider; calling a GUI function there returns `E3016`.
-Thangix source code cannot import or construct Python GUI toolkits.
+The `gui` module is available when an embedding host constructs
+`Interpreter(gui_provider=provider)` with a trusted `GUIProvider`, or when the CLI is
+started with `--gui` to opt into the Tkinter desktop adapter. Without a provider, GUI
+calls return `E3016`. Thangix source code cannot import or construct Python GUI toolkits.
 
 - `gui.window(title, width, height)`: creates a window and returns an opaque handle.
 - `gui.label(window, text)`: adds a text label.
@@ -157,7 +157,7 @@ The abstract provider, fake-provider tests, and optional Tkinter desktop adapter
 - `E3012`: translation provider returned an invalid or oversized response.
 - `E3013`: requested translation language is unsupported.
 - `E3014`: invalid language tag or Unicode normalization option.
-- `E3016`: GUI provider is not configured.
+- `E3016`: GUI provider is not configured or the desktop toolkit/display is unavailable.
 - `E3017`: invalid, stale, or foreign GUI handle.
 - `E3018`: invalid GUI arguments or resource limit.
 - `E3019`: GUI provider operation failed.
