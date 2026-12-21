@@ -221,7 +221,7 @@ def _crypto(name, args):
             )
         return secrets.token_urlsafe(length)
 
-    for index, value in enumerate(args):
+    for value in args:
         _string(f"crypto.{name}", value)
         if len(value.encode("utf-8")) > MAX_STRING_LENGTH:
             raise StandardLibraryError(
@@ -301,6 +301,12 @@ def _crypto(name, args):
 
     if name == "hmac_sha256":
         message, key = args
+        if not key:
+            raise StandardLibraryError(
+                "crypto.hmac_sha256() key cannot be empty",
+                code="E3004",
+                hint="Use a non-empty secret key for HMAC authentication.",
+            )
         return hmac.new(
             key.encode("utf-8"),
             message.encode("utf-8"),
@@ -308,6 +314,12 @@ def _crypto(name, args):
         ).hexdigest()
 
     message, key, signature = args
+    if not key:
+        raise StandardLibraryError(
+            "crypto.verify_hmac() key cannot be empty",
+            code="E3004",
+            hint="Use the same non-empty secret key that created the HMAC tag.",
+        )
     if len(signature) != 64 or any(
         character not in "0123456789abcdefABCDEF" for character in signature
     ):
