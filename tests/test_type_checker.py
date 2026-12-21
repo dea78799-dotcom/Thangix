@@ -1857,7 +1857,7 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
             'if flag { return first } else { return self.beta(true, second, first) } '
             '} '
             'fn beta(flag, first, second) { '
-            'if flag { return second } else { return self.alpha(true, second, first) } '
+            'if flag { return first } else { return self.alpha(true, second, first) } '
             '} '
             '}\n'
             'let box = Box()\n'
