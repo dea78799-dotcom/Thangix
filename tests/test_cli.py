@@ -110,7 +110,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "locals.thx"
             output = Path(directory) / "locals.o"
-            source.write_text("let total = 40\\ntotal = total + 2\\ntotal * 1\\n", encoding="utf-8")
+            source.write_text("let total = 40\ntotal = total + 2\ntotal * 1\n", encoding="utf-8")
             with patch("thangix.cli.subprocess.run") as run:
                 run.return_value.returncode = 0
                 run.return_value.stderr = b""
