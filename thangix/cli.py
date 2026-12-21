@@ -39,6 +39,8 @@ def _compile_native_source(source):
 def _build_native(source, output_path, target, source_name):
     try:
         bytecode = _compile_native_source(source)
+    except DiagnosticError as error:
+        return _report_error(error, source, source_name)
     except (CompileError, BytecodeEncodingError) as error:
         diagnostic = CLIDiagnosticError(
             str(error),
