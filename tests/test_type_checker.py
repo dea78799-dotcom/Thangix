@@ -1939,27 +1939,29 @@ class TypeCheckerRobustnessTests(unittest.TestCase):
 
     def test_recursive_method_mutation_effect_and_return_alias_converge_together(self):
         source = (
-            'struct Box { '
+            'struct Box { cache '
             'fn alpha(flag, items) { '
-            'if flag { push(items, "inside"); return self.beta(false, items) } '
+            'if flag { push(self.cache, "inside"); return self.beta(false, items) } '
             'else { return items } '
             '} '
             'fn beta(flag, items) { '
             'if flag { return self.alpha(false, items) } else { return items } '
             '} '
-            '}\n'
-            'let box = Box()\n'
-            'let values = [1]\n'
-            'let alias = box.alpha(false, values)\n'
+            '}\\n'
+            'let box = Box()\\n'
+            'box.cache = [0]\\n'
+            'let values = [1]\\n'
+            'let alias = box.alpha(false, values)\\n'
             'push(alias, 2.5)'
         )
         checker = TypeChecker()
         checker.analyze(Parser(Lexer(source).tokenize()).parse())
         self.assertEqual(
             checker.scope.get("values"),
-            array_of(union_of(INT, FLOAT, STRING)),
+            array_of(union_of(INT, FLOAT)),
         )
         self.assertIs(checker.scope.get("alias"), ANY)
+        self.assertIs(checker.struct_field_types["Box"]["cache"], UNKNOWN)
 
 
 if __name__ == "__main__":
