@@ -1754,9 +1754,45 @@ class TypeChecker:
                         self._expression(node.value)
                     elif isinstance(node, ast.If):
                         self._expression(node.condition)
+                        outer_scopes = set()
+                        scope = self.scope
+                        while scope is not None:
+                            outer_scopes.add(scope)
+                            scope = scope.parent
+                        baseline_aliases = {
+                            key: set(aliases)
+                            for key, aliases in self._active_parameter_aliases.items()
+                            if key[0] in outer_scopes
+                        }
+                        self._active_parameter_aliases = {
+                            key: set(aliases)
+                            for key, aliases in baseline_aliases.items()
+                        }
                         self._collect_parameter_constraint_expressions(node.then_branch, create_scope=True)
+                        then_aliases = {
+                            key: set(aliases)
+                            for key, aliases in self._active_parameter_aliases.items()
+                            if key[0] in outer_scopes
+                        }
+                        self._active_parameter_aliases = {
+                            key: set(aliases)
+                            for key, aliases in baseline_aliases.items()
+                        }
                         if node.else_branch is not None:
                             self._collect_parameter_constraint_expressions(node.else_branch, create_scope=True)
+                            else_aliases = {
+                                key: set(aliases)
+                                for key, aliases in self._active_parameter_aliases.items()
+                                if key[0] in outer_scopes
+                            }
+                        else:
+                            else_aliases = baseline_aliases
+                        merged_aliases = {}
+                        for key in then_aliases.keys() | else_aliases.keys():
+                            aliases = then_aliases.get(key, set()) | else_aliases.get(key, set())
+                            if aliases:
+                                merged_aliases[key] = aliases
+                        self._active_parameter_aliases = merged_aliases
                     elif isinstance(node, ast.While):
                         self._expression(node.condition)
                         self._collect_parameter_constraint_expressions(node.body, create_scope=True)
