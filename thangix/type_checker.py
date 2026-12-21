@@ -1582,6 +1582,8 @@ class TypeChecker:
                     if index not in recursive:
                         continue
                     name, declaration = methods[index]
+                    key = (struct_name, name)
+                    previous_alias_summary = self._method_return_aliases.get(key)
                     self._infer_return_type(
                         declaration,
                         method=True,
@@ -1589,9 +1591,9 @@ class TypeChecker:
                     )
                     alias_summary = self._last_return_alias_summary
                     if alias_summary is None:
+                        if previous_alias_summary is not None:
+                            self._method_return_aliases[key] = previous_alias_summary
                         continue
-                    key = (struct_name, name)
-                    previous_alias_summary = self._method_return_aliases.get(key)
                     alias_sources = []
                     for summary in (previous_alias_summary, alias_summary):
                         if summary is not None:
