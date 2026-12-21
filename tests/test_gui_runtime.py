@@ -178,11 +178,11 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
 
         provider = EventFloodProvider()
         source = (
-            'import gui\\n'
-            'fn clicked() {}\\n'
-            'let window = gui.window("Test", 320, 240)\\n'
-            'gui.button(window, "Click", clicked)\\n'
-            'gui.show(window)\\n'
+            'import gui\n'
+            'fn clicked() {}\n'
+            'let window = gui.window("Test", 320, 240)\n'
+            'gui.button(window, "Click", clicked)\n'
+            'gui.show(window)\n'
             'gui.run(window)'
         )
         program = Parser(Lexer(source).tokenize()).parse()
