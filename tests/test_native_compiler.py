@@ -21,7 +21,7 @@ def parse_expression(source):
 
 class NativeCompilerTests(unittest.TestCase):
     def test_compiles_multiple_statements_with_local_variables_and_assignment(self):
-        program = Parser(Lexer("1 + 2\\nlet total = 40\\ntotal = total + 2\\ntotal * 1\\n").tokenize()).parse()
+        program = Parser(Lexer("1 + 2\nlet total = 40\ntotal = total + 2\ntotal * 1\n").tokenize()).parse()
         compiled = compile_program(program)
         self.assertEqual(compiled.local_count, 1)
         self.assertEqual(compiled.result_type, "int")
@@ -34,7 +34,7 @@ class NativeCompilerTests(unittest.TestCase):
         )
 
     def test_rejects_assignment_to_undefined_local(self):
-        program = Parser(Lexer("missing = 3\\n").tokenize()).parse()
+        program = Parser(Lexer("missing = 3\n").tokenize()).parse()
         with self.assertRaises(CompileError):
             compile_program(program)
 
