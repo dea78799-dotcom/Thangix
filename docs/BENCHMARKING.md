@@ -34,7 +34,7 @@ Matched array diagnostics:
 - `array_2d_read` and `array_2d_control`: same nested-loop bounds and accumulation shape; the first reads a two-dimensional array element and the second accumulates the column variable instead.
 - `array_1d_update`: indexed array read-modify-write, using `values[index] = values[index] + 1`.
 
-The matched pairs improve control of loop structure and accumulation, but they are not perfectly identical: array indexing evaluates additional AST nodes and values differ. Timing deltas are evidence about the combined cost of those code paths, not exact costs for an individual operation. The update workload measures read-modify-write behavior, not an isolated write primitive.
+The matched pairs improve control of loop structure and accumulation, but they are not perfectly identical: array indexing evaluates additional AST nodes and values differ. Timing deltas are evidence about the combined cost of those code paths, not exact costs for an individual operation. The update workload measures read-modify-write behavior, not an isolated write primitive. The current runtime has a scalar replacement fast path for existing array slots and dictionary keys (`null`, booleans, integers, and floats); non-scalar replacements and new dictionary keys still use full value-graph validation. Compare `array_1d_update` across revisions to assess this targeted change, while retaining the other workloads as regression controls.
 
 Compare execution medians, p95, interpreter step counts, and `execute_ms_per_1000_steps`. The normalized metric is diagnostic only because one interpreter step does not represent a fixed amount of Python work. Never interpret it as the cost of one array operation.
 
@@ -52,6 +52,6 @@ The profile lists the top ten functions by cumulative time for lexer/parser, exe
 
 Run both revisions on the same machine with the same Python version, power mode, warm-up, repetitions, and scale. Prefer medians over single samples. Close unrelated CPU-intensive applications. Repeat the complete benchmark if results vary substantially.
 
-Benchmark timings are intentionally not CI pass/fail thresholds: shared CI machines are noisy. CI runs seven measured repetitions after two warm-ups on each supported matrix target and uploads the JSON report as a short-lived artifact. CI timings are diagnostic baselines, not portable performance claims.
+Benchmark timings are intentionally not CI pass/fail thresholds: shared CI machines are noisy. CI runs fifteen measured repetitions after three warm-ups at scale 3 on each supported matrix target and uploads the JSON report as a short-lived artifact. CI timings are diagnostic baselines, not portable performance claims.
 
 This measures the current Python-hosted tree-walk implementation. It does not claim native-code performance and does not compare against other languages. No external service or paid dependency is required.
