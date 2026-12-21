@@ -150,8 +150,16 @@ fn run_native_entry(object: &[u8], optimization: &str) -> (i32, i64, i32, u64, u
     );
     let stdout = String::from_utf8(execution.stdout).expect("runner output is UTF-8");
     let mut fields = stdout.split_whitespace();
-    let status = fields.next().expect("runner emits status").parse().expect("status is i32");
-    let value = fields.next().expect("runner emits value").parse().expect("value is i64");
+    let status = fields
+        .next()
+        .expect("runner emits status")
+        .parse()
+        .expect("status is i32");
+    let value = fields
+        .next()
+        .expect("runner emits value")
+        .parse()
+        .expect("value is i64");
     let null_status = fields
         .next()
         .expect("runner emits null-pointer status")
