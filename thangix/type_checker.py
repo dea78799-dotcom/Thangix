@@ -2186,9 +2186,11 @@ class TypeChecker:
                                 and node.value.name in self._recursive_method_names
                                 and self._recursive_method_struct is not None
                             )
-                            self._active_return_aliases.append(
-                                None if unresolved_method_cycle else ("unknown", None)
+                            alias_source = (
+                                self._collection_alias_source(node.value)
+                                if unresolved_method_cycle else ("unknown", None)
                             )
+                            self._active_return_aliases.append(alias_source)
                     elif isinstance(node, ast.Block):
                         results.extend(self._collect_returns(node, create_scope=True))
                     elif isinstance(node, ast.If):
