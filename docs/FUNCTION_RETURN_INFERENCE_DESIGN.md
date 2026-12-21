@@ -1,8 +1,8 @@
 # Function Return Inference v2 — Design
 
-**Status:** Implemented; exact-head validation passed in GitHub Actions Run #147  
+**Status:** Implemented candidate; exact-head validation passed in GitHub Actions Run #50703519059 on `9a3ae28c0993d87d726a88c12acd0f93c026e5cd`  
 **Target:** Thangix Type System v1 follow-up  
-**Base:** Type System v1 behavior on `feature/type-system-v1-completion`  
+**Base:** Type System v1 candidate `9a3ae28c0993d87d726a88c12acd0f93c026e5cd`  
 **Compatibility:** Static-analysis precision only; no parser, syntax, interpreter, or runtime semantic changes
 
 ## 1. Problem
