@@ -6,6 +6,7 @@ must remain on the Python interpreter; this module never silently approximates i
 from dataclasses import dataclass
 
 from . import parser as ast
+from .native_bytecode import LOAD_LOCAL, STORE_LOCAL, POP, MAX_LOCALS
 
 
 class CompileError(ValueError):
@@ -21,7 +22,8 @@ class Instruction:
 @dataclass(frozen=True)
 class CompiledExpression:
     instructions: tuple
-    result_type: str
+    result_type: str | None
+    local_count: int = 0
 
 
 # Values match native/thangix-core/src/vm.rs exactly.
@@ -51,14 +53,74 @@ class AstBytecodeCompiler:
 
     def __init__(self):
         self._code = []
+        self._locals = {}
 
     def compile(self, expression):
         self._code = []
+        self._locals = {}
         result_type = self._emit(expression)
         self._code.append(Instruction(HALT))
-        return CompiledExpression(tuple(self._code), result_type)
+        return CompiledExpression(tuple(self._code), result_type, 0)
+
+    def compile_program(self, program):
+        self._code = []
+        self._locals = {}
+        if not isinstance(program, ast.Block) or not program.statements:
+            raise CompileError("Native v1 requires at least one supported statement")
+
+        result_type = None
+        for index, located in enumerate(program.statements):
+            statement = located.statement if isinstance(located, ast.Located) else located
+            is_last = index == len(program.statements) - 1
+
+            if isinstance(statement, ast.Let):
+                value_type = self._emit(statement.initializer)
+                local = self._locals.get(statement.name)
+                if local is None:
+                    if len(self._locals) >= MAX_LOCALS:
+                        raise CompileError("Native v1 local variable limit exceeded")
+                    local = (len(self._locals), value_type)
+                    self._locals[statement.name] = local
+                elif local[1] != value_type:
+                    raise CompileError(f"Native v1 does not support changing the type of '{statement.name}'")
+                self._code.append(Instruction(STORE_LOCAL, local[0]))
+                result_type = None
+                continue
+
+            if isinstance(statement, ast.Assign):
+                local = self._locals.get(statement.name)
+                if local is None:
+                    raise CompileError(f"Assignment to undefined native local '{statement.name}'")
+                value_type = self._emit(statement.value)
+                if value_type != local[1]:
+                    raise CompileError(f"Native v1 assignment changes the type of '{statement.name}'")
+                self._code.append(Instruction(STORE_LOCAL, local[0]))
+                result_type = None
+                continue
+
+            if isinstance(statement, ast.ExpressionStatement):
+                result_type = self._emit(statement.expression)
+                if not is_last:
+                    self._code.append(Instruction(POP))
+                continue
+
+            raise CompileError(f"Unsupported native statement: {type(statement).__name__}")
+
+        if self._locals and any(
+            item.opcode in (JUMP, JUMP_IF_FALSE) for item in self._code
+        ):
+            raise CompileError("Native v1 does not support short-circuit control flow with local variables")
+        self._code.append(Instruction(HALT))
+        return CompiledExpression(tuple(self._code), result_type, len(self._locals))
 
     def _emit(self, node):
+        if isinstance(node, ast.Variable):
+            local = self._locals.get(node.name)
+            if local is None:
+                raise CompileError(f"Undefined native local '{node.name}'")
+            self._code.append(Instruction(LOAD_LOCAL, local[0]))
+            return local[1]
+
         if isinstance(node, ast.Literal):
             if type(node.value) is bool:
                 self._code.append(Instruction(CONST_BOOL, int(node.value)))
@@ -159,3 +221,7 @@ class AstBytecodeCompiler:
 
 def compile_expression(expression):
     return AstBytecodeCompiler().compile(expression)
+
+
+def compile_program(program):
+    return AstBytecodeCompiler().compile_program(program)

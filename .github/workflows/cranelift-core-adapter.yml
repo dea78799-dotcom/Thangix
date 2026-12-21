@@ -1,0 +1,65 @@
+name: Cranelift core adapter
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "native/cranelift-backend/**"
+      - "native/thangix-core/**"
+      - "docs/NATIVE_BACKEND_ADAPTER_INTEGRATION_V1.md"
+      - ".github/workflows/cranelift-core-adapter.yml"
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "native/cranelift-backend/**"
+      - "native/thangix-core/**"
+      - "docs/NATIVE_BACKEND_ADAPTER_INTEGRATION_V1.md"
+      - ".github/workflows/cranelift-core-adapter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cranelift-core-adapter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  adapter-tests:
+    name: Adapter contract on ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x86_64
+            runner: ubuntu-24.04
+          - label: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Record compiler and host
+        run: rustc -Vv
+      - name: Verify native test toolchain
+        run: cc --version
+      - name: Verify committed adapter lockfile
+        run: test -s native/cranelift-backend/Cargo.lock
+      - name: Check adapter formatting
+        run: cargo fmt --manifest-path native/cranelift-backend/Cargo.toml -- --check
+      - name: Test adapter against shared core IR
+        run: cargo test --manifest-path native/cranelift-backend/Cargo.toml --locked
+      - name: Lint adapter with warnings denied
+        run: cargo clippy --manifest-path native/cranelift-backend/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Verify core remains independently buildable
+        run: cargo test --manifest-path native/thangix-core/Cargo.toml --locked
+      - name: Verify core has no third-party dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree="$(cargo tree --manifest-path native/cranelift-backend/Cargo.toml -p thangix-core)"
+          printf '%s\n' "$tree"
+          test "$(printf '%s\n' "$tree" | wc -l)" -eq 1
+          printf '%s\n' "$tree" | grep -F thangix-core
+
