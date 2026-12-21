@@ -727,12 +727,7 @@ fn transfer_mutable_types(
         });
     }
     let target_block = flow.instruction_to_block[range.end];
-    merge_mutable_state(
-        flow,
-        target_block,
-        &state,
-        range.end.saturating_sub(1),
-    )
+    merge_mutable_state(flow, target_block, &state, range.end.saturating_sub(1))
 }
 
 fn mutable_edge_args(
@@ -1163,7 +1158,12 @@ fn build_ir_with_mutable_locals(program: &DecodedProgram) -> Result<Function, Bu
             param_counts: &mut param_counts,
             total_params: &mut total_params,
         };
-        transfer_mutable_types(&program.instructions, ranges[block_index], &initial, &mut flow)?;
+        transfer_mutable_types(
+            &program.instructions,
+            ranges[block_index],
+            &initial,
+            &mut flow,
+        )?;
     }
 
     for (index, state) in incoming.iter().enumerate() {
