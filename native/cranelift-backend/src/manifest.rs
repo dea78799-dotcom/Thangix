@@ -228,7 +228,9 @@ impl ArtifactManifest {
             return Err(invalid_manifest("unsupported manifest version"));
         }
         if (self.manifest_version == MANIFEST_VERSION) != self.sha256.is_some() {
-            return Err(invalid_manifest("manifest version and SHA-256 field do not match"));
+            return Err(invalid_manifest(
+                "manifest version and SHA-256 field do not match",
+            ));
         }
         if self.target_triple.is_empty() || self.target_triple.len() > usize::from(u16::MAX) {
             return Err(invalid_manifest("invalid target triple length"));
