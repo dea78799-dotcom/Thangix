@@ -91,13 +91,29 @@ class Parser:
     def skip_newlines(self):
         while self.match("NEWLINE"): pass
 
+    def skip_line_breaks(self):
+        while self.check("NEWLINE") and self.peek().value == "\n":
+            self.advance()
+
     def parse(self):
         statements = []
         try:
             self.skip_newlines()
             while not self.check("EOF"):
                 statements.append(self.statement())
-                self.skip_newlines()
+                if self.check("NEWLINE"):
+                    self.skip_newlines()
+                elif not self.check("EOF") and not isinstance(
+                    statements[-1].statement,
+                    (Struct, Function, If, While, For, TryCatch),
+                ):
+                    token = self.peek()
+                    raise ParseError(
+                        "Expected a newline or ';' between statements",
+                        token.line,
+                        token.column,
+                        code="E0106",
+                    )
         except RecursionError:
             token = self.peek()
             raise ParseError(
@@ -133,7 +149,7 @@ class Parser:
             ).value)
         if self.match("struct"):
             name = self.consume("IDENT", "Expected struct name").value
-            self.skip_newlines()
+            self.skip_line_breaks()
             self.consume("{", "Expected '{' after struct name")
             fields, methods = [], []
             self.skip_newlines()
@@ -149,7 +165,7 @@ class Parser:
                     if len(parameters) != len(set(parameters)):
                         raise ParseError("Duplicate method parameter", code="E0110")
                     self.consume(")", "Expected ')' after method parameters")
-                    self.skip_newlines()
+                    self.skip_line_breaks()
                     methods.append(Function(method_name, parameters, self.block()))
                 else:
                     self.match("let")
@@ -175,7 +191,7 @@ class Parser:
             if len(parameters) != len(set(parameters)):
                 raise ParseError("Duplicate function parameter", code="E0110")
             self.consume(")", "Expected ')' after parameters")
-            self.skip_newlines()
+            self.skip_line_breaks()
             return Function(name, parameters, self.block())
         if self.match("return"):
             value = None
@@ -185,14 +201,15 @@ class Parser:
         if self.match("throw"):
             return Throw(self.expression())
         if self.match("try"):
-            self.skip_newlines()
+            self.skip_line_breaks()
             try_branch = self.block()
-            self.skip_newlines()
+            while self.check("NEWLINE") and self.peek().value == "\n":
+                self.advance()
             self.consume("catch", "Expected 'catch' after try block")
             self.consume("(", "Expected '(' after 'catch'")
             catch_name = self.consume("IDENT", "Expected error variable name").value
             self.consume(")", "Expected ')' after catch variable")
-            self.skip_newlines()
+            self.skip_line_breaks()
             return TryCatch(try_branch, catch_name, self.block())
         if self.match("let"):
             name = self.consume("IDENT", "Expected variable name").value
@@ -208,20 +225,31 @@ class Parser:
             return ExpressionStatement(Call("print", args))
         if self.match("if"):
             condition = self.expression()
-            self.skip_newlines()
+            self.skip_line_breaks()
             then_branch = self.block()
-            self.skip_newlines()
-            else_branch = self.block() if self.match("else") else None
+            else_branch = None
+            if self.match("else"):
+                else_branch = self.block()
+            elif self.check("NEWLINE"):
+                next_index = self.current
+                while (
+                    self.tokens[next_index].kind == "NEWLINE"
+                    and self.tokens[next_index].value == "\n"
+                ):
+                    next_index += 1
+                if self.tokens[next_index].kind == "else":
+                    self.current = next_index + 1
+                    else_branch = self.block()
             return If(condition, then_branch, else_branch)
         if self.match("while"):
             condition = self.expression()
-            self.skip_newlines()
+            self.skip_line_breaks()
             return While(condition, self.block())
         if self.match("for"):
             name = self.consume("IDENT", "Expected loop variable after 'for'").value
             self.consume("in", "Expected 'in' after loop variable")
             iterable = self.expression()
-            self.skip_newlines()
+            self.skip_line_breaks()
             return For(name, iterable, self.block())
         if self.match("break"):
             return Break()
@@ -250,7 +278,19 @@ class Parser:
         self.skip_newlines()
         while not self.check("}") and not self.check("EOF"):
             statements.append(self.statement())
-            self.skip_newlines()
+            if self.check("NEWLINE"):
+                self.skip_newlines()
+            elif not self.check("}") and not isinstance(
+                statements[-1].statement,
+                (Struct, Function, If, While, For, TryCatch),
+            ):
+                token = self.peek()
+                raise ParseError(
+                    "Expected a newline or ';' between statements",
+                    token.line,
+                    token.column,
+                    code="E0106",
+                )
         self.consume("}", "Expected '}' after block")
         return Block(statements)
 

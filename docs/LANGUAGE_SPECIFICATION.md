@@ -5,9 +5,14 @@ This document describes the implemented language surface in Thangix v0.10.0.
 ## Source format
 
 - UTF-8 text files with the `.thx` extension.
-- Statements are separated by a newline or semicolon.
+- LF, CRLF, and CR line endings are recognized as newlines.
+- Simple statements are separated by a newline or semicolon.
+- A newline may appear between an `if` block and its `else` branch; a semicolon terminates the `if` statement and cannot precede its `else` branch.
+- A newline may appear between a `try` block and its `catch` branch; a semicolon cannot separate them.
+- A completed block statement (`if`, `while`, `for`, function, struct, or `try/catch`) may be followed immediately by another statement; its closing brace marks the boundary.
 - `//` starts a line comment.
 - Braces delimit blocks.
+- A line break may separate a block header from its opening brace; a semicolon cannot.
 
 ## Values
 
@@ -35,10 +40,14 @@ A variable must exist before assignment. A `let` declaration creates a binding i
 
 Operators, from lower to higher precedence:
 
-1. `==`, `!=`, `<`, `<=`, `>`, `>=`
-2. `+`, `-`
-3. `*`, `/`, `%`
-4. Unary `-`, `!`
+1. `or`
+2. `and`
+3. `==`, `!=`, `<`, `<=`, `>`, `>=`
+4. `+`, `-`
+5. `*`, `/`, `%`
+6. Unary `-`, `!`
+
+Binary operators at the same precedence level are left-associative. Unary operators bind more tightly than all binary operators.
 
 Parentheses can group expressions. Addition supports two numbers or two strings. Arithmetic operators require numbers. Division and modulo by zero raise runtime errors.
 
@@ -183,7 +192,7 @@ try {
 
 A `struct` declares a named object type. Fields are declared by name and start with the value `null`. A constructor call uses the struct name with no arguments, for example `Person()`. Assign fields with dot syntax and read them with the same syntax.
 
-Methods are declared with `fn` inside the struct body. Methods can access the current instance through `self`. Method parameters are positional and method return values use `return`.
+Methods are declared with `fn` inside the struct body. Methods can access the current instance through `self`. Struct members may be written on the same line without separators; newlines and semicolons are also accepted. Method parameters are positional and method return values use `return`.
 
 ```thangix
 struct Person {
