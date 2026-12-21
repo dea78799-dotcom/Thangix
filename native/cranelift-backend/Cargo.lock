@@ -392,6 +392,7 @@ version = "0.1.0"
 name = "thangix-cranelift-backend"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "cranelift-codegen",
  "cranelift-frontend",
  "cranelift-module",

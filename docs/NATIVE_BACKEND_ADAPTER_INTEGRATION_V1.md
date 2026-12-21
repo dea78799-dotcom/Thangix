@@ -113,6 +113,12 @@ This adapter milestone does not include:
 - Android/Termux support claims.
 - Performance claims based only on object-emission tests.
 
+## 6.1 Native artifact manifest
+
+The Cranelift adapter now exposes a versioned THXM v1 manifest for emitted objects. It records the ABI version, target triple, ELF format, entry symbol, object length, and CRC32 checksum; the binary encoding is deterministic and rejects malformed or trailing data.
+
+The checksum is for accidental-corruption detection only. It is not cryptographic integrity or producer authentication. See [Native Artifact Manifest v1](NATIVE_ARTIFACT_MANIFEST_V1.md) for the wire format and trust boundary. This metadata validator does not load or execute objects.
+
 ## 7. Follow-on runtime integration gate
 
 The initial generated-object invocation convention is documented as a design proposal in [Native Invocation ABI v1](NATIVE_INVOCATION_ABI_V1.md). It records the currently tested entry signature and status mapping, separates implemented object ownership from the unimplemented runtime loader lifecycle, and lists the acceptance gates for any future runtime integration.
