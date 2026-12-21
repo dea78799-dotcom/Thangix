@@ -376,5 +376,17 @@ class ParameterConstraintInferenceTests(unittest.TestCase):
         )
         self.assertIs(checker.scope.get("append").parameters[0], UNKNOWN)
 
+
+    def test_recursive_parameter_constraints_propagate_through_three_function_cycle(self):
+        checker = self.analyze(
+            "fn alpha(flag, value) { if flag { return beta(true, value) } else { return \"a\" } }\\n"
+            "fn beta(flag, value) { if flag { return gamma(true, value) } else { return \"b\" } }\\n"
+            "fn gamma(flag, value) { if flag { return upper(value) } else { return alpha(true, value) } }"
+        )
+        self.assertEqual(checker.scope.get("alpha").parameters[1], STRING)
+        self.assertEqual(checker.scope.get("beta").parameters[1], STRING)
+        self.assertEqual(checker.scope.get("gamma").parameters[1], STRING)
+
+
 if __name__ == "__main__":
     unittest.main()
