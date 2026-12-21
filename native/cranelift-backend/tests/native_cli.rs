@@ -3,6 +3,8 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use thangix_cranelift_backend::{AbiVersion, ArtifactManifest};
+
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 struct TestDirectory(std::path::PathBuf);
@@ -65,6 +67,7 @@ fn python_source_cli_builds_a_native_object_end_to_end() {
     let directory = TestDirectory::new();
     let source_path = directory.0.join("answer.thx");
     let output_path = directory.0.join("answer.o");
+    let manifest_path = output_path.with_extension("thxm");
     fs::write(
         &source_path,
         "let total = 0\nwhile total < 3 {\ntotal = total + 1\n}\nif total == 3 {\ntotal = total + 2\n} else {\ntotal = 0\n}\ntotal * 1\n",
@@ -99,12 +102,24 @@ fn python_source_cli_builds_a_native_object_end_to_end() {
     let object = fs::read(output_path).expect("Python CLI emitted native object");
     assert_eq!(&object[..4], b"\x7fELF");
     assert_eq!(u16::from_le_bytes([object[18], object[19]]), 62);
+    let manifest = ArtifactManifest::from_bytes(
+        &fs::read(manifest_path).expect("Python CLI emits artifact manifest"),
+    )
+    .expect("Python CLI manifest is valid");
+    manifest
+        .validate_bytes(
+            "x86_64-unknown-linux-gnu",
+            &object,
+            AbiVersion::new(1, 0),
+        )
+        .expect("Python CLI manifest validates emitted object");
 }
 
 #[test]
 fn cli_emits_x86_64_elf_from_stdin_bytecode() {
     let directory = TestDirectory::new();
     let output_path = directory.0.join("program.o");
+    let manifest_path = output_path.with_extension("thxm");
     let result = run_cli(&valid_program(), &output_path, "x86_64-unknown-linux-gnu");
 
     assert!(
@@ -115,6 +130,17 @@ fn cli_emits_x86_64_elf_from_stdin_bytecode() {
     let object = fs::read(output_path).expect("native object is written");
     assert_eq!(&object[..4], b"\x7fELF");
     assert_eq!(u16::from_le_bytes([object[18], object[19]]), 62);
+    let manifest = ArtifactManifest::from_bytes(
+        &fs::read(manifest_path).expect("CLI emits artifact manifest"),
+    )
+    .expect("CLI manifest is valid");
+    manifest
+        .validate_bytes(
+            "x86_64-unknown-linux-gnu",
+            &object,
+            AbiVersion::new(1, 0),
+        )
+        .expect("manifest validates emitted object");
 }
 
 #[test]
@@ -126,6 +152,7 @@ fn cli_rejects_invalid_bytecode_without_creating_output() {
     assert_eq!(result.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&result.stderr).contains("native compilation failed"));
     assert!(!output_path.exists());
+    assert!(!output_path.with_extension("thxm").exists());
 }
 
 #[test]
@@ -136,13 +163,16 @@ fn cli_rejects_unsupported_targets_without_creating_output() {
 
     assert_eq!(result.status.code(), Some(2));
     assert!(!output_path.exists());
+    assert!(!output_path.with_extension("thxm").exists());
 }
 
 #[test]
 fn cli_replaces_existing_output_only_after_successful_compilation() {
     let directory = TestDirectory::new();
     let output_path = directory.0.join("program.o");
+    let manifest_path = output_path.with_extension("thxm");
     fs::write(&output_path, b"previous artifact").expect("seed previous output");
+    fs::write(&manifest_path, b"previous manifest").expect("seed previous manifest");
 
     let failed = run_cli(b"invalid", &output_path, "x86_64-unknown-linux-gnu");
     assert_eq!(failed.status.code(), Some(2));
@@ -150,11 +180,24 @@ fn cli_replaces_existing_output_only_after_successful_compilation() {
         fs::read(&output_path).expect("previous output remains"),
         b"previous artifact"
     );
+    assert_eq!(
+        fs::read(&manifest_path).expect("previous manifest remains"),
+        b"previous manifest"
+    );
 
     let succeeded = run_cli(&valid_program(), &output_path, "x86_64-unknown-linux-gnu");
     assert!(succeeded.status.success());
-    assert_eq!(
-        &fs::read(output_path).expect("new object written")[..4],
-        b"\x7fELF"
-    );
+    let object = fs::read(output_path).expect("new object written");
+    assert_eq!(&object[..4], b"\x7fELF");
+    let manifest = ArtifactManifest::from_bytes(
+        &fs::read(manifest_path).expect("new manifest written"),
+    )
+    .expect("new manifest is valid");
+    manifest
+        .validate_bytes(
+            "x86_64-unknown-linux-gnu",
+            &object,
+            AbiVersion::new(1, 0),
+        )
+        .expect("new manifest validates new object");
 }
