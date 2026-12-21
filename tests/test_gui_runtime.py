@@ -111,6 +111,59 @@ class GUIRuntimeIntegrationTests(unittest.TestCase):
             [("create_window", "Test", 320, 240), ("close_window", 11)],
         )
 
+    def test_duplicate_native_window_handles_are_rejected(self):
+        provider = FakeGUIProvider()
+        source = (
+            'import gui\\n'
+            'let first = gui.window("First", 320, 240)\\n'
+            'let second = gui.window("Second", 320, 240)'
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "invalid window handle") as caught:
+            self.execute(source, provider)
+        self.assertEqual(caught.exception.code, "E3019")
+
+    def test_provider_exceptions_are_normalized(self):
+        class BrokenProvider(FakeGUIProvider):
+            def create_window(self, title, width, height):
+                raise RuntimeError("private toolkit details")
+
+        source = 'import gui\\nlet window = gui.window("Test", 320, 240)'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "GUI provider operation failed") as caught:
+            self.execute(source, BrokenProvider())
+        self.assertEqual(caught.exception.code, "E3019")
+        self.assertNotIn("private toolkit details", str(caught.exception))
+
+    def test_button_rejects_callbacks_with_parameters(self):
+        provider = FakeGUIProvider()
+        source = (
+            'import gui\\n'
+            'fn clicked(value) { print(value) }\\n'
+            'let window = gui.window("Test", 320, 240)\\n'
+            'gui.button(window, "Click", clicked)'
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "zero-argument function") as caught:
+            self.execute(source, provider)
+        self.assertEqual(caught.exception.code, "E3020")
+        self.assertEqual(
+            [operation[0] for operation in provider.operations],
+            ["create_window"],
+        )
+
+    def test_callback_failure_closes_window_and_preserves_language_diagnostic(self):
+        provider = FakeGUIProvider()
+        source = (
+            'import gui\\n'
+            'fn clicked() { throw "stop" }\\n'
+            'let window = gui.window("Test", 320, 240)\\n'
+            'gui.button(window, "Click", clicked)\\n'
+            'gui.show(window)\\n'
+            'gui.run(window)'
+        )
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Uncaught throw: stop") as caught:
+            self.execute(source, provider)
+        self.assertEqual(caught.exception.code, "E2010")
+        self.assertIn(("close_window", 11), provider.operations)
+
 
 if __name__ == "__main__":
     unittest.main()
