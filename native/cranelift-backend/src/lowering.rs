@@ -12,7 +12,7 @@ use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use crate::ir::{
-    BasicBlock, BlockId, FunctionId as IrFunctionId, InstructionKind, IntCompare,
+    BasicBlock, BlockId, Function as ThangixFunction, FunctionId as IrFunctionId, InstructionKind, IntCompare,
     Module as ThangixModule, Terminator, ValueId, ValueType,
 };
 
@@ -422,7 +422,6 @@ fn block_result_type(
         LowerError::InvalidIr(format!("missing result type for value {}", result_id.0))
     })
 }
-
 
 fn c_abi_signature(
     module: &ObjectModule,
