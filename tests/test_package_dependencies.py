@@ -51,6 +51,16 @@ class PackageDependencyPlannerTests(unittest.TestCase):
         }
         self.assertEqual(resolve_dependencies(root, index)[0]["version"], "1.9.0")
 
+    def test_patch_versions_are_compared_numerically(self):
+        root = package("root/app", "1.0.0", {"acme/lib": "^1.0.0"})
+        index = {
+            "acme/lib": [
+                package("acme/lib", "1.0.10"),
+                package("acme/lib", "1.0.9"),
+            ]
+        }
+        self.assertEqual(resolve_dependencies(root, index)[0]["version"], "1.0.10")
+
     def test_caret_zero_major_range_uses_semver_compatibility(self):
         root = package("root/app", "1.0.0", {"acme/lib": "^0.2.3"})
         index = {
@@ -128,6 +138,18 @@ class PackageDependencyPlannerTests(unittest.TestCase):
             '"root":{"dependencies":{"acme/a":"1.1.0","acme/z":"1.2.0"},"name":"root/app","version":"1.0.0"},"schema_version":1}\n'
         )
         self.assertEqual(create_lockfile(root, plan), expected)
+
+    def test_lockfile_rejects_plan_that_violates_root_constraint(self):
+        root = package("root/app", "1.0.0", {"acme/lib": "^2.0.0"})
+        plan = [{
+            "name": "acme/lib",
+            "version": "1.0.0",
+            "dependencies": {},
+            "files": {"src/main.thx": "sha256:" + "a" * 64},
+        }]
+        with self.assertRaises(DependencyResolutionError) as caught:
+            create_lockfile(root, plan)
+        self.assertEqual(caught.exception.code, "E0543")
 
     def test_rejects_duplicate_available_versions(self):
         root = package("root/app", "1.0.0", {"acme/lib": "^1.0.0"})
