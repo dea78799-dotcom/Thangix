@@ -103,6 +103,14 @@ class PersistentPackageStoreTests(unittest.TestCase):
                 save_package_store(path, {})
             self.assertEqual(caught.exception.code, "E0590")
 
+    def test_rejects_duplicate_json_object_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "packages.json"
+            path.write_text('{"schema_version":1,"schema_version":1,"packages":[]}', encoding="utf-8")
+            with self.assertRaises(PackageStoreError) as caught:
+                load_package_store(path)
+            self.assertEqual(caught.exception.code, "E0591")
+
     def test_rejects_unknown_persisted_schema(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "packages.json"
