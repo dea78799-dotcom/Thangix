@@ -149,6 +149,8 @@ GitHub Actions runs the unit tests and example programs on pushes to `main` and 
 
 See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default change-review, verification, performance-testing, and pull-request process. It minimizes repeated device-side testing while preserving CI and security checks.
 
+Run the dependency-free runtime microbenchmark with `python benchmarks/benchmark_runtime.py`. See [docs/BENCHMARKING.md](docs/BENCHMARKING.md) for measurement boundaries and comparison rules.
+
 ## Runtime model and limitations
 
 Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
