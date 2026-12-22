@@ -64,3 +64,85 @@ def verify_package_files(manifest, file_contents):
             _fail("Package file content does not match its declared SHA-256 digest", "E0553")
         verified[path] = file_contents[path]
     return verified
+
+
+import hmac
+import re
+
+
+MAX_REGISTRY_PACKAGES = 256
+MAX_REGISTRY_VERSIONS_PER_PACKAGE = 128
+MAX_REGISTRY_RELEASES = 4096
+_MANIFEST_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _canonical_manifest_bytes(manifest):
+    return json.dumps(
+        manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("utf-8")
+
+
+def _validated_registry_snapshot(snapshot):
+    if type(snapshot) is not dict or len(snapshot) > MAX_REGISTRY_PACKAGES:
+        _fail("Registry snapshot must be an object with at most 256 packages", "E0560")
+
+    normalized = {}
+    release_count = 0
+    for package_name, versions in snapshot.items():
+        if type(package_name) is not str or type(versions) is not dict:
+            _fail("Registry package entries must map names to version objects", "E0560")
+        if len(versions) > MAX_REGISTRY_VERSIONS_PER_PACKAGE:
+            _fail("Registry package exceeds the 128-version limit", "E0563")
+
+        normalized_versions = {}
+        for version, record in versions.items():
+            release_count += 1
+            if release_count > MAX_REGISTRY_RELEASES:
+                _fail("Registry snapshot exceeds the 4096-release limit", "E0563")
+            if (
+                type(version) is not str
+                or type(record) is not dict
+                or set(record) != {"manifest", "manifest_sha256"}
+                or type(record["manifest_sha256"]) is not str
+                or not _MANIFEST_DIGEST.fullmatch(record["manifest_sha256"])
+            ):
+                _fail("Registry release record has an invalid shape", "E0560")
+
+            manifest = _validated_manifest(record["manifest"])
+            if manifest["name"] != package_name or manifest["version"] != version:
+                _fail("Registry release identity does not match its index key", "E0560")
+
+            actual_digest = "sha256:" + hashlib.sha256(
+                _canonical_manifest_bytes(manifest)
+            ).hexdigest()
+            if not hmac.compare_digest(actual_digest, record["manifest_sha256"]):
+                _fail("Registry release manifest digest does not match its content", "E0561")
+
+            normalized_versions[version] = {
+                "manifest": manifest,
+                "manifest_sha256": actual_digest,
+            }
+        normalized[package_name] = dict(sorted(normalized_versions.items()))
+
+    return dict(sorted(normalized.items()))
+
+
+def validate_registry_update(previous_snapshot, proposed_snapshot):
+    """Validate an append-only registry snapshot update.
+
+    Existing package versions are immutable: a proposed snapshot must preserve
+    each previous release record exactly. New versions may be added. This pure
+    function does not persist state or perform network/filesystem operations.
+    """
+    previous = _validated_registry_snapshot(previous_snapshot)
+    proposed = _validated_registry_snapshot(proposed_snapshot)
+
+    for package_name, versions in previous.items():
+        proposed_versions = proposed.get(package_name)
+        if proposed_versions is None:
+            _fail("Registry update cannot remove a published package", "E0562")
+        for version, record in versions.items():
+            if proposed_versions.get(version) != record:
+                _fail("Registry update cannot replace or remove a published version", "E0562")
+
+    return proposed
