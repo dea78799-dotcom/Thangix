@@ -44,7 +44,7 @@ class TensorAllocationBudgetTests(unittest.TestCase):
     def test_budget_rejects_before_output_buffer_allocation(self):
         budget = TensorAllocationBudget(4)
         with tensor_allocation_budget(budget):
-            Tensor.ones([1], "f32")
+            first = Tensor.ones([1], "f32")
             output_buffer_allocations = []
             original_array = __import__("thangix.tensor", fromlist=["array"]).array
 
@@ -59,6 +59,7 @@ class TensorAllocationBudgetTests(unittest.TestCase):
 
             self.assertEqual(output_buffer_allocations, [])
             self.assertEqual(budget.used_bytes, 4)
+            self.assertEqual(first.to_list(), [1.0])
 
     def test_failed_kernel_rolls_back_output_reservation(self):
         budget = TensorAllocationBudget(12)
