@@ -178,5 +178,69 @@ class PackageExecutionEngineTests(unittest.TestCase):
             module.get("PRIVATE")
 
 
+    def test_exported_function_keeps_its_defining_package_dependency_scope(self):
+        leaf, leaf_compilation = make_package(
+            "acme/leaf", "1.0.0", "let VALUE = 7", exports=["VALUE"]
+        )
+        middle, middle_compilation = make_package(
+            "acme/middle",
+            "1.0.0",
+            'fn read() { import package "acme/leaf" as leaf\\nreturn leaf.VALUE }',
+            exports=["read"],
+        )
+        root, root_compilation = make_package(
+            "acme/root",
+            "1.0.0",
+            'import package "acme/leaf" as leaf\\n'
+            'import package "acme/middle" as middle\\n'
+            "fn run() { return middle.read() }",
+            exports=["run"],
+            dependencies={"acme/leaf": "1.0.0", "acme/middle": "1.0.0"},
+        )
+        modules = execute_package_plan(
+            runtime_plan([leaf, middle, root]),
+            {
+                "acme/leaf": leaf_compilation,
+                "acme/middle": middle_compilation,
+                "acme/root": root_compilation,
+            },
+        )
+        program = Parser(
+            Lexer('import package "acme/root" as root\\nprint(root.run())').tokenize()
+        ).parse()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            Interpreter(package_modules=modules).run(program)
+        self.assertEqual(caught.exception.code, "E2011")
+
+    def test_exported_function_keeps_its_defining_standard_library_restrictions(self):
+        middle, middle_compilation = make_package(
+            "acme/middle",
+            "1.0.0",
+            "fn read() { import file\\nreturn 1 }",
+            exports=["read"],
+        )
+        root, root_compilation = make_package(
+            "acme/root",
+            "1.0.0",
+            'import package "acme/middle" as middle\\n'
+            "fn run() { return middle.read() }",
+            exports=["run"],
+            dependencies={"acme/middle": "1.0.0"},
+        )
+        modules = execute_package_plan(
+            runtime_plan([middle, root]),
+            {"acme/middle": middle_compilation, "acme/root": root_compilation},
+        )
+        program = Parser(
+            Lexer('import package "acme/root" as root\\nprint(root.run())').tokenize()
+        ).parse()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            Interpreter(package_modules=modules).run(program)
+        self.assertEqual(caught.exception.code, "E2012")
+
+
+
 if __name__ == "__main__":
     unittest.main()
