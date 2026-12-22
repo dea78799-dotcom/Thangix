@@ -115,6 +115,13 @@ class BytecodeVMContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "non-negative integer"):
                     BytecodeVM(max_steps=value)
 
+    def test_vm_rejects_stack_underflow(self):
+        from thangix.bytecode import BytecodeProgram, Instruction
+
+        malformed = BytecodeProgram((Instruction("PRINT", 1),), ())
+        with self.assertRaisesRegex(BytecodeCompileError, "stack underflow"):
+            BytecodeVM().run(malformed)
+
     def test_vm_rejects_malformed_jump_target(self):
         from thangix.bytecode import BytecodeProgram, Instruction
 
