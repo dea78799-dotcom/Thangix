@@ -93,7 +93,7 @@ The draft implementation in PR #180 currently enforces:
 - Maximum materialized Thangix collection returned by `to_list`: 100,000 items.
 - A fixed 16,000,000-operation ceiling for elementwise operations, matrix multiplication, and sum.
 
-The per-interpreter budget uses object-lifetime tracking: storage is released from the budget when a Tensor becomes unreachable and is garbage-collected. The current prototype reserves the live-storage budget when a Tensor object is finalized into its managed form; it does not yet guarantee that every transient allocation is rejected before its backing buffer is created. The budget covers Tensor payload storage, not all Python process memory. A production backend contract must require pre-allocation reservation and rollback-safe accounting.
+The per-interpreter budget uses object-lifetime tracking: storage is released from the budget when a Tensor becomes unreachable and is garbage-collected. The Tensor prototype now reserves the expected output payload before creating managed Tensor buffers in constructors, elementwise operations, matrix multiplication, and transpose. A reservation is transferred to the resulting Tensor only after successful construction; validation or kernel failures release it. Managed allocations without a reservation are rejected. The budget covers Tensor payload storage, not all Python process memory or every temporary created by the host/runtime.
 
 These values remain prototype guardrails, not stable-main guarantees. They require review and device-aware benchmarking before release. Thangix user programs must not be able to bypass host-enforced resource limits.
 
