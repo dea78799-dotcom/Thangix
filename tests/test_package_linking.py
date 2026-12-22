@@ -256,5 +256,35 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0628")
 
 
+    def test_internal_struct_method_retains_its_module_import_context(self):
+        manifest, files, record = make_package(
+            {
+                "src/main.thx": (
+                    'import module "src/worker.thx" as worker\\n'
+                    "fn run() { let instance = worker.Worker()\\nreturn instance.value() }"
+                ),
+                "src/worker.thx": (
+                    'import module "src/constants.thx" as constants\\n'
+                    "struct Worker { fn value() { return constants.VALUE } }"
+                ),
+                "src/constants.thx": "let VALUE = 42",
+            },
+            exports=["run"],
+        )
+        compilation = compile_package_sources(manifest, files)
+
+        modules = execute_package_plan(
+            {"root": record, "modules": [record]},
+            {"acme/app": compilation},
+        )
+        output = []
+        program = Parser(
+            Lexer('import package "acme/app" as app\\nprint(app.run())').tokenize()
+        ).parse()
+        Interpreter(output=output.append, package_modules=modules).run(program)
+
+        self.assertEqual(output, ["42"])
+
+
 if __name__ == "__main__":
     unittest.main()
