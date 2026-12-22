@@ -93,9 +93,11 @@ class Environment:
         )
 
 class ThangixFunction:
-    def __init__(self, declaration, closure):
+    def __init__(self, declaration, closure, package_modules=None, allowed_standard_modules=None):
         self.declaration = declaration
         self.closure = closure
+        self.package_modules = package_modules
+        self.allowed_standard_modules = allowed_standard_modules
 
     def call(self, interpreter, arguments):
         if len(arguments) != len(self.declaration.parameters):
@@ -110,6 +112,10 @@ class ThangixFunction:
             raise RuntimeErrorThangix("Function call depth limit exceeded", code="E2007")
         interpreter.call_depth += 1
         previous_loop_depth = interpreter.loop_depth
+        previous_package_modules = interpreter.package_modules
+        previous_allowed_standard_modules = interpreter.allowed_standard_modules
+        interpreter.package_modules = self.package_modules
+        interpreter.allowed_standard_modules = self.allowed_standard_modules
         interpreter.loop_depth = 0
         try:
             try:
@@ -129,13 +135,17 @@ class ThangixFunction:
         finally:
             interpreter.loop_depth = previous_loop_depth
             interpreter.call_depth -= 1
+            interpreter.package_modules = previous_package_modules
+            interpreter.allowed_standard_modules = previous_allowed_standard_modules
 
 class ThangixStruct:
-    def __init__(self, declaration, closure):
+    def __init__(self, declaration, closure, package_modules=None, allowed_standard_modules=None):
         self.name = declaration.name
         self.fields = declaration.fields
         self.methods = {method.name: method for method in declaration.methods}
         self.closure = closure
+        self.package_modules = package_modules
+        self.allowed_standard_modules = allowed_standard_modules
 
     def instantiate(self, arguments):
         if arguments:
@@ -171,6 +181,10 @@ class BoundMethod:
             raise RuntimeErrorThangix("Function call depth limit exceeded", code="E2007")
         interpreter.call_depth += 1
         previous_loop_depth = interpreter.loop_depth
+        previous_package_modules = interpreter.package_modules
+        previous_allowed_standard_modules = interpreter.allowed_standard_modules
+        interpreter.package_modules = self.instance.struct_type.package_modules
+        interpreter.allowed_standard_modules = self.instance.struct_type.allowed_standard_modules
         interpreter.loop_depth = 0
         try:
             try:
@@ -196,6 +210,8 @@ class BoundMethod:
         finally:
             interpreter.loop_depth = previous_loop_depth
             interpreter.call_depth -= 1
+            interpreter.package_modules = previous_package_modules
+            interpreter.allowed_standard_modules = previous_allowed_standard_modules
 
 
 class Interpreter:
@@ -310,9 +326,9 @@ class Interpreter:
                     hint="Install and resolve the exact package version before importing it.",
                 ) from None
         elif isinstance(node, ast.Function):
-            self.env.define(node.name, ThangixFunction(node, self.env))
+            self.env.define(node.name, ThangixFunction(node, self.env, self.package_modules, self.allowed_standard_modules))
         elif isinstance(node, ast.Struct):
-            self.env.define(node.name, ThangixStruct(node, self.env))
+            self.env.define(node.name, ThangixStruct(node, self.env, self.package_modules, self.allowed_standard_modules))
         elif isinstance(node, ast.Return):
             value = None if node.value is None else self.evaluate(node.value)
             raise ReturnSignal(value)
