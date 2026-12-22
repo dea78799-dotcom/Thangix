@@ -1,0 +1,215 @@
+"""Dependency-free, contiguous CPU tensor primitives for Thangix."""
+
+from array import array
+import math
+from operator import add, mul, sub, truediv
+
+
+MAX_TENSOR_RANK = 8
+MAX_TENSOR_BYTES = 64 * 1024 * 1024
+MAX_COLLECTION_ITEMS = 100_000
+
+_DTYPE_FORMATS = {
+    "f32": ("f", 4),
+    "f64": ("d", 8),
+}
+
+
+class TensorError(ValueError):
+    """Raised when a tensor value or operation violates the v0.1 contract."""
+
+
+def _dtype_info(dtype):
+    if type(dtype) is not str or dtype not in _DTYPE_FORMATS:
+        raise TensorError("Unsupported tensor dtype; expected 'f32' or 'f64'")
+    typecode, itemsize = _DTYPE_FORMATS[dtype]
+    if array(typecode).itemsize != itemsize:
+        raise TensorError(f"Platform does not provide the required {dtype} storage size")
+    return typecode, itemsize
+
+
+def _normalize_shape(shape, itemsize):
+    if type(shape) not in (list, tuple):
+        raise TensorError("Tensor shape must be a list or tuple of dimensions")
+    if len(shape) > MAX_TENSOR_RANK:
+        raise TensorError(f"Tensor rank exceeds the {MAX_TENSOR_RANK} limit")
+
+    dimensions = []
+    count = 1
+    max_elements = MAX_TENSOR_BYTES // itemsize
+    for dimension in shape:
+        if type(dimension) is not int:
+            raise TensorError("Tensor dimension must be an integer")
+        if dimension < 0:
+            raise TensorError("Tensor dimensions must be non-negative")
+        if dimension > max_elements:
+            raise TensorError("Tensor allocation exceeds the 64 MiB byte limit")
+        dimensions.append(dimension)
+        count *= dimension
+        if count > max_elements:
+            raise TensorError("Tensor allocation exceeds the 64 MiB byte limit")
+    return tuple(dimensions), count
+
+
+def _pack_values(values, typecode, dtype):
+    packed = array(typecode)
+    try:
+        for value in values:
+            if type(value) not in (int, float):
+                raise TensorError("Tensor values must be numeric and cannot be booleans")
+            if not math.isfinite(value):
+                raise TensorError("Tensor values must be finite")
+            packed.append(value)
+            if not math.isfinite(packed[-1]):
+                raise TensorError(f"Value is outside the finite range of {dtype}")
+    except (OverflowError, TypeError, ValueError) as error:
+        if isinstance(error, TensorError):
+            raise
+        raise TensorError(f"Value cannot be represented as {dtype}") from None
+    return packed
+
+
+class Tensor:
+    """A rank-limited, row-major, contiguous f32/f64 tensor."""
+
+    __slots__ = ("_data", "_shape", "_dtype")
+
+    def __init__(self, data, shape, dtype):
+        typecode, itemsize = _dtype_info(dtype)
+        normalized_shape, expected_count = _normalize_shape(shape, itemsize)
+        packed = _pack_values(data, typecode, dtype)
+        if len(packed) != expected_count:
+            raise TensorError(
+                f"Tensor shape requires {expected_count} values, got {len(packed)}"
+            )
+        self._data = packed
+        self._shape = normalized_shape
+        self._dtype = dtype
+
+    @classmethod
+    def from_flat(cls, values, shape, dtype):
+        if type(values) not in (list, tuple, array):
+            raise TensorError("Tensor values must be a flat list, tuple, or array")
+        return cls(values, shape, dtype)
+
+    @classmethod
+    def zeros(cls, shape, dtype):
+        typecode, itemsize = _dtype_info(dtype)
+        normalized_shape, count = _normalize_shape(shape, itemsize)
+        return cls(array(typecode, [0.0]) * count, normalized_shape, dtype)
+
+    @classmethod
+    def ones(cls, shape, dtype):
+        typecode, itemsize = _dtype_info(dtype)
+        normalized_shape, count = _normalize_shape(shape, itemsize)
+        return cls(array(typecode, [1.0]) * count, normalized_shape, dtype)
+
+    @property
+    def shape(self):
+        return self._shape
+
+    @property
+    def dtype(self):
+        return self._dtype
+
+    @property
+    def numel(self):
+        return len(self._data)
+
+    def to_list(self):
+        if self.numel > MAX_COLLECTION_ITEMS:
+            raise TensorError(
+                f"Tensor conversion exceeds the {MAX_COLLECTION_ITEMS} item limit"
+            )
+        return list(self._data)
+
+    def _require_compatible(self, other):
+        if not isinstance(other, Tensor):
+            raise TensorError("Tensor operation requires another tensor")
+        if self._shape != other._shape:
+            raise TensorError("Tensor operation requires matching shapes")
+        if self._dtype != other._dtype:
+            raise TensorError("Tensor operation requires matching dtypes")
+
+    def _elementwise(self, other, operation, name):
+        self._require_compatible(other)
+        values = []
+        for left, right in zip(self._data, other._data):
+            if name == "div" and right == 0:
+                raise TensorError("Tensor division by zero is not allowed")
+            try:
+                result = operation(left, right)
+            except (OverflowError, ZeroDivisionError):
+                raise TensorError(f"Tensor {name} produced an invalid result") from None
+            if not math.isfinite(result):
+                raise TensorError(f"Tensor {name} produced a non-finite result")
+            values.append(result)
+        return Tensor.from_flat(values, self._shape, self._dtype)
+
+    def add(self, other):
+        return self._elementwise(other, add, "add")
+
+    def sub(self, other):
+        return self._elementwise(other, sub, "sub")
+
+    def mul(self, other):
+        return self._elementwise(other, mul, "mul")
+
+    def div(self, other):
+        return self._elementwise(other, truediv, "div")
+
+    def matmul(self, other):
+        if not isinstance(other, Tensor):
+            raise TensorError("Matrix multiplication requires another tensor")
+        if len(self._shape) != 2 or len(other._shape) != 2:
+            raise TensorError("Matrix multiplication requires rank-2 tensors")
+        if self._dtype != other._dtype:
+            raise TensorError("Matrix multiplication requires matching dtypes")
+
+        rows, inner = self._shape
+        other_inner, columns = other._shape
+        if inner != other_inner:
+            raise TensorError("Matrix multiplication dimensions do not match")
+
+        output = []
+        for row in range(rows):
+            for column in range(columns):
+                total = 0.0
+                for index in range(inner):
+                    total += (
+                        self._data[row * inner + index]
+                        * other._data[index * columns + column]
+                    )
+                    if not math.isfinite(total):
+                        raise TensorError(
+                            "Matrix multiplication produced a non-finite result"
+                        )
+                output.append(total)
+        return Tensor.from_flat(output, [rows, columns], self._dtype)
+
+    def sum(self):
+        total = 0.0
+        for value in self._data:
+            total += value
+            if not math.isfinite(total):
+                raise TensorError("Tensor sum produced a non-finite result")
+        return Tensor.from_flat([total], [], self._dtype)
+
+    def reshape(self, shape):
+        _, count = _normalize_shape(shape, _DTYPE_FORMATS[self._dtype][1])
+        if count != self.numel:
+            raise TensorError(
+                f"Reshape requires {self.numel} elements, got shape for {count}"
+            )
+        return Tensor.from_flat(self._data, shape, self._dtype)
+
+    def transpose(self):
+        if len(self._shape) != 2:
+            raise TensorError("Transpose requires a rank-2 tensor")
+        rows, columns = self._shape
+        values = [
+            self._data[row * columns + column]
+            for column in range(columns)
+            for row in range(rows)
+        ]
+        return Tensor.from_flat(values, [columns, rows], self._dtype)
