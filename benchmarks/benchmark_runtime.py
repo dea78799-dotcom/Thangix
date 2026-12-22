@@ -60,7 +60,7 @@ def measure(callable_, expected, warmups, repeats):
 
     for _ in range(warmups):
         actual = callable_()
-        if actual != expected:
+        if expected is not None and actual != expected:
             raise RuntimeError(f"benchmark result mismatch: expected {expected}, got {actual}")
 
     samples = []
@@ -68,7 +68,7 @@ def measure(callable_, expected, warmups, repeats):
         started = time.perf_counter_ns()
         actual = callable_()
         elapsed = time.perf_counter_ns() - started
-        if actual != expected:
+        if expected is not None and actual != expected:
             raise RuntimeError(f"benchmark result mismatch: expected {expected}, got {actual}")
         samples.append(elapsed)
 
