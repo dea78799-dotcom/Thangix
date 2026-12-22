@@ -2,7 +2,6 @@ import contextlib
 import io
 import json
 import unittest
-from unittest.mock import patch
 
 from benchmarks.benchmark_vm import (
     build_source,
@@ -59,7 +58,7 @@ class BytecodeBenchmarkTests(unittest.TestCase):
 
     def test_source_builder_emits_real_line_breaks(self):
         source = build_source(2)
-        self.assertIn("\\n", source)
+        self.assertIn("\n", source)
         self.assertNotIn("\\\\n", source)
 
     def test_measure_excludes_validation_from_timing_and_rejects_mismatch(self):
