@@ -1,6 +1,7 @@
 import unittest
 
 from thangix.tensor import (
+    MAX_COMPUTE_OPERATIONS,
     MAX_TENSOR_BYTES,
     MAX_TENSOR_RANK,
     Tensor,
@@ -160,6 +161,13 @@ class TensorCoreTests(unittest.TestCase):
         self.assertEqual(transposed.to_list(), [1.0, 4.0, 2.0, 5.0, 3.0, 6.0])
         with self.assertRaisesRegex(TensorError, "rank"):
             Tensor.from_flat([1, 2], [2], "f32").transpose()
+
+    def test_compute_budget_is_enforced_before_matrix_multiplication(self):
+        left = Tensor.zeros([2000, 2000], "f32")
+        right = Tensor.zeros([2000, 1], "f32")
+
+        with self.assertRaisesRegex(TensorError, "compute budget"):
+            left.matmul(right)
 
     def test_to_list_enforces_language_collection_limit(self):
         tensor = Tensor.zeros([100_001], "f32")
