@@ -25,6 +25,32 @@ class RuntimeErrorThangix(DiagnosticError):
 class ExecutionLimitError(RuntimeErrorThangix):
     """An execution budget failure that Thangix code cannot catch."""
 
+
+class _TotalPackageExecutionBudget:
+    def __init__(self, limit):
+        self.limit = limit
+        self.steps = 0
+
+    def consume(self):
+        if self.steps + 1 > self.limit:
+            raise ExecutionLimitError("Total package execution step budget exceeded", code="E0631")
+        self.steps += 1
+
+
+class PackageExecutionBudget:
+    """Persistent per-package budget backed by a shared aggregate budget."""
+
+    def __init__(self, package_limit, total_budget):
+        self.package_limit = package_limit
+        self.total_budget = total_budget
+        self.steps = 0
+
+    def consume(self):
+        if self.steps + 1 > self.package_limit:
+            raise ExecutionLimitError("Per-package execution step budget exceeded", code="E0631")
+        self.total_budget.consume()
+        self.steps += 1
+
 class ReturnSignal(Exception):
     def __init__(self, value):
         self.value = value
@@ -93,12 +119,13 @@ class Environment:
         )
 
 class ThangixFunction:
-    def __init__(self, declaration, closure, package_modules=None, allowed_standard_modules=None, internal_modules=None):
+    def __init__(self, declaration, closure, package_modules=None, allowed_standard_modules=None, internal_modules=None, execution_budget=None):
         self.declaration = declaration
         self.closure = closure
         self.package_modules = package_modules
         self.allowed_standard_modules = allowed_standard_modules
         self.internal_modules = internal_modules
+        self.execution_budget = execution_budget
 
     def call(self, interpreter, arguments):
         if len(arguments) != len(self.declaration.parameters):
@@ -116,9 +143,11 @@ class ThangixFunction:
         previous_package_modules = interpreter.package_modules
         previous_allowed_standard_modules = interpreter.allowed_standard_modules
         previous_internal_modules = interpreter.internal_modules
+        previous_execution_budget = interpreter.execution_budget
         interpreter.package_modules = self.package_modules
         interpreter.allowed_standard_modules = self.allowed_standard_modules
         interpreter.internal_modules = self.internal_modules
+        interpreter.execution_budget = self.execution_budget
         interpreter.loop_depth = 0
         try:
             try:
@@ -141,9 +170,11 @@ class ThangixFunction:
             interpreter.package_modules = previous_package_modules
             interpreter.allowed_standard_modules = previous_allowed_standard_modules
             interpreter.internal_modules = previous_internal_modules
+            interpreter.execution_budget = previous_execution_budget
+            interpreter.execution_budget = previous_execution_budget
 
 class ThangixStruct:
-    def __init__(self, declaration, closure, package_modules=None, allowed_standard_modules=None, internal_modules=None):
+    def __init__(self, declaration, closure, package_modules=None, allowed_standard_modules=None, internal_modules=None, execution_budget=None):
         self.name = declaration.name
         self.fields = declaration.fields
         self.methods = {method.name: method for method in declaration.methods}
@@ -151,6 +182,7 @@ class ThangixStruct:
         self.package_modules = package_modules
         self.allowed_standard_modules = allowed_standard_modules
         self.internal_modules = internal_modules
+        self.execution_budget = execution_budget
 
     def instantiate(self, arguments):
         if arguments:
@@ -189,9 +221,11 @@ class BoundMethod:
         previous_package_modules = interpreter.package_modules
         previous_allowed_standard_modules = interpreter.allowed_standard_modules
         previous_internal_modules = interpreter.internal_modules
+        previous_execution_budget = interpreter.execution_budget
         interpreter.package_modules = self.instance.struct_type.package_modules
         interpreter.allowed_standard_modules = self.instance.struct_type.allowed_standard_modules
         interpreter.internal_modules = self.instance.struct_type.internal_modules
+        interpreter.execution_budget = self.instance.struct_type.execution_budget
         interpreter.loop_depth = 0
         try:
             try:
@@ -223,7 +257,7 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None, package_modules=None, allowed_standard_modules=None, internal_modules=None):
+    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None, package_modules=None, allowed_standard_modules=None, internal_modules=None, execution_budget=None):
         self.env = Environment()
         self.output = output
         self.input_fn = input_fn
@@ -246,6 +280,9 @@ class Interpreter:
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
             raise ValueError("max_steps must be a non-negative integer")
         self.max_steps = max_steps
+        if execution_budget is not None and not isinstance(execution_budget, PackageExecutionBudget):
+            raise ValueError("execution_budget must be a PackageExecutionBudget")
+        self.execution_budget = execution_budget
         self.steps = 0
         self.max_call_depth = MAX_CALL_DEPTH
         self.call_depth = 0
@@ -255,6 +292,8 @@ class Interpreter:
 
     def tick(self):
         self.steps += 1
+        if self.execution_budget is not None:
+            self.execution_budget.consume()
         if self.steps > self.max_steps:
             raise ExecutionLimitError("Execution step limit exceeded", code="E2007")
 
@@ -348,9 +387,9 @@ class Interpreter:
                     hint="Install and resolve the exact package version before importing it.",
                 ) from None
         elif isinstance(node, ast.Function):
-            self.env.define(node.name, ThangixFunction(node, self.env, self.package_modules, self.allowed_standard_modules, self.internal_modules))
+            self.env.define(node.name, ThangixFunction(node, self.env, self.package_modules, self.allowed_standard_modules, self.internal_modules, self.execution_budget))
         elif isinstance(node, ast.Struct):
-            self.env.define(node.name, ThangixStruct(node, self.env, self.package_modules, self.allowed_standard_modules, self.internal_modules))
+            self.env.define(node.name, ThangixStruct(node, self.env, self.package_modules, self.allowed_standard_modules, self.internal_modules, self.execution_budget))
         elif isinstance(node, ast.Return):
             value = None if node.value is None else self.evaluate(node.value)
             raise ReturnSignal(value)
