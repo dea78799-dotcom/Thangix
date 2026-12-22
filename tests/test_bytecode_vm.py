@@ -115,6 +115,15 @@ class BytecodeVMContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "non-negative integer"):
                     BytecodeVM(max_steps=value)
 
+    def test_vm_preserves_host_output_callback_exceptions(self):
+        program = compile_source('print("value")')
+
+        def fail_output(value):
+            raise IndexError("host output failure")
+
+        with self.assertRaisesRegex(IndexError, "host output failure"):
+            BytecodeVM(output=fail_output).run(program)
+
     def test_vm_rejects_stack_underflow(self):
         from thangix.bytecode import BytecodeProgram, Instruction
 
