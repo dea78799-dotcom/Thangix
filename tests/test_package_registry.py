@@ -22,9 +22,11 @@ def manifest_for(data):
 class PackageRegistryIntegrityTests(unittest.TestCase):
     def test_verifies_all_declared_bytes_and_returns_a_copy(self):
         source = b'print("hello")\n'
-        result = verify_package_files(manifest_for(source), {"src/main.thx": source})
-        self.assertEqual(result, {"src/main.thx": source})
-        self.assertIsNot(result, source)
+        contents = {"src/main.thx": source}
+        result = verify_package_files(manifest_for(source), contents)
+        self.assertEqual(result, contents)
+        self.assertIsNot(result, contents)
+        self.assertEqual(contents, {"src/main.thx": source})
 
     def test_rejects_missing_declared_file(self):
         with self.assertRaises(PackageRegistryError) as caught:
