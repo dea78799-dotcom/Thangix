@@ -20,7 +20,7 @@ This is distinct from standard-library imports (`import math`) and external pack
 - Targets must be valid `.thx` source paths. Absolute paths, backslashes, empty path segments, `.`, and `..` segments are rejected.
 - The compiler parses all verified source files and builds an internal dependency graph.
 - Modules are evaluated in deterministic dependency-first order, starting from the manifest entry. Unreachable source files are not executed.
-- Missing targets, self-imports, circular imports, duplicate aliases, and alias/declaration collisions are rejected.
+- Missing targets, self-imports, circular imports, duplicate aliases, alias/declaration collisions, and aliases shadowing standard imports are rejected.
 - Each module executes in its own interpreter environment.
 - A module namespace exposes its declared top-level functions, structs, and values to importing modules. Import aliases and standard-library bindings are not re-exported.
 - Only the manifest-declared exports from the entry module become visible to external package consumers.
