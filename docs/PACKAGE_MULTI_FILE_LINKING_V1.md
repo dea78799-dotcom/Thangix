@@ -25,7 +25,7 @@ This is distinct from standard-library imports (`import math`) and external pack
 - A module namespace exposes its declared top-level functions, structs, and values to importing modules. Import aliases and standard-library bindings are not re-exported.
 - Only the manifest-declared exports from the entry module become visible to external package consumers.
 - Functions and struct methods retain their defining module's internal import context, package dependency scope, and standard-library restrictions.
-- Per-package and aggregate execution-step budgets are shared across all modules in that package; splitting code across files does not multiply the budget.
+- Package-initialization step budgets are shared across all linked modules in a package; splitting initialization code across files does not multiply the budget.
 
 ## Diagnostics
 
