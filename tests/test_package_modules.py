@@ -65,7 +65,7 @@ class PackageModuleEnvironmentTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0610")
 
     def test_rejects_dependency_not_loaded_before_consumer(self):
-        plan = {"root": self.app, "modules": [self.app, self.math]}
+        plan = {"root": self.math, "modules": [self.app, self.math]}
         with self.assertRaises(ModuleBindingError) as caught:
             bind_package_modules(plan, self.values)
         self.assertEqual(caught.exception.code, "E0612")
