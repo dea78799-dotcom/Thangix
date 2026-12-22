@@ -11,6 +11,8 @@ class Located: statement: object; line: int; column: int
 @dataclass
 class Import: name: str
 @dataclass
+class PackageImport: name: str; alias: str
+@dataclass
 class Literal: value: object
 @dataclass
 class Variable: name: str
@@ -126,9 +128,14 @@ class Parser:
 
     def _statement(self):
         if self.match("import"):
+            if self.match("package"):
+                name = self.consume("STRING", "Expected a quoted package name after 'import package'", code="E0101").value
+                self.consume("as", "Expected 'as' after package name", code="E0101")
+                alias = self.consume("IDENT", "Expected package alias after 'as'", code="E0101").value
+                return PackageImport(name, alias)
             return Import(self.consume(
                 "IDENT",
-                "Expected a trusted standard module name after 'import'; file paths and external modules are not allowed",
+                "Expected a trusted standard module name or a package import after 'import'",
                 code="E0101"
             ).value)
         if self.match("struct"):
