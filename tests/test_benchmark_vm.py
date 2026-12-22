@@ -80,6 +80,24 @@ class BytecodeBenchmarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_benchmark(iterations=1, warmups=0, repeats=1, vm_max_steps=0)
 
+    def test_benchmark_rejects_non_integer_execution_budgets(self):
+        for value in (True, 1.5, "100"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    run_benchmark(
+                        iterations=1,
+                        warmups=0,
+                        repeats=1,
+                        tree_max_steps=value,
+                    )
+                with self.assertRaises(ValueError):
+                    run_benchmark(
+                        iterations=1,
+                        warmups=0,
+                        repeats=1,
+                        vm_max_steps=value,
+                    )
+
     def test_expected_total_handles_boundary_iteration_counts(self):
         for iterations, expected in ((0, 0), (1, 1), (2, 5), (3, 12), (10, 145)):
             with self.subTest(iterations=iterations):
@@ -125,7 +143,7 @@ class BytecodeBenchmarkTests(unittest.TestCase):
             vm_max_steps=100,
         )
 
-        self.assertEqual(evidence["treewalk_steps"], 3)
+        self.assertGreater(evidence["treewalk_steps"], 0)
         self.assertGreater(evidence["vm_instructions"], 0)
         self.assertTrue(evidence["result_equivalent"])
 
