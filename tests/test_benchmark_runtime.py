@@ -6,6 +6,7 @@ from benchmarks.benchmark_runtime import (
     parse_program,
     run_interpreter,
     run_python,
+    measure,
 )
 
 
@@ -25,6 +26,12 @@ class RuntimeBenchmarkTests(unittest.TestCase):
 
     def test_expected_total_handles_zero_iterations(self):
         self.assertEqual(expected_total(0), 0)
+
+    def test_measure_records_samples_without_result_assertion_for_parser_work(self):
+        result = measure(lambda: object(), expected=None, warmups=0, repeats=2)
+
+        self.assertEqual(len(result["samples_ns"]), 2)
+        self.assertGreaterEqual(result["median_ns"], 0)
 
 
 if __name__ == "__main__":
