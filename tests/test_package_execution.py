@@ -295,7 +295,7 @@ class PackageExecutionEngineTests(unittest.TestCase):
             max_steps_per_package=40,
         )
         program = Parser(
-            Lexer('import package "acme/loop" as app\\napp.burn()').tokenize()
+            Lexer('import package "acme/loop" as app\napp.burn()').tokenize()
         ).parse()
 
         with self.assertRaises(RuntimeErrorThangix) as caught:
@@ -316,7 +316,7 @@ class PackageExecutionEngineTests(unittest.TestCase):
             max_steps_per_package=50,
         )
         program = Parser(
-            Lexer('import package "acme/worker" as worker\\nlet instance = worker.Worker()\\ninstance.burn()').tokenize()
+            Lexer('import package "acme/worker" as worker\nlet instance = worker.Worker()\ninstance.burn()').tokenize()
         ).parse()
 
         with self.assertRaises(RuntimeErrorThangix) as caught:
@@ -330,7 +330,7 @@ class PackageExecutionEngineTests(unittest.TestCase):
         path = "src/main.thx"
         helper_path = "src/helper.thx"
         sources = {
-            path: 'import module "src/helper.thx" as helper\\nfn burn() { return helper.burn() }',
+            path: 'import module "src/helper.thx" as helper\nfn burn() { return helper.burn() }',
             helper_path: "fn burn() { while true { let value = 1 } }",
         }
         files = {name: source.encode("utf-8") for name, source in sources.items()}
@@ -362,7 +362,7 @@ class PackageExecutionEngineTests(unittest.TestCase):
             max_steps_per_package=60,
         )
         program = Parser(
-            Lexer('import package "acme/internal-loop" as app\\napp.burn()').tokenize()
+            Lexer('import package "acme/internal-loop" as app\napp.burn()').tokenize()
         ).parse()
 
         with self.assertRaises(RuntimeErrorThangix) as caught:
