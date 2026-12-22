@@ -12,12 +12,14 @@ class BytecodeCompiler:
         self.constants = []
         self.location = None
         self.loop_stack = []
+        self.scope_depth = 0
 
     def compile(self, program):
         self.instructions = []
         self.constants = []
         self.location = None
         self.loop_stack = []
+        self.scope_depth = 0
         if not isinstance(program, ast.Block):
             raise BytecodeCompileError("Expected a parsed program")
         for statement in program.statements:
@@ -37,6 +39,14 @@ class BytecodeCompiler:
         index = len(self.constants)
         self.constants.append(value)
         self._emit("CONST", index)
+
+    def _enter_scope(self):
+        self._emit("ENTER_SCOPE")
+        self.scope_depth += 1
+
+    def _exit_scope(self):
+        self._emit("EXIT_SCOPE")
+        self.scope_depth -= 1
 
     def _statement(self, node):
         if isinstance(node, ast.Located):
@@ -62,15 +72,15 @@ class BytecodeCompiler:
         elif isinstance(node, ast.If):
             self._expression(node.condition)
             false_jump = self._emit("JUMP_IF_FALSE", None)
-            self._emit("ENTER_SCOPE")
+            self._enter_scope()
             self._statement(node.then_branch)
-            self._emit("EXIT_SCOPE")
+            self._exit_scope()
             if node.else_branch is not None:
                 end_jump = self._emit("JUMP", None)
                 self._patch(false_jump, len(self.instructions))
-                self._emit("ENTER_SCOPE")
+                self._enter_scope()
                 self._statement(node.else_branch)
-                self._emit("EXIT_SCOPE")
+                self._exit_scope()
                 self._patch(end_jump, len(self.instructions))
             else:
                 self._patch(false_jump, len(self.instructions))
@@ -78,12 +88,12 @@ class BytecodeCompiler:
             loop_start = len(self.instructions)
             self._expression(node.condition)
             exit_jump = self._emit("JUMP_IF_FALSE", None)
-            self._emit("ENTER_SCOPE")
-            loop = {"breaks": [], "continues": [], "continue_target": loop_start}
+            loop = {"breaks": [], "continues": [], "scope_depth": self.scope_depth}
+            self._enter_scope()
             self.loop_stack.append(loop)
             self._statement(node.body)
             self.loop_stack.pop()
-            self._emit("EXIT_SCOPE")
+            self._exit_scope()
             self._emit("JUMP", loop_start)
             loop_end = len(self.instructions)
             self._patch(exit_jump, loop_end)
@@ -94,10 +104,12 @@ class BytecodeCompiler:
         elif isinstance(node, ast.Break):
             if not self.loop_stack:
                 raise BytecodeCompileError("'break' can only be used inside a loop")
+            self._emit("UNWIND_SCOPES", self.scope_depth - self.loop_stack[-1]["scope_depth"])
             self.loop_stack[-1]["breaks"].append(self._emit("JUMP", None))
         elif isinstance(node, ast.Continue):
             if not self.loop_stack:
                 raise BytecodeCompileError("'continue' can only be used inside a loop")
+            self._emit("UNWIND_SCOPES", self.scope_depth - self.loop_stack[-1]["scope_depth"])
             self.loop_stack[-1]["continues"].append(self._emit("JUMP", None))
         else:
             raise BytecodeCompileError(
