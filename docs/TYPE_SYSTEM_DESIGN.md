@@ -1,6 +1,6 @@
 # Thangix Type System — Architecture Design v1
 
-**Status:** Proposed design baseline; not implemented.
+**Status:** Design baseline; Type System Core and initial expression inference are implemented on the feature branch, pending CI verification.
 **Target:** Thangix language core
 **Baseline:** `main` at `7c5f29753745c8eb473e0b569ef3ead2ea81cd17`
 **Compatibility goal:** Existing unannotated Thangix programs retain their current behavior.
@@ -137,6 +137,8 @@ Create immutable internal type values, equality, formatting, and union normaliza
 
 ### Increment B — Inference for existing AST
 Infer types for existing expressions and declarations without rejecting programs. Add unit tests for each AST category.
+
+**Current implementation:** `thangix/inference.py` provides conservative expression inference for literals, variables supplied through a type environment, arrays, dictionaries, unary and binary operators, indexing, and selected built-ins. Unsupported expressions return `Unknown`. The inference module does not execute code or alter the interpreter. Declaration-flow analysis, lexical scope tracking, and branch merging remain future work.
 
 ### Increment C — Annotation grammar
 Add opt-in variable annotations, AST representation, parser tests, and syntax documentation. Preserve all existing syntax.
