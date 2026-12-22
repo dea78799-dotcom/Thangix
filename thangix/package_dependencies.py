@@ -5,6 +5,12 @@ from functools import cmp_to_key
 from thangix.package_manifest import ManifestValidationError, validate_manifest
 
 
+MAX_INDEX_PACKAGES = 1024
+MAX_CANDIDATES_PER_PACKAGE = 128
+MAX_RESOLVED_PACKAGES = 256
+MAX_SEARCH_STEPS = 4096
+
+
 _VERSION = re.compile(
     r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)"
     r"(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?"
@@ -146,14 +152,20 @@ def resolve_dependencies(root_manifest, package_index):
     caret (^) and tilde (~) semantic-version constraints are supported.
     """
     root = _validate_package(root_manifest)
-    if type(package_index) is not dict:
-        _fail("Package index must map package names to candidate manifest lists", "E0543")
+    if type(package_index) is not dict or len(package_index) > MAX_INDEX_PACKAGES:
+        _fail("Package index must be an object with at most 1024 package names", "E0543")
 
     root_name = root["name"]
+    if root_name in root["dependencies"]:
+        _fail("Package dependency graph contains a cycle", "E0542")
     candidates = {}
     for name, manifests in package_index.items():
-        if type(name) is not str or type(manifests) not in (list, tuple):
-            _fail("Package index entries must contain candidate manifest lists", "E0543")
+        if (
+            type(name) is not str
+            or type(manifests) not in (list, tuple)
+            or len(manifests) > MAX_CANDIDATES_PER_PACKAGE
+        ):
+            _fail("Package index entries must contain at most 128 candidate manifests", "E0543")
         validated = [_validate_package(item) for item in manifests]
         if any(item["name"] != name for item in validated):
             _fail("Package index key does not match a candidate package name", "E0543")
@@ -168,8 +180,15 @@ def resolve_dependencies(root_manifest, package_index):
 
     initial = {name: [constraint] for name, constraint in root["dependencies"].items()}
     failures = set()
+    search_steps = 0
 
     def search(constraints, selected):
+        nonlocal search_steps
+        search_steps += 1
+        if search_steps > MAX_SEARCH_STEPS:
+            _fail("Dependency resolution exceeded the 4096-step search limit", "E0544")
+        if len(constraints) > MAX_RESOLVED_PACKAGES or len(selected) > MAX_RESOLVED_PACKAGES:
+            _fail("Dependency graph exceeds the 256-package resolution limit", "E0544")
         for name, manifest in selected.items():
             if not all(_satisfies(manifest["version"], item) for item in constraints.get(name, ())):
                 failures.add("conflict")
@@ -248,6 +267,10 @@ def create_lockfile(root_manifest, plan):
             _fail("Resolved dependency plan contains an invalid or duplicate package", "E0543")
         if type(item["dependencies"]) is not dict or type(item["files"]) is not dict:
             _fail("Resolved package dependencies and files must be objects", "E0543")
+        if any(type(key) is not str or type(value) is not str for key, value in item["dependencies"].items()):
+            _fail("Resolved package dependency records must map names to versions", "E0543")
+        if any(type(key) is not str or type(value) is not str for key, value in item["files"].items()):
+            _fail("Resolved package file records must map paths to digests", "E0543")
         seen.add(name)
         packages.append({
             "name": name,
@@ -256,9 +279,19 @@ def create_lockfile(root_manifest, plan):
             "files": dict(sorted(item["files"].items())),
         })
     packages.sort(key=lambda item: item["name"])
+    selected_versions = {item["name"]: item["version"] for item in packages}
+    direct_dependencies = {}
+    for name in root["dependencies"]:
+        if name not in selected_versions:
+            _fail("Resolved plan is missing a direct root dependency", "E0543")
+        direct_dependencies[name] = selected_versions[name]
     lockfile = {
         "schema_version": 1,
-        "root": {"name": root["name"], "version": root["version"]},
+        "root": {
+            "name": root["name"],
+            "version": root["version"],
+            "dependencies": dict(sorted(direct_dependencies.items())),
+        },
         "packages": packages,
     }
     return json.dumps(lockfile, sort_keys=True, separators=(",", ":")) + "\n"
