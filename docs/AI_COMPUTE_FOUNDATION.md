@@ -1,6 +1,6 @@
 # Thangix AI Compute Foundation — Design v0.1
 
-**Status:** DESIGN / NOT IMPLEMENTED  
+**Status:** DESIGN / TENSOR PROTOTYPE IN DRAFT PRs #178 AND #180; NOT RELEASED  
 **Target:** Thangix core runtime and standard-library architecture  
 **Scope:** Establish the numerical-computing foundation required for future machine-learning and AI capabilities. This document does not introduce an AI model, agent, provider SDK, or external API integration.
 
@@ -68,25 +68,9 @@ Tensor storage is opaque to Thangix programs. Programs must not receive a raw po
 
 ### 4.4 Initial API proposal
 
-Expose through a future `tensor` standard module:
+The draft implementation in PR #180 exposes this subset through the `tensor` standard module: `from_flat`, `zeros`, `ones`, `shape`, `dtype`, `to_list`, `add`, `sub`, `mul`, `div`, `matmul`, `sum`, `reshape`, and `transpose`. It is based on the Tensor Core in PR #178. Both PRs are Draft and unmerged, so this API is not part of stable `main` and is not released.
 
-- `tensor.from_flat(values, shape, dtype)`
-- `tensor.zeros(shape, dtype)`
-- `tensor.ones(shape, dtype)`
-- `tensor.shape(value)`
-- `tensor.dtype(value)`
-- `tensor.numel(value)`
-- `tensor.to_list(value)` — only when conversion stays within the language collection limit
-- `tensor.add(a, b)`
-- `tensor.sub(a, b)`
-- `tensor.mul(a, b)`
-- `tensor.div(a, b)` — floating-point tensors only
-- `tensor.matmul(a, b)` — rank-2 tensors only in v0.1
-- `tensor.sum(value)`
-- `tensor.reshape(value, shape)`
-- `tensor.transpose(value)` — rank-2 tensors only in v0.1
-
-These names are proposed, not implemented or released APIs. Exact syntax and diagnostics must be validated against the current standard-module dispatch model before implementation.
+`tensor.numel(value)` remains a proposal and is not exposed by the draft API. Any further public API change requires tests and documentation updates.
 
 ### 4.5 Operation semantics
 
@@ -101,35 +85,83 @@ These names are proposed, not implemented or released APIs. Exact syntax and dia
 
 The existing interpreter step counter is insufficient to account for a large numerical kernel. Tensor operations need a separate, explicit compute budget.
 
-Proposed initial guardrails:
+The draft implementation in PR #180 currently enforces:
 
 - Maximum rank: 8.
 - Maximum individual tensor storage: 64 MiB.
-- Maximum total tensor storage per interpreter: 128 MiB.
-- Maximum materialized Thangix collection returned by `to_list`: the existing 100,000-item limit.
-- Validate shape products and byte counts before allocation.
-- Reject unsupported dtypes and malformed nested/flat inputs before allocating.
-- No arbitrary file access, process execution, network access, or GPU initialization in the tensor module.
-- Compute work must be estimated before running expensive operations and charged against a configurable compute budget.
+- Default maximum live Tensor payload storage per Interpreter: 128 MiB, configurable by the host through `Interpreter(max_tensor_bytes=...)`.
+- Maximum materialized Thangix collection returned by `to_list`: 100,000 items.
+- A fixed 16,000,000-operation ceiling for elementwise operations, matrix multiplication, and sum.
 
-These limits are initial design values and must be benchmarked on supported platforms before release. Host applications may later expose safe configuration, but user programs must not bypass the limits.
+The per-interpreter budget uses object-lifetime tracking: storage is released from the budget when a Tensor becomes unreachable and is garbage-collected. The current prototype reserves the live-storage budget when a Tensor object is finalized into its managed form; it does not yet guarantee that every transient allocation is rejected before its backing buffer is created. The budget covers Tensor payload storage, not all Python process memory. A production backend contract must require pre-allocation reservation and rollback-safe accounting.
 
-## 6. Backend contract
+These values remain prototype guardrails, not stable-main guarantees. They require review and device-aware benchmarking before release. Thangix user programs must not be able to bypass host-enforced resource limits.
 
-Define a small internal backend contract before implementing optimized kernels. It should specify:
+## 6. CPU backend contract
 
-- supported dtypes and operations;
-- shape and layout requirements;
-- input validation ownership;
-- output allocation and ownership;
-- error translation;
-- determinism guarantees;
-- resource accounting;
-- capability discovery.
+The first backend is a dependency-free CPU reference implementation. Its purpose is semantic correctness and reproducible conformance, not peak performance. The current PR #178 prototype stores contiguous buffers and executes kernels directly in the Tensor layer; it does not yet implement a pluggable backend interface. The contract below is the next architecture boundary, not existing runtime behavior.
 
-The CPU reference backend is authoritative for correctness. An optimized backend may be selected only when it passes the same conformance suite. Backend selection must be explicit and observable; silent fallback must not hide unsupported behavior.
+### 6.1 Backend identity and capabilities
 
-Future native integration must define buffer lifetime, ownership, alignment, ABI versioning, and error boundaries before exposing FFI to the runtime. GPU support is out of scope for v0.1.
+Every backend must expose immutable capability metadata to the host runtime:
+
+- stable backend identifier and backend API version;
+- device class (initially CPU only);
+- supported dtypes, operations, ranks, and layouts;
+- deterministic-operation guarantees;
+- implementation/build identifier for diagnostics and benchmark reports.
+
+Capability discovery must be queryable without allocating a Tensor or executing a kernel. A caller must be able to determine whether a requested operation is supported before dispatch.
+
+### 6.2 Execution boundary
+
+The internal execution contract is conceptually:
+
+`execute(operation, inputs, output_spec) -> output_buffer`
+
+Where:
+
+- `operation` is a closed, validated operation identifier, never arbitrary source text;
+- `inputs` are immutable Tensor input views with validated shape, dtype, and layout;
+- `output_spec` contains the expected shape, dtype, and contiguous layout;
+- `output_buffer` is an owned buffer whose dtype, element count, and byte size are checked before it becomes a Tensor.
+
+The language API and Tensor layer own argument validation, shape/dtype compatibility, operation-cost estimation, and diagnostic mapping. A backend owns only kernel execution and must not reinterpret the language API or bypass validation.
+
+### 6.3 Allocation and ownership
+
+- Output byte size is computed and reserved against the active Interpreter budget before allocating the output buffer.
+- If allocation or kernel execution fails, the reservation is rolled back exactly once.
+- On success, ownership transfers to the resulting Tensor; the reservation remains charged until that Tensor is released.
+- Inputs remain alive and immutable for the duration of execution.
+- Output storage is independent and contiguous in v0.1; no aliasing or in-place mutation is allowed.
+- Backends may not expose writable backing storage or raw pointers to Thangix programs.
+- Native buffers must define their deallocator and lifetime explicitly; Python garbage collection alone must not be assumed to free native memory.
+
+### 6.4 Errors and determinism
+
+- Backend-specific exceptions are translated at the backend boundary into stable internal compute errors, then into the documented Thangix diagnostic family.
+- Raw C/C++ exceptions, segmentation faults, or platform error codes must never cross into language-level diagnostics.
+- The reference backend uses a documented, deterministic traversal and reduction order.
+- Optimized backends must document any floating-point differences and pass tolerance-based conformance tests. Reassociation or fast-math transformations are prohibited unless the numerical policy explicitly permits them.
+- Unsupported operations fail explicitly. Backend selection must not silently fall back to a different implementation without an observable host-level record.
+
+### 6.5 Conformance and performance gates
+
+Every backend must pass the same tests for:
+
+- numerical results and edge cases;
+- shape, dtype, and layout validation;
+- zero-sized and scalar tensors;
+- allocation failure and rollback;
+- operation-budget enforcement;
+- finite-value and division-by-zero behavior;
+- ownership, lifetime, and repeated-run cleanup;
+- deterministic behavior within the backend's declared guarantees.
+
+The CPU reference backend is the correctness oracle. An optimized backend is eligible only after full conformance. Performance comparisons must use paired workloads, identical inputs, documented environments, warm-up, repetitions, medians, and dispersion. A faster result does not waive correctness or resource-safety requirements.
+
+Future native integration must additionally define buffer lifetime, ownership, alignment, ABI versioning, and error boundaries before exposing FFI to the runtime. GPU support is out of scope for v0.1.
 
 ## 7. Future AI layers (not part of v0.1)
 
