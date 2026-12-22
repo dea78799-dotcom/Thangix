@@ -81,7 +81,7 @@ class Tensor:
         packed = _pack_values(data, typecode, dtype)
         if len(packed) != expected_count:
             raise TensorError(
-                f"Tensor shape requires {expected_count} values, got {len(packed)}"
+                f"Tensor shape element count requires {expected_count} values, got {len(packed)}"
             )
         self._data = packed
         self._shape = normalized_shape
@@ -105,6 +105,8 @@ class Tensor:
     def from_flat(cls, values, shape, dtype):
         if type(values) not in (list, tuple, array):
             raise TensorError("Tensor values must be a flat list, tuple, or array")
+        if any(type(value) in (list, tuple, array) for value in values):
+            raise TensorError("Tensor values must be flat; nested values are not supported")
         return cls(values, shape, dtype)
 
     @classmethod
@@ -220,7 +222,7 @@ class Tensor:
         _, count = _normalize_shape(shape, _DTYPE_FORMATS[self._dtype][1])
         if count != self.numel:
             raise TensorError(
-                f"Reshape requires {self.numel} elements, got shape for {count}"
+                f"Reshape element count must remain {self.numel}, got {count}"
             )
         return Tensor.from_flat(self._data, shape, self._dtype)
 
