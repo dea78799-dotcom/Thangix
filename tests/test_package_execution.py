@@ -185,14 +185,14 @@ class PackageExecutionEngineTests(unittest.TestCase):
         middle, middle_compilation = make_package(
             "acme/middle",
             "1.0.0",
-            'fn read() { import package "acme/leaf" as leaf\\nreturn leaf.VALUE }',
+            'fn read() { import package "acme/leaf" as leaf\nreturn leaf.VALUE }',
             exports=["read"],
         )
         root, root_compilation = make_package(
             "acme/root",
             "1.0.0",
-            'import package "acme/leaf" as leaf\\n'
-            'import package "acme/middle" as middle\\n'
+            'import package "acme/leaf" as leaf\n'
+            'import package "acme/middle" as middle\n'
             "fn run() { return middle.read() }",
             exports=["run"],
             dependencies={"acme/leaf": "1.0.0", "acme/middle": "1.0.0"},
@@ -206,7 +206,7 @@ class PackageExecutionEngineTests(unittest.TestCase):
             },
         )
         program = Parser(
-            Lexer('import package "acme/root" as root\\nprint(root.run())').tokenize()
+            Lexer('import package "acme/root" as root\nprint(root.run())').tokenize()
         ).parse()
 
         with self.assertRaises(RuntimeErrorThangix) as caught:
@@ -217,13 +217,13 @@ class PackageExecutionEngineTests(unittest.TestCase):
         middle, middle_compilation = make_package(
             "acme/middle",
             "1.0.0",
-            "fn read() { import file\\nreturn 1 }",
+            "fn read() { import file\nreturn 1 }",
             exports=["read"],
         )
         root, root_compilation = make_package(
             "acme/root",
             "1.0.0",
-            'import package "acme/middle" as middle\\n'
+            'import package "acme/middle" as middle\n'
             "fn run() { return middle.read() }",
             exports=["run"],
             dependencies={"acme/middle": "1.0.0"},
@@ -233,7 +233,7 @@ class PackageExecutionEngineTests(unittest.TestCase):
             {"acme/middle": middle_compilation, "acme/root": root_compilation},
         )
         program = Parser(
-            Lexer('import package "acme/root" as root\\nprint(root.run())').tokenize()
+            Lexer('import package "acme/root" as root\nprint(root.run())').tokenize()
         ).parse()
 
         with self.assertRaises(RuntimeErrorThangix) as caught:
@@ -246,14 +246,14 @@ class PackageExecutionEngineTests(unittest.TestCase):
         library, library_compilation = make_package(
             "acme/library",
             "1.0.0",
-            "struct Worker { fn read() { import file\\nreturn 1 } }",
+            "struct Worker { fn read() { import file\nreturn 1 } }",
             exports=["Worker"],
         )
         root, root_compilation = make_package(
             "acme/root",
             "1.0.0",
-            'import package "acme/library" as library\\n'
-            "fn run() { let worker = library.Worker()\\nreturn worker.read() }",
+            'import package "acme/library" as library\n'
+            "fn run() { let worker = library.Worker()\nreturn worker.read() }",
             exports=["run"],
             dependencies={"acme/library": "1.0.0"},
         )
@@ -262,7 +262,7 @@ class PackageExecutionEngineTests(unittest.TestCase):
             {"acme/library": library_compilation, "acme/root": root_compilation},
         )
         program = Parser(
-            Lexer('import package "acme/root" as root\\nprint(root.run())').tokenize()
+            Lexer('import package "acme/root" as root\nprint(root.run())').tokenize()
         ).parse()
 
         with self.assertRaises(RuntimeErrorThangix) as caught:
