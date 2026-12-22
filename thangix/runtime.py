@@ -199,7 +199,7 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None, package_modules=None):
+    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None, package_modules=None, allowed_standard_modules=None):
         self.env = Environment()
         self.output = output
         self.input_fn = input_fn
@@ -208,6 +208,12 @@ class Interpreter:
         if package_modules is not None and not isinstance(package_modules, ModuleEnvironment):
             raise ValueError("package_modules must be a verified ModuleEnvironment")
         self.package_modules = package_modules
+        if allowed_standard_modules is not None and (
+            not isinstance(allowed_standard_modules, (set, frozenset, tuple, list))
+            or any(type(name) is not str for name in allowed_standard_modules)
+        ):
+            raise ValueError("allowed_standard_modules must be a collection of module names")
+        self.allowed_standard_modules = None if allowed_standard_modules is None else frozenset(allowed_standard_modules)
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
             raise ValueError("max_steps must be a non-negative integer")
         self.max_steps = max_steps
@@ -278,6 +284,12 @@ class Interpreter:
             for statement in node.statements:
                 self.execute(statement)
         elif isinstance(node, ast.Import):
+            if self.allowed_standard_modules is not None and node.name not in self.allowed_standard_modules:
+                raise RuntimeErrorThangix(
+                    f"Standard module '{node.name}' is not permitted in this execution environment",
+                    code="E2012",
+                    hint="Use a permitted standard module or request a more privileged host execution profile.",
+                )
             try:
                 self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root, language_provider=self.language_provider))
             except StandardLibraryError as error:
