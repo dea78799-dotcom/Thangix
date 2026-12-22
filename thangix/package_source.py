@@ -142,13 +142,14 @@ def compile_package_sources(manifest, file_contents):
     declarations_by_path = {}
     module_imports = {}
     graph = {}
-    standard_imports = set()
+    standard_imports_by_path = {}
 
     for path, program in parsed_sources.items():
         declarations = {}
         aliases = set()
         imports = []
         standard_names = {node.name for node in _walk(program) if isinstance(node, Import)}
+        standard_imports_by_path[path] = standard_names
         graph[path] = set()
 
         for located in program.statements:
@@ -165,9 +166,7 @@ def compile_package_sources(manifest, file_contents):
                 declarations[name] = statement
 
         for node in _walk(program):
-            if isinstance(node, Import):
-                standard_imports.add(node.name)
-            elif isinstance(node, ModuleImport):
+            if isinstance(node, ModuleImport):
                 target = node.path
                 if not _valid_module_path(target) or target not in parsed_sources:
                     _fail(
@@ -189,6 +188,9 @@ def compile_package_sources(manifest, file_contents):
         module_imports[path] = tuple(imports)
 
     order = _module_order(entry_path, graph)
+    standard_imports = tuple(sorted({
+        name for path in order for name in standard_imports_by_path[path]
+    }))
     entry_declarations = {}
     for located in parsed_sources[entry_path].statements:
         statement = located.statement if isinstance(located, Located) else located
@@ -212,7 +214,7 @@ def compile_package_sources(manifest, file_contents):
         entry_path=entry_path,
         sources=MappingProxyType(dict(parsed_sources)),
         exports=MappingProxyType(exports),
-        imports=tuple(sorted(standard_imports)),
+        imports=standard_imports,
         file_digests=MappingProxyType({
             path: "sha256:" + hashlib.sha256(data).hexdigest()
             for path, data in verified.items()
