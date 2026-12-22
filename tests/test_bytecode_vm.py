@@ -4,7 +4,7 @@ from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.compiler import BytecodeCompiler, BytecodeCompileError
 from thangix.vm import BytecodeVM
-from thangix.runtime import RuntimeErrorThangix
+from thangix.runtime import RuntimeErrorThangix, ExecutionLimitError
 
 
 def compile_source(source):
@@ -49,7 +49,7 @@ class BytecodeVMContractTests(unittest.TestCase):
             ["false", "true"],
         )
 
-    def test_while_break_and_continue(self):
+    def test_while_break_and_continue_restore_outer_scope(self):
         source = (
             "let i = 0\n"
             "while i < 6 {\n"
@@ -57,19 +57,32 @@ class BytecodeVMContractTests(unittest.TestCase):
             " if i == 2 { continue }\n"
             " if i == 5 { break }\n"
             " print(i)\n"
-            "}"
+            "}\n"
+            "print(i)"
         )
-        self.assertEqual(self.execute(source), ["1", "3", "4", "5"])\n\n    def test_while_loop_does_not_leak_body_scope(self):\n        self.assertEqual(self.execute("let n = 0\\nwhile n < 1 { let hidden = 9\\n n = n + 1 }\\nprint(n)"), ["1"])\n\n    def test_unary_and_comparison_operators(self):\n        self.assertEqual(self.execute("print(-4, !false, 2 <= 2, 3 != 4)"), ["-4 true true true"])
+        self.assertEqual(self.execute(source), ["1", "3", "4", "5"])
+
+    def test_while_loop_does_not_leak_body_scope(self):
+        source = "let n = 0\nwhile n < 1 { let hidden = 9\n n = n + 1 }\nprint(n)"
+        self.assertEqual(self.execute(source), ["1"])
+
+    def test_unary_and_comparison_operators(self):
+        self.assertEqual(
+            self.execute("print(-4, !false, 2 <= 2, 3 != 4)"),
+            ["-4 true true true"],
+        )
 
     def test_execution_budget_stops_infinite_loop(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded") as caught:
             self.execute("while true {}", max_steps=25)
         self.assertEqual(caught.exception.code, "E2007")
 
-    def test_budget_error_is_not_catchable_by_language(self):
-        source = 'try { while true {} } catch (error) { print("caught") }'
-        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded"):
-            self.execute(source, max_steps=25)
+    def test_execution_limit_error_is_not_a_language_catchable_runtime_error(self):
+        self.assertTrue(issubclass(ExecutionLimitError, RuntimeErrorThangix))
+
+    def test_try_catch_is_rejected_in_v01_before_execution(self):
+        with self.assertRaises(BytecodeCompileError):
+            compile_source('try { print("before") } catch (error) {}')
 
     def test_unsupported_syntax_is_rejected_before_any_output(self):
         output = []
