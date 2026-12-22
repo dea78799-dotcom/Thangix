@@ -231,3 +231,90 @@ def acquire_package(registry_snapshot, lockfile, package_name, file_contents):
 
 def _fail_acquisition(message, code):
     raise PackageAcquisitionError(message, code=code)
+
+
+class PackageInstallationError(PackageRegistryError):
+    """A stable failure while preparing an atomic installed-package store."""
+
+
+def install_acquired_packages(installed_store, acquired_packages):
+    """Return a new immutable-version package store after validating a batch.
+
+    This is a pure in-memory state transition. It does not write to disk, execute
+    package code, or mutate either input. Reinstalling identical releases is
+    idempotent; replacing an installed package name is rejected.
+    """
+    if type(installed_store) is not dict or len(installed_store) > 256:
+        _fail_install("Installed package store must contain at most 256 packages", "E0580")
+    if type(acquired_packages) not in (list, tuple) or len(acquired_packages) > 256:
+        _fail_install("Acquisition batch must contain at most 256 packages", "E0582")
+
+    next_store = {}
+    for name, record in installed_store.items():
+        if (
+            type(name) is not str
+            or not _PACKAGE_NAME.fullmatch(name)
+            or type(record) is not dict
+            or set(record) != {"version", "manifest", "files"}
+            or type(record["version"]) is not str
+        ):
+            _fail_install("Installed package store contains an invalid record", "E0580")
+        try:
+            manifest = _validated_manifest(record["manifest"])
+            files = verify_package_files(manifest, record["files"])
+        except PackageRegistryError as exc:
+            raise PackageInstallationError(str(exc), code="E0580") from exc
+        if manifest["name"] != name or manifest["version"] != record["version"]:
+            _fail_install("Installed package identity does not match its record", "E0580")
+        next_store[name] = {
+            "version": record["version"],
+            "manifest": manifest,
+            "files": files,
+        }
+
+    seen = set()
+    pending = []
+    for package in acquired_packages:
+        if (
+            type(package) is not dict
+            or set(package) != {"name", "version", "manifest", "files"}
+            or type(package["name"]) is not str
+            or not _PACKAGE_NAME.fullmatch(package["name"])
+            or type(package["version"]) is not str
+        ):
+            _fail_install("Acquired package has an invalid record shape", "E0580")
+        name = package["name"]
+        if name in seen:
+            _fail_install("Acquisition batch contains duplicate package names", "E0582")
+        seen.add(name)
+
+        try:
+            manifest = _validated_manifest(package["manifest"])
+            files = verify_package_files(manifest, package["files"])
+        except PackageRegistryError as exc:
+            raise PackageInstallationError(str(exc), code=exc.code) from exc
+        if manifest["name"] != name or manifest["version"] != package["version"]:
+            _fail_install("Acquired package identity does not match its manifest", "E0580")
+
+        candidate = {
+            "version": package["version"],
+            "manifest": manifest,
+            "files": files,
+        }
+        existing = next_store.get(name)
+        if existing is not None:
+            if existing != candidate:
+                _fail_install("Installed package releases are immutable and cannot be replaced", "E0581")
+            continue
+        pending.append((name, candidate))
+
+    if len(next_store) + len(pending) > 256:
+        _fail_install("Installed package store exceeds the 256-package limit", "E0582")
+
+    for name, candidate in pending:
+        next_store[name] = candidate
+    return {name: next_store[name] for name in sorted(next_store)}
+
+
+def _fail_install(message, code):
+    raise PackageInstallationError(message, code=code)
