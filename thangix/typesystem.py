@@ -54,7 +54,7 @@ class FunctionType(Type):
 
     def __str__(self):
         parameters = ", ".join(str(parameter) for parameter in self.parameters)
-        return "Function<({}, {})>".format(parameters, self.returns)
+        return "Function<({}), {}>".format(parameters, self.returns)
 
 
 @dataclass(frozen=True)
