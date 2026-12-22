@@ -150,3 +150,84 @@ def validate_registry_update(previous_snapshot, proposed_snapshot):
                 _fail("Registry update cannot replace or remove a published version", "E0562")
 
     return proposed
+
+
+class PackageAcquisitionError(PackageRegistryError):
+    """A stable failure while acquiring a registry-pinned package release."""
+
+
+def acquire_package(registry_snapshot, lockfile, package_name, file_contents):
+    """Return verified in-memory package bytes for one exact lockfile-pinned release.
+
+    The registry snapshot is validated before use. The lockfile must select exactly
+    one matching name/version and carry the same declared file digests as the
+    registry manifest. No network, filesystem, extraction, persistence, or code
+    execution is performed.
+    """
+    try:
+        snapshot = _validated_registry_snapshot(registry_snapshot)
+    except PackageRegistryError as exc:
+        raise PackageAcquisitionError(str(exc), code=exc.code) from exc
+
+    if type(package_name) is not str or not _PACKAGE_NAME.fullmatch(package_name):
+        _fail_acquisition("Requested package name is invalid", "E0570")
+
+    versions = snapshot.get(package_name)
+    if not versions:
+        _fail_acquisition("Requested package is not present in the registry snapshot", "E0570")
+
+    if (
+        type(lockfile) is not dict
+        or set(lockfile) != {"schema_version", "root", "packages"}
+        or type(lockfile["schema_version"]) is not int
+        or lockfile["schema_version"] != 1
+        or type(lockfile["root"]) is not dict
+        or set(lockfile["root"]) != {"name", "version", "dependencies"}
+        or type(lockfile["root"]["name"]) is not str
+        or type(lockfile["root"]["version"]) is not str
+        or type(lockfile["root"]["dependencies"]) is not dict
+        or type(lockfile["packages"]) is not list
+        or len(lockfile["packages"]) > 256
+    ):
+        _fail_acquisition("Lockfile has an invalid v1 structure", "E0571")
+
+    selected = None
+    seen_names = set()
+    for item in lockfile["packages"]:
+        if (
+            type(item) is not dict
+            or set(item) != {"name", "version", "dependencies", "files"}
+            or type(item["name"]) is not str
+            or type(item["version"]) is not str
+            or type(item["dependencies"]) is not dict
+            or type(item["files"]) is not dict
+        ):
+            _fail_acquisition("Lockfile contains an invalid package record", "E0571")
+        if item["name"] in seen_names:
+            _fail_acquisition("Lockfile contains duplicate package names", "E0571")
+        seen_names.add(item["name"])
+        if item["name"] == package_name:
+            selected = item
+
+    if selected is None or selected["version"] not in versions:
+        _fail_acquisition("Requested package release is not pinned by the lockfile", "E0571")
+
+    manifest = versions[selected["version"]]["manifest"]
+    if selected["files"] != manifest["files"]:
+        _fail_acquisition("Lockfile file digests do not match the registry release", "E0571")
+
+    try:
+        verified_files = verify_package_files(manifest, file_contents)
+    except PackageRegistryError as exc:
+        raise PackageAcquisitionError(str(exc), code=exc.code) from exc
+
+    return {
+        "name": package_name,
+        "version": selected["version"],
+        "manifest": manifest,
+        "files": verified_files,
+    }
+
+
+def _fail_acquisition(message, code):
+    raise PackageAcquisitionError(message, code=code)
