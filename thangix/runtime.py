@@ -2,7 +2,12 @@ from pathlib import Path
 import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
-from .tensor import Tensor
+from .tensor import (
+    DEFAULT_MAX_INTERPRETER_TENSOR_BYTES,
+    Tensor,
+    TensorAllocationBudget,
+    tensor_allocation_budget,
+)
 from .diagnostics import DiagnosticError, suggest_name
 
 MAX_CALL_DEPTH = 40
@@ -199,7 +204,10 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None):
+    def __init__(
+        self, output=print, input_fn=input, file_root=None, max_steps=100000,
+        language_provider=None, max_tensor_bytes=DEFAULT_MAX_INTERPRETER_TENSOR_BYTES,
+    ):
         self.env = Environment()
         self.output = output
         self.input_fn = input_fn
@@ -208,6 +216,7 @@ class Interpreter:
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
             raise ValueError("max_steps must be a non-negative integer")
         self.max_steps = max_steps
+        self.tensor_budget = TensorAllocationBudget(max_tensor_bytes)
         self.steps = 0
         self.max_call_depth = MAX_CALL_DEPTH
         self.call_depth = 0
@@ -222,21 +231,22 @@ class Interpreter:
 
     def run(self, program):
         self.steps = 0
-        try:
-            self.execute(program)
-        except ReturnSignal:
-            error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
-            if self.last_location is not None:
-                error.set_location(*self.last_location)
-            raise error from None
-        except ThrowSignal as signal:
-            error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
-            if signal.location is not None:
-                error.set_location(*signal.location)
-            elif self.last_location is not None:
-                error.set_location(*self.last_location)
-            error.stack_trace.extend(signal.stack_trace)
-            raise error from None
+        with tensor_allocation_budget(self.tensor_budget):
+            try:
+                self.execute(program)
+            except ReturnSignal:
+                error = RuntimeErrorThangix("'return' can only be used inside a function", code="E2009")
+                if self.last_location is not None:
+                    error.set_location(*self.last_location)
+                raise error from None
+            except ThrowSignal as signal:
+                error = RuntimeErrorThangix(f"Uncaught throw: {self.stringify(signal.value)}", code="E2010")
+                if signal.location is not None:
+                    error.set_location(*signal.location)
+                elif self.last_location is not None:
+                    error.set_location(*self.last_location)
+                error.stack_trace.extend(signal.stack_trace)
+                raise error from None
 
     def standard_library_error(self, error):
         diagnostic = RuntimeErrorThangix(
