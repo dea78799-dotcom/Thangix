@@ -1,5 +1,8 @@
 import gc
 import unittest
+from unittest.mock import patch
+
+from thangix.tensor import Tensor, TensorAllocationBudget, tensor_allocation_budget
 
 from thangix.lexer import Lexer
 from thangix.parser import Parser
@@ -37,6 +40,39 @@ class TensorAllocationBudgetTests(unittest.TestCase):
         gc.collect()
 
         interpreter.run(parse('let replacement = tensor.ones([2], "f32")'))
+
+    def test_budget_rejects_before_output_buffer_allocation(self):
+        budget = TensorAllocationBudget(4)
+        with tensor_allocation_budget(budget):
+            Tensor.ones([1], "f32")
+            output_buffer_allocations = []
+            original_array = __import__("thangix.tensor", fromlist=["array"]).array
+
+            def tracked_array(*args, **kwargs):
+                if len(args) > 1 or "initializer" in kwargs:
+                    output_buffer_allocations.append(args)
+                return original_array(*args, **kwargs)
+
+            with patch("thangix.tensor.array", side_effect=tracked_array):
+                with self.assertRaisesRegex(ValueError, "interpreter budget"):
+                    Tensor.ones([1], "f32")
+
+            self.assertEqual(output_buffer_allocations, [])
+            self.assertEqual(budget.used_bytes, 4)
+
+    def test_failed_kernel_rolls_back_output_reservation(self):
+        budget = TensorAllocationBudget(12)
+        with tensor_allocation_budget(budget):
+            left = Tensor.from_flat([1], [1], "f32")
+            zero = Tensor.from_flat([0], [1], "f32")
+
+            with self.assertRaisesRegex(ValueError, "division by zero"):
+                left.div(zero)
+
+            self.assertEqual(budget.used_bytes, 8)
+            result = left.add(left)
+            self.assertEqual(result.to_list(), [2.0])
+            self.assertEqual(budget.used_bytes, 12)
 
     def test_budget_limit_must_be_non_negative_integer(self):
         for invalid in (-1, True, 1.5):
