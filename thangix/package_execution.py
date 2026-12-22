@@ -9,7 +9,13 @@ from .package_modules import (
     bind_package_modules,
 )
 from .package_source import PackageSourceCompilation
-from .runtime import ExecutionLimitError, Interpreter, RuntimeErrorThangix
+from .runtime import (
+    ExecutionLimitError,
+    Interpreter,
+    PackageExecutionBudget,
+    RuntimeErrorThangix,
+    _TotalPackageExecutionBudget,
+)
 
 
 SAFE_PACKAGE_STANDARD_MODULES = frozenset({
@@ -81,7 +87,7 @@ def execute_package_plan(
         _fail("Compiled package set does not match the runtime plan", "E0632")
 
     modules = {}
-    total_steps = 0
+    total_budget = _TotalPackageExecutionBudget(max_total_steps)
     for record in records:
         name = record["name"]
         compilation = compilations[name]
@@ -120,16 +126,9 @@ def execute_package_plan(
         }
         internal_namespaces = {}
         entry_interpreter = None
-        package_steps = 0
+        package_budget = PackageExecutionBudget(max_steps_per_package, total_budget)
 
         for path in compilation.module_order:
-            remaining_package = max_steps_per_package - package_steps
-            remaining_total = max_total_steps - total_steps
-            if remaining_package <= 0:
-                _fail("Per-package execution step budget exceeded", "E0631", name)
-            if remaining_total <= 0:
-                _fail("Total package execution budget exceeded", "E0631", name)
-            budget = min(remaining_package, remaining_total)
             internal_imports = {
                 target: internal_namespaces[target]
                 for target, _alias in compilation.module_imports[path]
@@ -137,10 +136,11 @@ def execute_package_plan(
             interpreter = Interpreter(
                 output=output,
                 input_fn=input_fn,
-                max_steps=budget,
+                max_steps=max_total_steps,
                 package_modules=ModuleEnvironment(dependencies),
                 allowed_standard_modules=allowed,
                 internal_modules=internal_imports,
+                execution_budget=package_budget,
             )
             try:
                 interpreter.run(compilation.sources[path])
@@ -158,8 +158,6 @@ def execute_package_plan(
             except RecursionError:
                 _fail("Package execution nesting limit exceeded", "E0631", name)
 
-            package_steps += interpreter.steps
-            total_steps += interpreter.steps
             if path == compilation.entry_path:
                 entry_interpreter = interpreter
             else:
