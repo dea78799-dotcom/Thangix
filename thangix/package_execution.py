@@ -120,12 +120,16 @@ def execute_package_plan(
         }
         internal_namespaces = {}
         entry_interpreter = None
+        package_steps = 0
 
         for path in compilation.module_order:
-            remaining = max_total_steps - total_steps
-            if remaining <= 0:
+            remaining_package = max_steps_per_package - package_steps
+            remaining_total = max_total_steps - total_steps
+            if remaining_package <= 0:
+                _fail("Per-package execution step budget exceeded", "E0631", name)
+            if remaining_total <= 0:
                 _fail("Total package execution budget exceeded", "E0631", name)
-            budget = min(max_steps_per_package, remaining)
+            budget = min(remaining_package, remaining_total)
             internal_imports = {
                 target: internal_namespaces[target]
                 for target, _alias in compilation.module_imports[path]
@@ -154,6 +158,7 @@ def execute_package_plan(
             except RecursionError:
                 _fail("Package execution nesting limit exceeded", "E0631", name)
 
+            package_steps += interpreter.steps
             total_steps += interpreter.steps
             if path == compilation.entry_path:
                 entry_interpreter = interpreter
