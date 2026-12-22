@@ -96,7 +96,9 @@ NEVER = PrimitiveType("Never")
 def make_union(*types):
     """Build a flattened, deduplicated union with deterministic member order."""
     flattened = []
-    for value in types:
+    pending = list(types)
+    while pending:
+        value = pending.pop()
         if not isinstance(value, Type):
             raise TypeError("Union members must be Type values.")
         if value == ANY:
@@ -104,7 +106,7 @@ def make_union(*types):
         if value == NEVER:
             continue
         if isinstance(value, UnionType):
-            flattened.extend(value.members)
+            pending.extend(value.members)
         else:
             flattened.append(value)
 
