@@ -1,14 +1,19 @@
 """Dependency-free, contiguous CPU tensor primitives for Thangix."""
 
 from array import array
+from contextlib import contextmanager
+from contextvars import ContextVar
 import math
 from operator import add, mul, sub, truediv
+from threading import Lock
+import weakref
 
 
 MAX_TENSOR_RANK = 8
 MAX_TENSOR_BYTES = 64 * 1024 * 1024
 MAX_COMPUTE_OPERATIONS = 16_000_000
 MAX_COLLECTION_ITEMS = 100_000
+DEFAULT_MAX_INTERPRETER_TENSOR_BYTES = 128 * 1024 * 1024
 
 _DTYPE_FORMATS = {
     "f32": ("f", 4),
@@ -18,6 +23,57 @@ _DTYPE_FORMATS = {
 
 class TensorError(ValueError):
     """Raised when a tensor value or operation violates the v0.1 contract."""
+
+
+class TensorAllocationBudget:
+    """Tracks live Tensor storage owned by one interpreter."""
+
+    def __init__(self, max_bytes=DEFAULT_MAX_INTERPRETER_TENSOR_BYTES):
+        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 0:
+            raise ValueError("max_tensor_bytes must be a non-negative integer")
+        self.max_bytes = max_bytes
+        self._used_bytes = 0
+        self._lock = Lock()
+
+    @property
+    def used_bytes(self):
+        with self._lock:
+            return self._used_bytes
+
+    def reserve(self, size):
+        with self._lock:
+            if size > self.max_bytes - self._used_bytes:
+                raise TensorError(
+                    f"Live tensor storage exceeds the {self.max_bytes}-byte interpreter budget"
+                )
+            self._used_bytes += size
+
+    def release(self, size):
+        with self._lock:
+            self._used_bytes -= size
+            if self._used_bytes < 0:
+                self._used_bytes = 0
+
+
+_ACTIVE_ALLOCATION_BUDGET = ContextVar("thangix_tensor_allocation_budget", default=None)
+
+
+@contextmanager
+def tensor_allocation_budget(budget):
+    token = _ACTIVE_ALLOCATION_BUDGET.set(budget)
+    try:
+        yield
+    finally:
+        _ACTIVE_ALLOCATION_BUDGET.reset(token)
+
+
+def _register_allocation(instance):
+    budget = _ACTIVE_ALLOCATION_BUDGET.get()
+    if budget is None:
+        return
+    size = instance.numel * _DTYPE_FORMATS[instance._dtype][1]
+    budget.reserve(size)
+    weakref.finalize(instance, budget.release, size)
 
 
 def _dtype_info(dtype):
@@ -86,6 +142,7 @@ class Tensor:
         self._data = packed
         self._shape = normalized_shape
         self._dtype = dtype
+        _register_allocation(self)
 
     @classmethod
     def _from_packed(cls, packed, shape, dtype):
@@ -99,6 +156,7 @@ class Tensor:
         instance._data = packed
         instance._shape = normalized_shape
         instance._dtype = dtype
+        _register_allocation(instance)
         return instance
 
     @classmethod
