@@ -371,5 +371,38 @@ class PackageExecutionEngineTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0631")
 
 
+    def test_total_package_budget_is_shared_across_exported_calls_after_loading(self):
+        first, first_compilation = make_package(
+            "acme/first",
+            "1.0.0",
+            "fn run() { return 1 }",
+            exports=["run"],
+        )
+        second, second_compilation = make_package(
+            "acme/second",
+            "1.0.0",
+            "fn burn() { while true { let value = 1 } }",
+            exports=["burn"],
+        )
+        modules = execute_package_plan(
+            runtime_plan([first, second]),
+            {"acme/first": first_compilation, "acme/second": second_compilation},
+            max_steps_per_package=1_000,
+            max_total_steps=20,
+        )
+        program = Parser(
+            Lexer(
+                'import package "acme/first" as first\\n'
+                'import package "acme/second" as second\\n'
+                "first.run()\\nsecond.burn()"
+            ).tokenize()
+        ).parse()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            Interpreter(max_steps=1_000_000, package_modules=modules).run(program)
+
+        self.assertEqual(caught.exception.code, "E0631")
+
+
 if __name__ == "__main__":
     unittest.main()
