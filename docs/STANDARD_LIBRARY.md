@@ -128,7 +128,7 @@ API.
 - Values use contiguous row-major storage.
 - Shapes are lists of non-negative integer dimensions. Rank is limited to 8.
 - A tensor allocation is limited to 64 MiB.
-- Each operation is limited to 16,000,000 compute operations.
+- Elementwise operations, matrix multiplication, and sum are each limited to 16,000,000 compute operations.
 - `tensor.to_list()` is limited to 100,000 elements.
 
 **Constructors**
