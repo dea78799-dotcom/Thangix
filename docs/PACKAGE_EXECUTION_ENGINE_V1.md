@@ -9,6 +9,7 @@ Each compilation must be created with `compile_package_sources(manifest, file_co
 ## Execution model
 
 - Packages execute in the runtime plan's dependency-first order.
+- Only each package's manifest entry AST is executed; additional `.thx` source files are syntax-checked by the source compiler but are not linked or executed in v1.
 - Every package gets a fresh Thangix `Interpreter` environment.
 - Only manifest-declared direct dependencies are visible through `import package "author/library" as alias`.
 - Only manifest-declared exports are added to the resulting read-only `PackageModule`.
