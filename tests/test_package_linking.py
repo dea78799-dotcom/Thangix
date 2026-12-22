@@ -171,7 +171,7 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         manifest, files, record = make_package(
             {
                 "src/main.thx": "fn run() { return 42 }",
-                "src/orphan.thx": 'import file\\nprint("must not run")',
+                "src/orphan.thx": 'import file\nprint("must not run")',
             },
             exports=["run"],
         )
@@ -192,12 +192,12 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         manifest, files, record = make_package(
             {
                 "src/main.thx": (
-                    'import module "src/helper.thx" as helper\\n'
+                    'import module "src/helper.thx" as helper\n'
                     "fn run() { return helper.value() }"
                 ),
                 "src/helper.thx": (
-                    "let FIRST = 1\\n"
-                    "let SECOND = 2\\n"
+                    "let FIRST = 1\n"
+                    "let SECOND = 2\n"
                     "fn value() { return FIRST + SECOND }"
                 ),
             },
@@ -219,10 +219,10 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         manifest, files, record = make_package(
             {
                 "src/main.thx": (
-                    'import module "src/helper.thx" as helper\\n'
+                    'import module "src/helper.thx" as helper\n'
                     "fn run() { return helper.value() }"
                 ),
-                "src/helper.thx": "import file\\nfn value() { return 1 }",
+                "src/helper.thx": "import file\nfn value() { return 1 }",
             },
             exports=["run"],
         )
@@ -241,8 +241,8 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         manifest, files, _ = make_package(
             {
                 "src/main.thx": (
-                    "import math\\n"
-                    'import module "src/helper.thx" as math\\n'
+                    "import math\n"
+                    'import module "src/helper.thx" as math\n'
                     "fn run() { return 1 }"
                 ),
                 "src/helper.thx": "let VALUE = 1",
@@ -260,11 +260,11 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         manifest, files, record = make_package(
             {
                 "src/main.thx": (
-                    'import module "src/worker.thx" as worker\\n'
-                    "fn run() { let instance = worker.Worker()\\nreturn instance.value() }"
+                    'import module "src/worker.thx" as worker\n'
+                    "fn run() { let instance = worker.Worker()\nreturn instance.value() }"
                 ),
                 "src/worker.thx": (
-                    'import module "src/constants.thx" as constants\\n'
+                    'import module "src/constants.thx" as constants\n'
                     "struct Worker { fn value() { return constants.VALUE } }"
                 ),
                 "src/constants.thx": "let VALUE = 42",
@@ -279,7 +279,7 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         )
         output = []
         program = Parser(
-            Lexer('import package "acme/app" as app\\nprint(app.run())').tokenize()
+            Lexer('import package "acme/app" as app\nprint(app.run())').tokenize()
         ).parse()
         Interpreter(output=output.append, package_modules=modules).run(program)
 
