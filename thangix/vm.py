@@ -85,7 +85,7 @@ class BytecodeVM:
         valid = {
             "CONST", "POP", "DEFINE", "LOAD", "STORE", "NEGATE", "NOT",
             "TO_BOOL", "BINARY", "JUMP", "JUMP_IF_FALSE", "ENTER_SCOPE",
-            "EXIT_SCOPE", "PRINT",
+            "EXIT_SCOPE", "UNWIND_SCOPES", "PRINT",
         }
         size = len(program.instructions)
         for index, instruction in enumerate(program.instructions):
@@ -152,14 +152,23 @@ class BytecodeVM:
                         scopes.append(child)
                         self.env = child
                     elif op == "EXIT_SCOPE":
+                        if len(scopes) <= 1:
+                            raise BytecodeCompileError("Cannot exit the root scope")
                         scopes.pop()
                         self.env = scopes[-1]
+                    elif op == "UNWIND_SCOPES":
+                        if type(arg) is not int or arg < 0 or arg >= len(scopes):
+                            raise BytecodeCompileError("Invalid scope unwind depth")
+                        if arg:
+                            del scopes[-arg:]
+                            self.env = scopes[-1]
                     elif op == "PRINT":
                         count = arg
                         values = self.stack[-count:] if count else []
                         if count:
                             del self.stack[-count:]
                         self.output(" ".join(Interpreter.stringify(value) for value in values))
+                        self.stack.append(None)
                 except RuntimeErrorThangix as error:
                     if instruction.line is not None:
                         error.set_location(instruction.line, instruction.column)
