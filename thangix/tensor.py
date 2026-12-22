@@ -67,13 +67,52 @@ def tensor_allocation_budget(budget):
         _ACTIVE_ALLOCATION_BUDGET.reset(token)
 
 
-def _register_allocation(instance):
+class _TensorAllocationReservation:
+    """A temporary budget reservation transferred to a Tensor on success."""
+
+    __slots__ = ("budget", "size", "active")
+
+    def __init__(self, budget, size):
+        self.budget = budget
+        self.size = size
+        self.active = True
+        budget.reserve(size)
+
+    def commit(self, instance):
+        weakref.finalize(instance, self.budget.release, self.size)
+        self.active = False
+
+    def release(self):
+        if self.active:
+            self.active = False
+            self.budget.release(self.size)
+
+
+@contextmanager
+def _reserve_tensor_storage(shape, dtype):
     budget = _ACTIVE_ALLOCATION_BUDGET.get()
     if budget is None:
+        yield None
         return
-    size = instance.numel * _DTYPE_FORMATS[instance._dtype][1]
-    budget.reserve(size)
-    weakref.finalize(instance, budget.release, size)
+
+    _, itemsize = _dtype_info(dtype)
+    _, count = _normalize_shape(shape, itemsize)
+    reservation = _TensorAllocationReservation(budget, count * itemsize)
+    try:
+        yield reservation
+    finally:
+        reservation.release()
+
+
+def _register_allocation(instance, reservation=None):
+    if reservation is not None:
+        reservation.commit(instance)
+        return
+    budget = _ACTIVE_ALLOCATION_BUDGET.get()
+    if budget is not None:
+        size = instance.numel * _DTYPE_FORMATS[instance._dtype][1]
+        budget.reserve(size)
+        weakref.finalize(instance, budget.release, size)
 
 
 def _dtype_info(dtype):
@@ -134,18 +173,19 @@ class Tensor:
     def __init__(self, data, shape, dtype):
         typecode, itemsize = _dtype_info(dtype)
         normalized_shape, expected_count = _normalize_shape(shape, itemsize)
-        packed = _pack_values(data, typecode, dtype)
-        if len(packed) != expected_count:
-            raise TensorError(
-                f"Tensor shape element count requires {expected_count} values, got {len(packed)}"
-            )
-        self._data = packed
-        self._shape = normalized_shape
-        self._dtype = dtype
-        _register_allocation(self)
+        with _reserve_tensor_storage(normalized_shape, dtype) as reservation:
+            packed = _pack_values(data, typecode, dtype)
+            if len(packed) != expected_count:
+                raise TensorError(
+                    f"Tensor shape element count requires {expected_count} values, got {len(packed)}"
+                )
+            self._data = packed
+            self._shape = normalized_shape
+            self._dtype = dtype
+            _register_allocation(self, reservation)
 
     @classmethod
-    def _from_packed(cls, packed, shape, dtype):
+    def _from_packed(cls, packed, shape, dtype, reservation=None):
         _, itemsize = _dtype_info(dtype)
         normalized_shape, expected_count = _normalize_shape(shape, itemsize)
         if len(packed) != expected_count:
@@ -156,7 +196,7 @@ class Tensor:
         instance._data = packed
         instance._shape = normalized_shape
         instance._dtype = dtype
-        _register_allocation(instance)
+        _register_allocation(instance, reservation)
         return instance
 
     @classmethod
@@ -171,13 +211,17 @@ class Tensor:
     def zeros(cls, shape, dtype):
         typecode, itemsize = _dtype_info(dtype)
         normalized_shape, count = _normalize_shape(shape, itemsize)
-        return cls._from_packed(array(typecode, [0.0]) * count, normalized_shape, dtype)
+        with _reserve_tensor_storage(normalized_shape, dtype) as reservation:
+            packed = array(typecode, [0.0]) * count
+            return cls._from_packed(packed, normalized_shape, dtype, reservation)
 
     @classmethod
     def ones(cls, shape, dtype):
         typecode, itemsize = _dtype_info(dtype)
         normalized_shape, count = _normalize_shape(shape, itemsize)
-        return cls._from_packed(array(typecode, [1.0]) * count, normalized_shape, dtype)
+        with _reserve_tensor_storage(normalized_shape, dtype) as reservation:
+            packed = array(typecode, [1.0]) * count
+            return cls._from_packed(packed, normalized_shape, dtype, reservation)
 
     @property
     def shape(self):
@@ -211,20 +255,21 @@ class Tensor:
         if self.numel > MAX_COMPUTE_OPERATIONS:
             raise TensorError("Tensor operation exceeds the compute budget")
         typecode = _DTYPE_FORMATS[self._dtype][0]
-        output = array(typecode)
-        for left, right in zip(self._data, other._data):
-            if name == "div" and right == 0:
-                raise TensorError("Tensor division by zero is not allowed")
-            try:
-                result = operation(left, right)
-                if not math.isfinite(result):
+        with _reserve_tensor_storage(self._shape, self._dtype) as reservation:
+            output = array(typecode)
+            for left, right in zip(self._data, other._data):
+                if name == "div" and right == 0:
+                    raise TensorError("Tensor division by zero is not allowed")
+                try:
+                    result = operation(left, right)
+                    if not math.isfinite(result):
+                        raise TensorError(f"Tensor {name} produced a non-finite result")
+                    output.append(result)
+                except (OverflowError, ZeroDivisionError):
+                    raise TensorError(f"Tensor {name} produced an invalid result") from None
+                if not math.isfinite(output[-1]):
                     raise TensorError(f"Tensor {name} produced a non-finite result")
-                output.append(result)
-            except (OverflowError, ZeroDivisionError):
-                raise TensorError(f"Tensor {name} produced an invalid result") from None
-            if not math.isfinite(output[-1]):
-                raise TensorError(f"Tensor {name} produced a non-finite result")
-        return Tensor._from_packed(output, self._shape, self._dtype)
+            return Tensor._from_packed(output, self._shape, self._dtype, reservation)
 
     def add(self, other):
         return self._elementwise(other, add, "add")
@@ -254,30 +299,32 @@ class Tensor:
         if rows * inner * columns > MAX_COMPUTE_OPERATIONS:
             raise TensorError("Matrix multiplication exceeds the compute budget")
 
-        output = array(_DTYPE_FORMATS[self._dtype][0])
-        for row in range(rows):
-            for column in range(columns):
-                total = 0.0
-                for index in range(inner):
-                    total += (
-                        self._data[row * inner + index]
-                        * other._data[index * columns + column]
-                    )
-                    if not math.isfinite(total):
+        output_shape = [rows, columns]
+        with _reserve_tensor_storage(output_shape, self._dtype) as reservation:
+            output = array(_DTYPE_FORMATS[self._dtype][0])
+            for row in range(rows):
+                for column in range(columns):
+                    total = 0.0
+                    for index in range(inner):
+                        total += (
+                            self._data[row * inner + index]
+                            * other._data[index * columns + column]
+                        )
+                        if not math.isfinite(total):
+                            raise TensorError(
+                                "Matrix multiplication produced a non-finite result"
+                            )
+                    try:
+                        output.append(total)
+                    except (OverflowError, ValueError):
+                        raise TensorError(
+                            "Matrix multiplication produced a non-finite result"
+                        ) from None
+                    if not math.isfinite(output[-1]):
                         raise TensorError(
                             "Matrix multiplication produced a non-finite result"
                         )
-                try:
-                    output.append(total)
-                except (OverflowError, ValueError):
-                    raise TensorError(
-                        "Matrix multiplication produced a non-finite result"
-                    ) from None
-                if not math.isfinite(output[-1]):
-                    raise TensorError(
-                        "Matrix multiplication produced a non-finite result"
-                    )
-        return Tensor._from_packed(output, [rows, columns], self._dtype)
+            return Tensor._from_packed(output, output_shape, self._dtype, reservation)
 
     def sum(self):
         if self.numel > MAX_COMPUTE_OPERATIONS:
@@ -301,8 +348,10 @@ class Tensor:
         if len(self._shape) != 2:
             raise TensorError("Transpose requires a rank-2 tensor")
         rows, columns = self._shape
-        output = array(_DTYPE_FORMATS[self._dtype][0])
-        for column in range(columns):
-            for row in range(rows):
-                output.append(self._data[row * columns + column])
-        return Tensor._from_packed(output, [columns, rows], self._dtype)
+        output_shape = [columns, rows]
+        with _reserve_tensor_storage(output_shape, self._dtype) as reservation:
+            output = array(_DTYPE_FORMATS[self._dtype][0])
+            for column in range(columns):
+                for row in range(rows):
+                    output.append(self._data[row * columns + column])
+            return Tensor._from_packed(output, output_shape, self._dtype, reservation)
