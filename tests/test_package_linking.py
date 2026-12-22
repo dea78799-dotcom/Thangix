@@ -237,5 +237,24 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0630")
 
 
+    def test_compiler_rejects_internal_alias_that_shadows_standard_import(self):
+        manifest, files, _ = make_package(
+            {
+                "src/main.thx": (
+                    "import math\\n"
+                    'import module "src/helper.thx" as math\\n'
+                    "fn run() { return 1 }"
+                ),
+                "src/helper.thx": "let VALUE = 1",
+            },
+            exports=["run"],
+        )
+
+        with self.assertRaises(PackageSourceCompilationError) as caught:
+            compile_package_sources(manifest, files)
+
+        self.assertEqual(caught.exception.code, "E0628")
+
+
 if __name__ == "__main__":
     unittest.main()
