@@ -129,7 +129,7 @@ def _pack_values(values, typecode, dtype):
 class Tensor:
     """A rank-limited, row-major, contiguous f32/f64 tensor."""
 
-    __slots__ = ("_data", "_shape", "_dtype")
+    __slots__ = ("_data", "_shape", "_dtype", "__weakref__")
 
     def __init__(self, data, shape, dtype):
         typecode, itemsize = _dtype_info(dtype)
