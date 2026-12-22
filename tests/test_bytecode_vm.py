@@ -59,7 +59,7 @@ class BytecodeVMContractTests(unittest.TestCase):
             " print(i)\n"
             "}"
         )
-        self.assertEqual(self.execute(source), ["1", "3", "4"])
+        self.assertEqual(self.execute(source), ["1", "3", "4", "5"])\n\n    def test_while_loop_does_not_leak_body_scope(self):\n        self.assertEqual(self.execute("let n = 0\\nwhile n < 1 { let hidden = 9\\n n = n + 1 }\\nprint(n)"), ["1"])\n\n    def test_unary_and_comparison_operators(self):\n        self.assertEqual(self.execute("print(-4, !false, 2 <= 2, 3 != 4)"), ["-4 true true true"])
 
     def test_execution_budget_stops_infinite_loop(self):
         with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded") as caught:
