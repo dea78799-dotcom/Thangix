@@ -215,5 +215,27 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0631")
 
 
+    def test_internal_module_cannot_bypass_standard_library_restrictions(self):
+        manifest, files, record = make_package(
+            {
+                "src/main.thx": (
+                    'import module "src/helper.thx" as helper\\n'
+                    "fn run() { return helper.value() }"
+                ),
+                "src/helper.thx": "import file\\nfn value() { return 1 }",
+            },
+            exports=["run"],
+        )
+        compilation = compile_package_sources(manifest, files)
+
+        with self.assertRaises(PackageExecutionError) as caught:
+            execute_package_plan(
+                {"root": record, "modules": [record]},
+                {"acme/app": compilation},
+            )
+
+        self.assertEqual(caught.exception.code, "E0630")
+
+
 if __name__ == "__main__":
     unittest.main()
