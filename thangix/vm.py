@@ -1,6 +1,6 @@
 import math
 
-from .bytecode import BytecodeProgram
+from .bytecode import BytecodeProgram, Instruction
 from .compiler import BytecodeCompileError
 from .runtime import Environment, RuntimeErrorThangix, ExecutionLimitError, Interpreter
 
@@ -99,7 +99,7 @@ class BytecodeVM:
                 raise BytecodeCompileError(f"String constant exceeds limit at index {index}")
         size = len(program.instructions)
         for index, instruction in enumerate(program.instructions):
-            if not hasattr(instruction, "opcode") or instruction.opcode not in valid:
+            if not isinstance(instruction, Instruction) or type(instruction.opcode) is not str or instruction.opcode not in valid:
                 raise BytecodeCompileError(f"Invalid opcode at instruction {index}")
             op, arg = instruction.opcode, instruction.operand
             if op in ("JUMP", "JUMP_IF_FALSE"):
@@ -112,7 +112,7 @@ class BytecodeVM:
                 if type(arg) is not str or not arg:
                     raise BytecodeCompileError(f"Invalid variable name at instruction {index}")
             elif op == "BINARY":
-                if arg not in binary_operators:
+                if type(arg) is not str or arg not in binary_operators:
                     raise BytecodeCompileError(f"Invalid binary operator at instruction {index}")
             elif op == "PRINT":
                 if type(arg) is not int or arg < 0:
