@@ -151,20 +151,34 @@ class BytecodeVM:
                             self._number_result(value)
                         self.stack.append(value)
                     elif op == "POP":
+                        if not self.stack:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         self.stack.pop()
                     elif op == "DEFINE":
+                        if not self.stack:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         scopes[-1].define(arg, self.stack.pop())
                     elif op == "LOAD":
                         self.stack.append(self.env.get(arg))
                     elif op == "STORE":
+                        if not self.stack:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         self.env.assign(arg, self.stack.pop())
                     elif op == "NEGATE":
+                        if not self.stack:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         self.stack.append(self._number_result(-self._number(self.stack.pop(), "Unary '-'")))
                     elif op == "NOT":
+                        if not self.stack:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         self.stack.append(not self._truthy(self.stack.pop()))
                     elif op == "TO_BOOL":
+                        if not self.stack:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         self.stack.append(self._truthy(self.stack.pop()))
                     elif op == "BINARY":
+                        if len(self.stack) < 2:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         right = self.stack.pop()
                         left = self.stack.pop()
                         self.stack.append(self._binary(left, arg, right))
@@ -172,6 +186,8 @@ class BytecodeVM:
                         ip = arg
                         continue
                     elif op == "JUMP_IF_FALSE":
+                        if not self.stack:
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         if not self._truthy(self.stack.pop()):
                             ip = arg
                             continue
@@ -192,6 +208,8 @@ class BytecodeVM:
                             self.env = scopes[-1]
                     elif op == "PRINT":
                         count = arg
+                        if count > len(self.stack):
+                            raise BytecodeCompileError("Bytecode stack underflow")
                         values = self.stack[-count:] if count else []
                         if count:
                             del self.stack[-count:]
