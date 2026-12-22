@@ -68,11 +68,11 @@ class TensorAllocationBudgetTests(unittest.TestCase):
 
             def fail_after_reservation(left_value, right_value):
                 self.assertEqual(budget.used_bytes, 12)
-                raise ZeroDivisionError
+                raise OverflowError
 
-            with patch("thangix.tensor.truediv", side_effect=fail_after_reservation):
+            with patch("thangix.tensor.mul", side_effect=fail_after_reservation):
                 with self.assertRaisesRegex(ValueError, "invalid result"):
-                    left.div(zero)
+                    left.mul(zero)
 
             self.assertEqual(budget.used_bytes, 8)
             result = left.add(left)
