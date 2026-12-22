@@ -66,8 +66,13 @@ class TensorAllocationBudgetTests(unittest.TestCase):
             left = Tensor.from_flat([1], [1], "f32")
             zero = Tensor.from_flat([0], [1], "f32")
 
-            with self.assertRaisesRegex(ValueError, "division by zero"):
-                left.div(zero)
+            def fail_after_reservation(left_value, right_value):
+                self.assertEqual(budget.used_bytes, 12)
+                raise ZeroDivisionError
+
+            with patch("thangix.tensor.truediv", side_effect=fail_after_reservation):
+                with self.assertRaisesRegex(ValueError, "invalid result"):
+                    left.div(zero)
 
             self.assertEqual(budget.used_bytes, 8)
             result = left.add(left)
