@@ -171,7 +171,6 @@ class ThangixFunction:
             interpreter.allowed_standard_modules = previous_allowed_standard_modules
             interpreter.internal_modules = previous_internal_modules
             interpreter.execution_budget = previous_execution_budget
-            interpreter.execution_budget = previous_execution_budget
 
 class ThangixStruct:
     def __init__(self, declaration, closure, package_modules=None, allowed_standard_modules=None, internal_modules=None, execution_budget=None):
@@ -254,6 +253,7 @@ class BoundMethod:
             interpreter.package_modules = previous_package_modules
             interpreter.allowed_standard_modules = previous_allowed_standard_modules
             interpreter.internal_modules = previous_internal_modules
+            interpreter.execution_budget = previous_execution_budget
 
 
 class Interpreter:
