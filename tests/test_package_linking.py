@@ -188,5 +188,32 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         self.assertEqual(compilation.module_order, ("src/main.thx",))
 
 
+    def test_package_step_budget_is_shared_across_internal_modules(self):
+        manifest, files, record = make_package(
+            {
+                "src/main.thx": (
+                    'import module "src/helper.thx" as helper\\n'
+                    "fn run() { return helper.value() }"
+                ),
+                "src/helper.thx": (
+                    "let FIRST = 1\\n"
+                    "let SECOND = 2\\n"
+                    "fn value() { return FIRST + SECOND }"
+                ),
+            },
+            exports=["run"],
+        )
+        compilation = compile_package_sources(manifest, files)
+
+        with self.assertRaises(Exception) as caught:
+            execute_package_plan(
+                {"root": record, "modules": [record]},
+                {"acme/app": compilation},
+                max_steps_per_package=6,
+            )
+
+        self.assertEqual(caught.exception.code, "E0631")
+
+
 if __name__ == "__main__":
     unittest.main()
