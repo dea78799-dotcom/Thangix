@@ -87,17 +87,45 @@ class BytecodeVM:
             "TO_BOOL", "BINARY", "JUMP", "JUMP_IF_FALSE", "ENTER_SCOPE",
             "EXIT_SCOPE", "UNWIND_SCOPES", "PRINT",
         }
+        binary_operators = {"+", "-", "*", "/", "%", "<", "<=", ">", ">=", "==", "!="}
+        for index, value in enumerate(program.constants):
+            if type(value) not in (type(None), bool, int, float, str):
+                raise BytecodeCompileError(f"Invalid constant type at index {index}")
+            if type(value) is int and value.bit_length() > 4096:
+                raise BytecodeCompileError(f"Integer constant exceeds limit at index {index}")
+            if type(value) is float and not math.isfinite(value):
+                raise BytecodeCompileError(f"Non-finite float constant at index {index}")
+            if type(value) is str and len(value) > 1_000_000:
+                raise BytecodeCompileError(f"String constant exceeds limit at index {index}")
         size = len(program.instructions)
         for index, instruction in enumerate(program.instructions):
-            if instruction.opcode not in valid:
+            if not hasattr(instruction, "opcode") or instruction.opcode not in valid:
                 raise BytecodeCompileError(f"Invalid opcode at instruction {index}")
-            if instruction.opcode in ("JUMP", "JUMP_IF_FALSE"):
-                target = instruction.operand
-                if type(target) is not int or not 0 <= target <= size:
+            op, arg = instruction.opcode, instruction.operand
+            if op in ("JUMP", "JUMP_IF_FALSE"):
+                if type(arg) is not int or not 0 <= arg <= size:
                     raise BytecodeCompileError(f"Invalid jump target at instruction {index}")
-            if instruction.opcode == "CONST":
-                if type(instruction.operand) is not int or not 0 <= instruction.operand < len(program.constants):
+            elif op == "CONST":
+                if type(arg) is not int or not 0 <= arg < len(program.constants):
                     raise BytecodeCompileError(f"Invalid constant index at instruction {index}")
+            elif op in ("DEFINE", "LOAD", "STORE"):
+                if type(arg) is not str or not arg:
+                    raise BytecodeCompileError(f"Invalid variable name at instruction {index}")
+            elif op == "BINARY":
+                if arg not in binary_operators:
+                    raise BytecodeCompileError(f"Invalid binary operator at instruction {index}")
+            elif op == "PRINT":
+                if type(arg) is not int or arg < 0:
+                    raise BytecodeCompileError(f"Invalid print argument count at instruction {index}")
+            elif op == "UNWIND_SCOPES":
+                if type(arg) is not int or arg < 0:
+                    raise BytecodeCompileError(f"Invalid scope unwind depth at instruction {index}")
+            elif arg is not None:
+                raise BytecodeCompileError(f"Unexpected operand at instruction {index}")
+            if instruction.line is not None and (type(instruction.line) is not int or instruction.line < 1):
+                raise BytecodeCompileError(f"Invalid source line at instruction {index}")
+            if instruction.column is not None and (type(instruction.column) is not int or instruction.column < 1):
+                raise BytecodeCompileError(f"Invalid source column at instruction {index}")
 
     def run(self, program):
         self._verify(program)
