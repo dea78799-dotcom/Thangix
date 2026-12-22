@@ -128,7 +128,7 @@ API.
 - Values use contiguous row-major storage.
 - Shapes are lists of non-negative integer dimensions. Rank is limited to 8.
 - A single tensor allocation is limited to 64 MiB.
-- Live tensor storage owned by one interpreter is limited to 128 MiB by default. The host can set a different non-negative integer with `Interpreter(max_tensor_bytes=...)`. Storage is released from this budget when the corresponding Tensor objects become unreachable and are garbage-collected.
+- Live tensor storage owned by one interpreter is limited to 128 MiB by default. The host can set a different non-negative integer with `Interpreter(max_tensor_bytes=...)`. Output storage is reserved before managed Tensor buffers are allocated; failed operations release their reservation. Storage is released from this budget when the corresponding Tensor objects become unreachable and are garbage-collected. The budget covers Tensor payload bytes, not all Python process memory.
 - Elementwise operations, matrix multiplication, and sum are each limited to 16,000,000 compute operations.
 - `tensor.to_list()` is limited to 100,000 elements.
 
