@@ -271,5 +271,16 @@ class PackageExecutionEngineTests(unittest.TestCase):
 
 
 
+    def test_rejects_malformed_runtime_plan_without_leaking_python_type_errors(self):
+        plan = {
+            "root": {"name": "acme/broken"},
+            "modules": [{"name": "acme/broken", "exports": None}],
+        }
+        with self.assertRaises(PackageExecutionError) as caught:
+            execute_package_plan(plan, {})
+        self.assertEqual(caught.exception.code, "E0632")
+
+
+
 if __name__ == "__main__":
     unittest.main()
