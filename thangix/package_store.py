@@ -148,6 +148,15 @@ def save_package_store(path, installed_store):
                 pass
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
 def load_package_store(path):
     """Load, decode, and revalidate a persistent package store."""
     target, _ = _store_path(path)
@@ -164,8 +173,8 @@ def load_package_store(path):
     if len(raw) > MAX_PACKAGE_STORE_BYTES:
         _fail("Persistent package store exceeds the 64 MiB limit", "E0594")
     try:
-        document = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        document = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
         raise PackageStoreError("Persistent package store is not valid UTF-8 JSON", code="E0591") from exc
 
     if (
