@@ -27,10 +27,10 @@ class BytecodeVMContractTests(unittest.TestCase):
 
     def test_supported_programs_match_tree_walk_output(self):
         sources = (
-            "let x = 8 / 2 + 3 * 4\\nprint(x)",
-            "print(false and missing)\\nprint(true or missing)",
+            "let x = 8 / 2 + 3 * 4\nprint(x)",
+            "print(false and missing)\nprint(true or missing)",
             'if 2 < 3 { print("yes") } else { print("no") }',
-            "let i = 0\\nwhile i < 4 { i = i + 1\\nif i == 2 { continue }\\nprint(i) }",
+            "let i = 0\nwhile i < 4 { i = i + 1\nif i == 2 { continue }\nprint(i) }",
         )
         for source in sources:
             with self.subTest(source=source):
