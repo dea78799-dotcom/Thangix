@@ -12,9 +12,9 @@ MAX_SEARCH_STEPS = 4096
 
 
 _VERSION = re.compile(
-    r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)"
-    r"(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?"
-    r"(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
 )
 
 
@@ -102,8 +102,6 @@ def _validate_package(manifest):
 
 def _has_cycle(graph):
     state = {}
-    stack = []
-
     def visit(name):
         status = state.get(name, 0)
         if status == 1:
@@ -111,11 +109,9 @@ def _has_cycle(graph):
         if status == 2:
             return False
         state[name] = 1
-        stack.append(name)
         for dependency in sorted(graph.get(name, ())):
             if visit(dependency):
                 return True
-        stack.pop()
         state[name] = 2
         return False
 
