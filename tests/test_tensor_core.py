@@ -169,6 +169,13 @@ class TensorCoreTests(unittest.TestCase):
         with self.assertRaisesRegex(TensorError, "compute budget"):
             left.matmul(right)
 
+    def test_matrix_multiplication_rejects_oversized_output_even_with_zero_inner_dimension(self):
+        left = Tensor.zeros([MAX_TENSOR_BYTES // 4, 0], "f32")
+        right = Tensor.zeros([0, 2], "f32")
+
+        with self.assertRaisesRegex(TensorError, "byte limit"):
+            left.matmul(right)
+
     def test_to_list_enforces_language_collection_limit(self):
         tensor = Tensor.zeros([100_001], "f32")
 
