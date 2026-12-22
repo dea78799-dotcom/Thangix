@@ -60,16 +60,15 @@ class PackageRegistryIntegrityTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0552")
 
     def test_rejects_total_package_payload_over_limit(self):
-        first = b"a" * (4 * 1024 * 1024)
-        second = b"b" * (4 * 1024 * 1024)
-        manifest = manifest_for(first)
+        contents = {f"src/file_{index}.thx": b"x" * (1024 * 1024) for index in range(9)}
+        manifest = manifest_for(next(iter(contents.values())))
         manifest["files"] = {
-            "src/a.thx": "sha256:" + hashlib.sha256(first).hexdigest(),
-            "src/b.thx": "sha256:" + hashlib.sha256(second).hexdigest(),
+            path: "sha256:" + hashlib.sha256(data).hexdigest()
+            for path, data in contents.items()
         }
-        manifest["entry"] = "src/a.thx"
+        manifest["entry"] = "src/file_0.thx"
         with self.assertRaises(PackageRegistryError) as caught:
-            verify_package_files(manifest, {"src/a.thx": first, "src/b.thx": second})
+            verify_package_files(manifest, contents)
         self.assertEqual(caught.exception.code, "E0552")
 
     def test_rejects_invalid_manifest_before_verifying_payload(self):
