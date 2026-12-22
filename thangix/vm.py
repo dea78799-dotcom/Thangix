@@ -135,91 +135,88 @@ class BytecodeVM:
         scopes = [self.env]
         ip = 0
         code = program.instructions
-        try:
-            while ip < len(code):
-                instruction = code[ip]
-                self.steps += 1
-                if self.steps > self.max_steps:
-                    raise ExecutionLimitError("Execution step limit exceeded", code="E2007")
-                op, arg = instruction.opcode, instruction.operand
-                try:
-                    if op == "CONST":
-                        value = program.constants[arg]
-                        if type(value) is str and len(value) > 1_000_000:
-                            raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
-                        if type(value) in (int, float):
-                            self._number_result(value)
-                        self.stack.append(value)
-                    elif op == "POP":
-                        if not self.stack:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        self.stack.pop()
-                    elif op == "DEFINE":
-                        if not self.stack:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        scopes[-1].define(arg, self.stack.pop())
-                    elif op == "LOAD":
-                        self.stack.append(self.env.get(arg))
-                    elif op == "STORE":
-                        if not self.stack:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        self.env.assign(arg, self.stack.pop())
-                    elif op == "NEGATE":
-                        if not self.stack:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        self.stack.append(self._number_result(-self._number(self.stack.pop(), "Unary '-'")))
-                    elif op == "NOT":
-                        if not self.stack:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        self.stack.append(not self._truthy(self.stack.pop()))
-                    elif op == "TO_BOOL":
-                        if not self.stack:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        self.stack.append(self._truthy(self.stack.pop()))
-                    elif op == "BINARY":
-                        if len(self.stack) < 2:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        right = self.stack.pop()
-                        left = self.stack.pop()
-                        self.stack.append(self._binary(left, arg, right))
-                    elif op == "JUMP":
+        while ip < len(code):
+            instruction = code[ip]
+            self.steps += 1
+            if self.steps > self.max_steps:
+                raise ExecutionLimitError("Execution step limit exceeded", code="E2007")
+            op, arg = instruction.opcode, instruction.operand
+            try:
+                if op == "CONST":
+                    value = program.constants[arg]
+                    if type(value) is str and len(value) > 1_000_000:
+                        raise RuntimeErrorThangix("String exceeds 1000000 character limit", code="E2007")
+                    if type(value) in (int, float):
+                        self._number_result(value)
+                    self.stack.append(value)
+                elif op == "POP":
+                    if not self.stack:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    self.stack.pop()
+                elif op == "DEFINE":
+                    if not self.stack:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    scopes[-1].define(arg, self.stack.pop())
+                elif op == "LOAD":
+                    self.stack.append(self.env.get(arg))
+                elif op == "STORE":
+                    if not self.stack:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    self.env.assign(arg, self.stack.pop())
+                elif op == "NEGATE":
+                    if not self.stack:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    self.stack.append(self._number_result(-self._number(self.stack.pop(), "Unary '-'")))
+                elif op == "NOT":
+                    if not self.stack:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    self.stack.append(not self._truthy(self.stack.pop()))
+                elif op == "TO_BOOL":
+                    if not self.stack:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    self.stack.append(self._truthy(self.stack.pop()))
+                elif op == "BINARY":
+                    if len(self.stack) < 2:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    right = self.stack.pop()
+                    left = self.stack.pop()
+                    self.stack.append(self._binary(left, arg, right))
+                elif op == "JUMP":
+                    ip = arg
+                    continue
+                elif op == "JUMP_IF_FALSE":
+                    if not self.stack:
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    if not self._truthy(self.stack.pop()):
                         ip = arg
                         continue
-                    elif op == "JUMP_IF_FALSE":
-                        if not self.stack:
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        if not self._truthy(self.stack.pop()):
-                            ip = arg
-                            continue
-                    elif op == "ENTER_SCOPE":
-                        child = Environment(self.env)
-                        scopes.append(child)
-                        self.env = child
-                    elif op == "EXIT_SCOPE":
-                        if len(scopes) <= 1:
-                            raise BytecodeCompileError("Cannot exit the root scope")
-                        scopes.pop()
+                elif op == "ENTER_SCOPE":
+                    child = Environment(self.env)
+                    scopes.append(child)
+                    self.env = child
+                elif op == "EXIT_SCOPE":
+                    if len(scopes) <= 1:
+                        raise BytecodeCompileError("Cannot exit the root scope")
+                    scopes.pop()
+                    self.env = scopes[-1]
+                elif op == "UNWIND_SCOPES":
+                    if type(arg) is not int or arg < 0 or arg >= len(scopes):
+                        raise BytecodeCompileError("Invalid scope unwind depth")
+                    if arg:
+                        del scopes[-arg:]
                         self.env = scopes[-1]
-                    elif op == "UNWIND_SCOPES":
-                        if type(arg) is not int or arg < 0 or arg >= len(scopes):
-                            raise BytecodeCompileError("Invalid scope unwind depth")
-                        if arg:
-                            del scopes[-arg:]
-                            self.env = scopes[-1]
-                    elif op == "PRINT":
-                        count = arg
-                        if count > len(self.stack):
-                            raise BytecodeCompileError("Bytecode stack underflow")
-                        values = self.stack[-count:] if count else []
-                        if count:
-                            del self.stack[-count:]
-                        self.output(" ".join(Interpreter.stringify(value) for value in values))
-                        self.stack.append(None)
-                except RuntimeErrorThangix as error:
-                    if instruction.line is not None:
-                        error.set_location(instruction.line, instruction.column)
-                    raise
-                ip += 1
-        except IndexError:
-            raise BytecodeCompileError("Bytecode stack underflow") from None
+                elif op == "PRINT":
+                    count = arg
+                    if count > len(self.stack):
+                        raise BytecodeCompileError("Bytecode stack underflow")
+                    values = self.stack[-count:] if count else []
+                    if count:
+                        del self.stack[-count:]
+                    self.output(" ".join(Interpreter.stringify(value) for value in values))
+                    self.stack.append(None)
+            except RuntimeErrorThangix as error:
+                if instruction.line is not None:
+                    error.set_location(instruction.line, instruction.column)
+                raise
+            ip += 1
         return None
