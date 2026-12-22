@@ -2,6 +2,7 @@ from pathlib import Path
 import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
+from .package_modules import ModuleEnvironment, PackageModule
 from .diagnostics import DiagnosticError, suggest_name
 
 MAX_CALL_DEPTH = 40
@@ -198,12 +199,15 @@ class BoundMethod:
 
 
 class Interpreter:
-    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None):
+    def __init__(self, output=print, input_fn=input, file_root=None, max_steps=100000, language_provider=None, package_modules=None):
         self.env = Environment()
         self.output = output
         self.input_fn = input_fn
         self.file_root = Path(file_root or Path.cwd()).resolve()
         self.language_provider = language_provider
+        if package_modules is not None and not isinstance(package_modules, ModuleEnvironment):
+            raise ValueError("package_modules must be a verified ModuleEnvironment")
+        self.package_modules = package_modules
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
             raise ValueError("max_steps must be a non-negative integer")
         self.max_steps = max_steps
@@ -278,6 +282,21 @@ class Interpreter:
                 self.env.define(node.name, StandardModule(node.name, input_fn=self.input_fn, output=self.output, stringify=self.stringify, file_root=self.file_root, language_provider=self.language_provider))
             except StandardLibraryError as error:
                 raise RuntimeErrorThangix(str(error), code="E2006", hint=error.hint) from None
+        elif isinstance(node, ast.PackageImport):
+            if self.package_modules is None:
+                raise RuntimeErrorThangix(
+                    f"Package '{node.name}' is not available in the host module environment",
+                    code="E2011",
+                    hint="Resolve and verify the package before passing a ModuleEnvironment to the interpreter.",
+                )
+            try:
+                self.env.define(node.alias, self.package_modules.get(node.name))
+            except KeyError:
+                raise RuntimeErrorThangix(
+                    f"Package '{node.name}' is not present in the resolved module environment",
+                    code="E2011",
+                    hint="Install and resolve the exact package version before importing it.",
+                ) from None
         elif isinstance(node, ast.Function):
             self.env.define(node.name, ThangixFunction(node, self.env))
         elif isinstance(node, ast.Struct):
@@ -450,6 +469,15 @@ class Interpreter:
                     return instance.get(node.name)
                 except StandardLibraryError as error:
                     raise self.standard_library_error(error) from None
+            if isinstance(instance, PackageModule):
+                try:
+                    return instance.get(node.name)
+                except KeyError:
+                    raise RuntimeErrorThangix(
+                        f"Package '{instance.name}' does not export '{node.name}'",
+                        code="E2008",
+                        suggestion=suggest_name(node.name, instance.export_names),
+                    ) from None
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have properties", code="E2002")
             if node.name not in instance.fields:
@@ -471,6 +499,25 @@ class Interpreter:
                     return result
                 except StandardLibraryError as error:
                     raise self.standard_library_error(error) from None
+            if isinstance(instance, PackageModule):
+                try:
+                    exported = instance.get(node.name)
+                except KeyError:
+                    raise RuntimeErrorThangix(
+                        f"Package '{instance.name}' does not export '{node.name}'",
+                        code="E2008",
+                        suggestion=suggest_name(node.name, instance.export_names),
+                    ) from None
+                if isinstance(exported, ThangixFunction):
+                    result = exported.call(self, arguments)
+                    self._validate_value(result)
+                    return result
+                if isinstance(exported, ThangixStruct):
+                    return exported.instantiate(arguments)
+                raise RuntimeErrorThangix(
+                    f"Package export '{node.name}' is not callable",
+                    code="E2002",
+                )
             if not isinstance(instance, ThangixInstance):
                 raise RuntimeErrorThangix("Only struct instances have methods", code="E2002")
             method = instance.struct_type.methods.get(node.name)
