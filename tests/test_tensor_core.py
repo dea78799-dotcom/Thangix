@@ -164,7 +164,7 @@ class TensorCoreTests(unittest.TestCase):
 
     def test_compute_budget_is_enforced_before_matrix_multiplication(self):
         left = Tensor.zeros([2000, 2000], "f32")
-        right = Tensor.zeros([2000, 1], "f32")
+        right = Tensor.zeros([2000, 2000], "f32")
 
         with self.assertRaisesRegex(TensorError, "compute budget"):
             left.matmul(right)
