@@ -4,7 +4,7 @@ from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.compiler import BytecodeCompiler, BytecodeCompileError
 from thangix.vm import BytecodeVM
-from thangix.runtime import RuntimeErrorThangix, ExecutionLimitError
+from thangix.runtime import Interpreter, RuntimeErrorThangix, ExecutionLimitError
 
 
 def compile_source(source):
@@ -24,6 +24,20 @@ class BytecodeVMContractTests(unittest.TestCase):
             self.execute('let total = 2 + 3 * 4\nprint(total, "ok", true, null)'),
             ["14 ok true null"],
         )
+
+    def test_supported_programs_match_tree_walk_output(self):
+        sources = (
+            "let x = 8 / 2 + 3 * 4\\nprint(x)",
+            "print(false and missing)\\nprint(true or missing)",
+            'if 2 < 3 { print("yes") } else { print("no") }',
+            "let i = 0\\nwhile i < 4 { i = i + 1\\nif i == 2 { continue }\\nprint(i) }",
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                expected = []
+                program = Parser(Lexer(source).tokenize()).parse()
+                Interpreter(output=expected.append).run(program)
+                self.assertEqual(self.execute(source), expected)
 
     def test_assignment_updates_nearest_enclosing_scope(self):
         source = (
