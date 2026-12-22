@@ -47,6 +47,14 @@ class TypeSystemRepresentationTests(unittest.TestCase):
     def test_union_has_deterministic_order(self):
         self.assertEqual(str(make_union(STRING, INT, FLOAT)), "Float | Int | String")
 
+    def test_union_recursively_normalizes_directly_nested_unions(self):
+        nested = UnionType((INT, UnionType((STRING, BOOL))))
+        self.assertEqual(str(make_union(nested)), "Bool | Int | String")
+
+    def test_union_any_inside_nested_union_collapses_to_any(self):
+        nested = UnionType((INT, UnionType((STRING, ANY))))
+        self.assertIs(make_union(nested), ANY)
+
     def test_union_collapses_when_any_is_present(self):
         self.assertEqual(make_union(INT, ANY), ANY)
 
