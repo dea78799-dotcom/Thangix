@@ -148,6 +148,7 @@ def compile_package_sources(manifest, file_contents):
         declarations = {}
         aliases = set()
         imports = []
+        standard_names = {node.name for node in _walk(program) if isinstance(node, Import)}
         graph[path] = set()
 
         for located in program.statements:
@@ -175,7 +176,7 @@ def compile_package_sources(manifest, file_contents):
                     )
                 if target == path:
                     _fail("A module cannot import itself", "E0627", path=path)
-                if node.alias in aliases or node.alias in declarations:
+                if node.alias in aliases or node.alias in declarations or node.alias in standard_names:
                     _fail(
                         "Duplicate internal module alias or declaration '{}'".format(node.alias),
                         "E0628", path=path,
