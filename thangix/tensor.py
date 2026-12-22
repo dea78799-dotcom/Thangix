@@ -152,18 +152,21 @@ class Tensor:
         self._require_compatible(other)
         if self.numel > MAX_COMPUTE_OPERATIONS:
             raise TensorError("Tensor operation exceeds the compute budget")
-        values = []
+        typecode = _DTYPE_FORMATS[self._dtype][0]
+        output = array(typecode)
         for left, right in zip(self._data, other._data):
             if name == "div" and right == 0:
                 raise TensorError("Tensor division by zero is not allowed")
             try:
                 result = operation(left, right)
+                if not math.isfinite(result):
+                    raise TensorError(f"Tensor {name} produced a non-finite result")
+                output.append(result)
             except (OverflowError, ZeroDivisionError):
                 raise TensorError(f"Tensor {name} produced an invalid result") from None
-            if not math.isfinite(result):
+            if not math.isfinite(output[-1]):
                 raise TensorError(f"Tensor {name} produced a non-finite result")
-            values.append(result)
-        return Tensor.from_flat(values, self._shape, self._dtype)
+        return Tensor._from_packed(output, self._shape, self._dtype)
 
     def add(self, other):
         return self._elementwise(other, add, "add")
@@ -193,7 +196,7 @@ class Tensor:
         if rows * inner * columns > MAX_COMPUTE_OPERATIONS:
             raise TensorError("Matrix multiplication exceeds the compute budget")
 
-        output = []
+        output = array(_DTYPE_FORMATS[self._dtype][0])
         for row in range(rows):
             for column in range(columns):
                 total = 0.0
@@ -206,8 +209,17 @@ class Tensor:
                         raise TensorError(
                             "Matrix multiplication produced a non-finite result"
                         )
-                output.append(total)
-        return Tensor.from_flat(output, [rows, columns], self._dtype)
+                try:
+                    output.append(total)
+                except (OverflowError, ValueError):
+                    raise TensorError(
+                        "Matrix multiplication produced a non-finite result"
+                    ) from None
+                if not math.isfinite(output[-1]):
+                    raise TensorError(
+                        "Matrix multiplication produced a non-finite result"
+                    )
+        return Tensor._from_packed(output, [rows, columns], self._dtype)
 
     def sum(self):
         if self.numel > MAX_COMPUTE_OPERATIONS:
@@ -231,9 +243,8 @@ class Tensor:
         if len(self._shape) != 2:
             raise TensorError("Transpose requires a rank-2 tensor")
         rows, columns = self._shape
-        values = [
-            self._data[row * columns + column]
-            for column in range(columns)
-            for row in range(rows)
-        ]
-        return Tensor.from_flat(values, [columns, rows], self._dtype)
+        output = array(_DTYPE_FORMATS[self._dtype][0])
+        for column in range(columns):
+            for row in range(rows):
+                output.append(self._data[row * columns + column])
+        return Tensor._from_packed(output, [columns, rows], self._dtype)
