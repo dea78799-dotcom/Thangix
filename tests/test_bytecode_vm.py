@@ -1,0 +1,100 @@
+import unittest
+
+from thangix.lexer import Lexer
+from thangix.parser import Parser
+from thangix.compiler import BytecodeCompiler, BytecodeCompileError
+from thangix.vm import BytecodeVM
+from thangix.runtime import RuntimeErrorThangix
+
+
+def compile_source(source):
+    program = Parser(Lexer(source).tokenize()).parse()
+    return BytecodeCompiler().compile(program)
+
+
+class BytecodeVMContractTests(unittest.TestCase):
+    def execute(self, source, max_steps=100000):
+        output = []
+        bytecode = compile_source(source)
+        BytecodeVM(output=output.append, max_steps=max_steps).run(bytecode)
+        return output
+
+    def test_literals_arithmetic_and_print_match_reference_output(self):
+        self.assertEqual(
+            self.execute('let total = 2 + 3 * 4\nprint(total, "ok", true, null)'),
+            ["14 ok true null"],
+        )
+
+    def test_assignment_updates_nearest_enclosing_scope(self):
+        source = (
+            "let total = 1\n"
+            "if true { let local = 2\n total = total + local }\n"
+            "print(total)"
+        )
+        self.assertEqual(self.execute(source), ["3"])
+
+    def test_block_declaration_does_not_escape_scope(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Undefined variable 'hidden'"):
+            self.execute("if true { let hidden = 7 }\nprint(hidden)")
+
+    def test_if_else_executes_only_selected_branch(self):
+        self.assertEqual(
+            self.execute('if false { print("wrong") } else { print("right") }'),
+            ["right"],
+        )
+
+    def test_and_or_short_circuit_without_evaluating_right_operand(self):
+        self.assertEqual(
+            self.execute("print(false and missing)\nprint(true or missing)"),
+            ["false", "true"],
+        )
+
+    def test_while_break_and_continue(self):
+        source = (
+            "let i = 0\n"
+            "while i < 6 {\n"
+            " i = i + 1\n"
+            " if i == 2 { continue }\n"
+            " if i == 5 { break }\n"
+            " print(i)\n"
+            "}"
+        )
+        self.assertEqual(self.execute(source), ["1", "3", "4"])
+
+    def test_execution_budget_stops_infinite_loop(self):
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded") as caught:
+            self.execute("while true {}", max_steps=25)
+        self.assertEqual(caught.exception.code, "E2007")
+
+    def test_budget_error_is_not_catchable_by_language(self):
+        source = 'try { while true {} } catch (error) { print("caught") }'
+        with self.assertRaisesRegex(RuntimeErrorThangix, "Execution step limit exceeded"):
+            self.execute(source, max_steps=25)
+
+    def test_unsupported_syntax_is_rejected_before_any_output(self):
+        output = []
+        program = Parser(Lexer('print("before")\nfn later() {}').tokenize()).parse()
+        with self.assertRaises(BytecodeCompileError):
+            BytecodeCompiler().compile(program)
+        self.assertEqual(output, [])
+
+    def test_compiler_rejects_break_outside_loop(self):
+        with self.assertRaisesRegex(BytecodeCompileError, "inside a loop"):
+            compile_source("break")
+
+    def test_vm_rejects_invalid_budget_configuration(self):
+        for value in (-1, 1.5, True, "10"):
+            with self.subTest(max_steps=value):
+                with self.assertRaisesRegex(ValueError, "non-negative integer"):
+                    BytecodeVM(max_steps=value)
+
+    def test_vm_rejects_malformed_jump_target(self):
+        from thangix.bytecode import BytecodeProgram, Instruction
+
+        malformed = BytecodeProgram((Instruction("JUMP", 999),), ())
+        with self.assertRaisesRegex(BytecodeCompileError, "jump target"):
+            BytecodeVM().run(malformed)
+
+
+if __name__ == "__main__":
+    unittest.main()
