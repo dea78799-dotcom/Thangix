@@ -1,5 +1,7 @@
 import hashlib
+import hmac
 import json
+import re
 
 from thangix.package_manifest import ManifestValidationError, validate_manifest
 
@@ -66,14 +68,11 @@ def verify_package_files(manifest, file_contents):
     return verified
 
 
-import hmac
-import re
-
-
 MAX_REGISTRY_PACKAGES = 256
 MAX_REGISTRY_VERSIONS_PER_PACKAGE = 128
 MAX_REGISTRY_RELEASES = 4096
 _MANIFEST_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_PACKAGE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9._-]{0,63}$")
 
 
 def _canonical_manifest_bytes(manifest):
@@ -89,8 +88,13 @@ def _validated_registry_snapshot(snapshot):
     normalized = {}
     release_count = 0
     for package_name, versions in snapshot.items():
-        if type(package_name) is not str or type(versions) is not dict:
-            _fail("Registry package entries must map names to version objects", "E0560")
+        if (
+            type(package_name) is not str
+            or not _PACKAGE_NAME.fullmatch(package_name)
+            or type(versions) is not dict
+            or not versions
+        ):
+            _fail("Registry package entries must use valid names and contain release versions", "E0560")
         if len(versions) > MAX_REGISTRY_VERSIONS_PER_PACKAGE:
             _fail("Registry package exceeds the 128-version limit", "E0563")
 
