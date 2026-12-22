@@ -242,5 +242,34 @@ class PackageExecutionEngineTests(unittest.TestCase):
 
 
 
+    def test_exported_struct_method_keeps_its_defining_standard_library_restrictions(self):
+        library, library_compilation = make_package(
+            "acme/library",
+            "1.0.0",
+            "struct Worker { fn read() { import file\\nreturn 1 } }",
+            exports=["Worker"],
+        )
+        root, root_compilation = make_package(
+            "acme/root",
+            "1.0.0",
+            'import package "acme/library" as library\\n'
+            "fn run() { let worker = library.Worker()\\nreturn worker.read() }",
+            exports=["run"],
+            dependencies={"acme/library": "1.0.0"},
+        )
+        modules = execute_package_plan(
+            runtime_plan([library, root]),
+            {"acme/library": library_compilation, "acme/root": root_compilation},
+        )
+        program = Parser(
+            Lexer('import package "acme/root" as root\\nprint(root.run())').tokenize()
+        ).parse()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            Interpreter(package_modules=modules).run(program)
+        self.assertEqual(caught.exception.code, "E2012")
+
+
+
 if __name__ == "__main__":
     unittest.main()
