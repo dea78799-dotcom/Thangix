@@ -2,14 +2,12 @@
 
 from . import parser as ast
 from .typesystem import (
-    ANY,
     BOOL,
     FLOAT,
     INT,
     NULL,
     STRING,
     UNKNOWN,
-    FunctionType,
     GenericType,
     Type,
     make_union,
@@ -99,9 +97,13 @@ def infer_expression(expression, variables=None):
         collection = infer_expression(expression.collection, variables)
         index = infer_expression(expression.index, variables)
         if isinstance(collection, GenericType) and collection.name == "Array":
-            return collection.arguments[0] if index == INT else UNKNOWN
+            if len(collection.arguments) == 1 and index == INT:
+                return collection.arguments[0]
+            return UNKNOWN
         if isinstance(collection, GenericType) and collection.name == "Map":
-            return collection.arguments[1] if index == STRING else UNKNOWN
+            if len(collection.arguments) == 2 and index == STRING:
+                return collection.arguments[1]
+            return UNKNOWN
         if collection == STRING:
             return STRING if index == INT else UNKNOWN
         return UNKNOWN
