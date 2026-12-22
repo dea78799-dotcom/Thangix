@@ -78,5 +78,86 @@ class TypeSystemRepresentationTests(unittest.TestCase):
             StructType("")
 
 
+class TypeInferenceTests(unittest.TestCase):
+    def test_infers_literal_types_without_bool_becoming_int(self):
+        from thangix.parser import Literal
+        from thangix.inference import infer_expression
+
+        self.assertEqual(infer_expression(Literal(True)), BOOL)
+        self.assertEqual(infer_expression(Literal(7)), INT)
+        self.assertEqual(infer_expression(Literal(2.5)), FLOAT)
+        self.assertEqual(infer_expression(Literal("text")), STRING)
+        self.assertEqual(infer_expression(Literal(None)), NULL)
+
+    def test_infers_variable_from_supplied_type_environment(self):
+        from thangix.parser import Variable
+        from thangix.inference import infer_expression
+
+        self.assertEqual(infer_expression(Variable("count"), {"count": INT}), INT)
+        self.assertEqual(infer_expression(Variable("missing"), {}), UNKNOWN)
+
+    def test_infers_homogeneous_and_heterogeneous_arrays(self):
+        from thangix.parser import ArrayLiteral, Literal
+        from thangix.inference import infer_expression
+
+        self.assertEqual(
+            infer_expression(ArrayLiteral([Literal(1), Literal(2)])),
+            GenericType("Array", (INT,)),
+        )
+        self.assertEqual(
+            infer_expression(ArrayLiteral([Literal(1), Literal("x")])),
+            GenericType("Array", (make_union(INT, STRING),)),
+        )
+        self.assertEqual(
+            infer_expression(ArrayLiteral([])),
+            GenericType("Array", (UNKNOWN,)),
+        )
+
+    def test_infers_dictionary_value_union(self):
+        from thangix.parser import DictionaryLiteral, Literal
+        from thangix.inference import infer_expression
+
+        value = DictionaryLiteral([("age", Literal(12)), ("name", Literal("Ada"))])
+        self.assertEqual(
+            infer_expression(value),
+            GenericType("Map", (STRING, make_union(INT, STRING))),
+        )
+
+    def test_infers_unary_and_binary_operator_results(self):
+        from thangix.parser import Binary, Literal, Unary
+        from thangix.inference import infer_expression
+
+        self.assertEqual(infer_expression(Unary("-", Literal(3))), INT)
+        self.assertEqual(infer_expression(Unary("!", Literal(True))), BOOL)
+        self.assertEqual(infer_expression(Binary(Literal(1), "+", Literal(2))), INT)
+        self.assertEqual(infer_expression(Binary(Literal(1), "/", Literal(2))), FLOAT)
+        self.assertEqual(infer_expression(Binary(Literal("a"), "+", Literal("b"))), STRING)
+        self.assertEqual(infer_expression(Binary(Literal(1), "<", Literal(2))), BOOL)
+        self.assertEqual(infer_expression(Binary(Literal(True), "and", Literal(False))), BOOL)
+
+    def test_unsupported_or_dynamic_operator_types_remain_unknown(self):
+        from thangix.parser import Binary, Literal
+        from thangix.inference import infer_expression
+
+        self.assertEqual(infer_expression(Binary(Literal(1), "+", Literal("x"))), UNKNOWN)
+        self.assertEqual(infer_expression(Binary(Literal(1), "*", Literal(True))), UNKNOWN)
+
+    def test_infers_indexed_array_dictionary_and_string_values(self):
+        from thangix.parser import ArrayLiteral, DictionaryLiteral, Index, Literal
+        from thangix.inference import infer_expression
+
+        self.assertEqual(
+            infer_expression(Index(ArrayLiteral([Literal(1), Literal(2)]), Literal(0))),
+            INT,
+        )
+        self.assertEqual(
+            infer_expression(
+                Index(DictionaryLiteral([("name", Literal("Ada"))]), Literal("name"))
+            ),
+            STRING,
+        )
+        self.assertEqual(infer_expression(Index(Literal("abc"), Literal(0))), STRING)
+
+
 if __name__ == "__main__":
     unittest.main()
