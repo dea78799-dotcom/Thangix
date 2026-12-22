@@ -159,14 +159,14 @@ class TypeInferenceTests(unittest.TestCase):
         self.assertEqual(infer_expression(Index(Literal("abc"), Literal(0))), STRING)
 
     def test_inference_handles_incomplete_generic_shapes_safely(self):
-        from thangix.parser import Index, Literal
+        from thangix.parser import Index, Literal, Variable
         from thangix.inference import infer_expression
 
         malformed_array = GenericType("Array", ())
         self.assertEqual(
-            infer_expression(Index(Literal("not-an-array"), Literal(0)),
+            infer_expression(Index(Variable("items"), Literal(0)),
                              {"items": malformed_array}),
-            STRING,
+            UNKNOWN,
         )
 
 
