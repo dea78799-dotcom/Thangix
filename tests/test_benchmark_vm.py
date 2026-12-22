@@ -9,6 +9,7 @@ from benchmarks.benchmark_vm import (
     run_vm,
     run_python,
     run_benchmark,
+    measure,
 )
 
 
@@ -53,6 +54,10 @@ class BytecodeBenchmarkTests(unittest.TestCase):
         source = build_source(2)
         self.assertIn("\n", source)
         self.assertNotIn("\\n", source)
+
+    def test_measure_excludes_validation_from_timing_and_rejects_mismatch(self):
+        with self.assertRaisesRegex(RuntimeError, "result mismatch"):
+            measure(lambda: 3, expected=4, warmups=0, repeats=1)
 
     def test_source_builder_rejects_invalid_iteration_counts(self):
         for value in (-1, True, 1.5, "10"):
