@@ -282,5 +282,94 @@ class PackageExecutionEngineTests(unittest.TestCase):
 
 
 
+    def test_exported_function_keeps_package_step_budget_after_loading(self):
+        record, compilation = make_package(
+            "acme/loop",
+            "1.0.0",
+            "fn burn() { while true { let value = 1 } }",
+            exports=["burn"],
+        )
+        modules = execute_package_plan(
+            runtime_plan([record]),
+            {"acme/loop": compilation},
+            max_steps_per_package=40,
+        )
+        program = Parser(
+            Lexer('import package "acme/loop" as app\\napp.burn()').tokenize()
+        ).parse()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            Interpreter(max_steps=1_000_000, package_modules=modules).run(program)
+
+        self.assertEqual(caught.exception.code, "E0631")
+
+    def test_exported_struct_method_keeps_package_step_budget_after_loading(self):
+        record, compilation = make_package(
+            "acme/worker",
+            "1.0.0",
+            "struct Worker { fn burn() { while true { let value = 1 } } }",
+            exports=["Worker"],
+        )
+        modules = execute_package_plan(
+            runtime_plan([record]),
+            {"acme/worker": compilation},
+            max_steps_per_package=50,
+        )
+        program = Parser(
+            Lexer('import package "acme/worker" as worker\\nlet instance = worker.Worker()\\ninstance.burn()').tokenize()
+        ).parse()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            Interpreter(max_steps=1_000_000, package_modules=modules).run(program)
+
+        self.assertEqual(caught.exception.code, "E0631")
+
+    def test_internal_module_export_keeps_package_step_budget_after_loading(self):
+        from thangix.package_source import compile_package_sources
+
+        path = "src/main.thx"
+        helper_path = "src/helper.thx"
+        sources = {
+            path: 'import module "src/helper.thx" as helper\\nfn burn() { return helper.burn() }',
+            helper_path: "fn burn() { while true { let value = 1 } }",
+        }
+        files = {name: source.encode("utf-8") for name, source in sources.items()}
+        manifest = {
+            "schema_version": 1,
+            "name": "acme/internal-loop",
+            "version": "1.0.0",
+            "language": "thangix",
+            "entry": path,
+            "exports": ["burn"],
+            "dependencies": {},
+            "files": {
+                name: "sha256:" + hashlib.sha256(data).hexdigest()
+                for name, data in files.items()
+            },
+        }
+        compilation = compile_package_sources(manifest, files)
+        record = {
+            "name": "acme/internal-loop",
+            "version": "1.0.0",
+            "entry": path,
+            "exports": ["burn"],
+            "dependencies": {},
+            "files": files,
+        }
+        modules = execute_package_plan(
+            runtime_plan([record]),
+            {"acme/internal-loop": compilation},
+            max_steps_per_package=60,
+        )
+        program = Parser(
+            Lexer('import package "acme/internal-loop" as app\\napp.burn()').tokenize()
+        ).parse()
+
+        with self.assertRaises(RuntimeErrorThangix) as caught:
+            Interpreter(max_steps=1_000_000, package_modules=modules).run(program)
+
+        self.assertEqual(caught.exception.code, "E0631")
+
+
 if __name__ == "__main__":
     unittest.main()
