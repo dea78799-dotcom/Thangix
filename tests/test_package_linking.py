@@ -167,5 +167,26 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         self.assertEqual(modules.get("acme/app").export_names, ("run",))
 
 
+    def test_unreferenced_source_files_are_not_executed(self):
+        manifest, files, record = make_package(
+            {
+                "src/main.thx": "fn run() { return 42 }",
+                "src/orphan.thx": 'print("must not run")',
+            },
+            exports=["run"],
+        )
+        compilation = compile_package_sources(manifest, files)
+        output = []
+
+        execute_package_plan(
+            {"root": record, "modules": [record]},
+            {"acme/app": compilation},
+            output=output.append,
+        )
+
+        self.assertEqual(output, [])
+        self.assertEqual(compilation.module_order, ("src/main.thx",))
+
+
 if __name__ == "__main__":
     unittest.main()
