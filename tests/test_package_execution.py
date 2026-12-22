@@ -392,9 +392,9 @@ class PackageExecutionEngineTests(unittest.TestCase):
         )
         program = Parser(
             Lexer(
-                'import package "acme/first" as first\\n'
-                'import package "acme/second" as second\\n'
-                "first.run()\\nsecond.burn()"
+                'import package "acme/first" as first\n'
+                'import package "acme/second" as second\n'
+                "first.run()\nsecond.burn()"
             ).tokenize()
         ).parse()
 
