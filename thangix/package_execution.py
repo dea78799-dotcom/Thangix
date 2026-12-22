@@ -71,14 +71,14 @@ def execute_package_plan(
     if type(runtime_plan) is not dict or type(runtime_plan.get("modules")) is not list:
         _fail("Runtime package plan is invalid", "E0632")
     records = runtime_plan["modules"]
-    placeholders = {
-        record.get("name"): {name: None for name in record.get("exports", [])}
-        for record in records
-        if type(record) is dict and type(record.get("name")) is str
-    }
     try:
+        placeholders = {
+            record.get("name"): {name: None for name in record.get("exports", [])}
+            for record in records
+            if type(record) is dict and type(record.get("name")) is str
+        }
         bind_package_modules(runtime_plan, placeholders)
-    except (ModuleBindingError, AttributeError, TypeError):
+    except (ModuleBindingError, AttributeError, KeyError, TypeError, ValueError):
         _fail("Runtime package plan failed structural or dependency validation", "E0632")
 
     expected_names = {record["name"] for record in records}
