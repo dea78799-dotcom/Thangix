@@ -108,11 +108,8 @@ def _register_allocation(instance, reservation=None):
     if reservation is not None:
         reservation.commit(instance)
         return
-    budget = _ACTIVE_ALLOCATION_BUDGET.get()
-    if budget is not None:
-        size = instance.numel * _DTYPE_FORMATS[instance._dtype][1]
-        budget.reserve(size)
-        weakref.finalize(instance, budget.release, size)
+    if _ACTIVE_ALLOCATION_BUDGET.get() is not None:
+        raise TensorError("Tensor storage must be reserved before buffer allocation")
 
 
 def _dtype_info(dtype):
