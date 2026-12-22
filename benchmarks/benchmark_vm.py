@@ -74,21 +74,22 @@ def measure(callable_, expected, warmups, repeats):
     if isinstance(repeats, bool) or not isinstance(repeats, int) or repeats < 1:
         raise ValueError("repeats must be a positive integer")
 
-    def invoke():
-        actual = callable_()
+    def validate(actual):
         if expected is not None and actual != expected:
             raise RuntimeError(
                 f"benchmark result mismatch: expected {expected}, got {actual}"
             )
 
     for _ in range(warmups):
-        invoke()
+        validate(callable_())
 
     samples = []
     for _ in range(repeats):
         started = time.perf_counter_ns()
-        invoke()
-        samples.append(time.perf_counter_ns() - started)
+        actual = callable_()
+        elapsed = time.perf_counter_ns() - started
+        validate(actual)
+        samples.append(elapsed)
 
     return {
         "samples_ns": samples,
@@ -97,7 +98,6 @@ def measure(callable_, expected, warmups, repeats):
         "max_ns": max(samples),
         "stdev_ns": statistics.pstdev(samples),
     }
-
 
 def run_benchmark(
     iterations=1000,
