@@ -2,7 +2,7 @@ import hashlib
 import unittest
 
 from thangix.lexer import Lexer
-from thangix.package_execution import execute_package_plan
+from thangix.package_execution import PackageExecutionError, execute_package_plan
 from thangix.package_source import (
     PackageSourceCompilationError,
     compile_package_sources,
@@ -205,7 +205,7 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         )
         compilation = compile_package_sources(manifest, files)
 
-        with self.assertRaises(Exception) as caught:
+        with self.assertRaises(PackageExecutionError) as caught:
             execute_package_plan(
                 {"root": record, "modules": [record]},
                 {"acme/app": compilation},
