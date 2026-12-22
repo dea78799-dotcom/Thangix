@@ -2,6 +2,7 @@ from pathlib import Path
 import math
 from . import parser as ast
 from .stdlib import StandardModule, StandardLibraryError
+from .tensor import Tensor
 from .diagnostics import DiagnosticError, suggest_name
 
 MAX_CALL_DEPTH = 40
@@ -807,6 +808,8 @@ class Interpreter:
                 result = "false"
             elif current is None:
                 result = "null"
+            elif isinstance(current, Tensor):
+                result = f"<Tensor shape={current.shape} dtype={current.dtype}>"
             elif isinstance(current, ThangixInstance):
                 result = f"<{current.struct_type.name} instance>"
             elif isinstance(current, ThangixStruct):
