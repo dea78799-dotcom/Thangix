@@ -171,7 +171,7 @@ class PackageMultiFileLinkingTests(unittest.TestCase):
         manifest, files, record = make_package(
             {
                 "src/main.thx": "fn run() { return 42 }",
-                "src/orphan.thx": 'print("must not run")',
+                "src/orphan.thx": 'import file\\nprint("must not run")',
             },
             exports=["run"],
         )
