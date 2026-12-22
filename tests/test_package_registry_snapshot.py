@@ -68,7 +68,13 @@ class ImmutablePackageRegistryTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "E0560")
 
     def test_rejects_malformed_snapshot_shapes(self):
-        for proposed in ([], {"acme/demo": []}, {"../bad": {"1.0.0": release(manifest())}}):
+        for proposed in (
+            [],
+            {"acme/demo": []},
+            {"../bad": {"1.0.0": release(manifest())}},
+            {"../bad": {}},
+            {"acme/demo": {}},
+        ):
             with self.subTest(proposed=proposed):
                 with self.assertRaises(PackageRegistryError) as caught:
                     validate_registry_update({}, proposed)
