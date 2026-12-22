@@ -1,0 +1,182 @@
+import hashlib
+import unittest
+
+from thangix.lexer import Lexer
+from thangix.package_execution import (
+    PackageExecutionError,
+    execute_package_plan,
+)
+from thangix.package_modules import ModuleEnvironment
+from thangix.package_source import compile_package_sources
+from thangix.parser import Parser
+from thangix.runtime import Interpreter, RuntimeErrorThangix
+
+
+def make_package(name, version, source, *, exports, dependencies=None):
+    path = "src/main.thx"
+    files = {path: source.encode("utf-8")}
+    manifest = {
+        "schema_version": 1,
+        "name": name,
+        "version": version,
+        "language": "thangix",
+        "entry": path,
+        "exports": list(exports),
+        "dependencies": dict(dependencies or {}),
+        "files": {
+            path: "sha256:" + hashlib.sha256(files[path]).hexdigest(),
+        },
+    }
+    compilation = compile_package_sources(manifest, files)
+    record = {
+        "name": name,
+        "version": version,
+        "entry": path,
+        "exports": list(exports),
+        "dependencies": dict(dependencies or {}),
+        "files": files,
+    }
+    return record, compilation
+
+
+def runtime_plan(records):
+    return {"root": records[-1], "modules": records}
+
+
+class PackageExecutionEngineTests(unittest.TestCase):
+    def test_executes_dependency_first_and_links_exported_functions(self):
+        dependency, dep_compilation = make_package(
+            "acme/math",
+            "1.0.0",
+            "fn add(a, b) { return a + b }",
+            exports=["add"],
+        )
+        root, root_compilation = make_package(
+            "acme/app",
+            "1.0.0",
+            'import package "acme/math" as math\n'
+            "fn run() { return math.add(20, 22) }",
+            exports=["run"],
+            dependencies={"acme/math": "1.0.0"},
+        )
+
+        modules = execute_package_plan(
+            runtime_plan([dependency, root]),
+            {"acme/math": dep_compilation, "acme/app": root_compilation},
+        )
+        output = []
+        program = Parser(
+            Lexer('import package "acme/app" as app\nprint(app.run())').tokenize()
+        ).parse()
+        Interpreter(output=output.append, package_modules=modules).run(program)
+
+        self.assertEqual(output, ["42"])
+        self.assertEqual(modules.names(), ("acme/math", "acme/app"))
+
+    def test_package_cannot_import_transitive_dependency_unless_declared_directly(self):
+        leaf, leaf_compilation = make_package(
+            "acme/leaf", "1.0.0", "let VALUE = 7", exports=["VALUE"]
+        )
+        middle, middle_compilation = make_package(
+            "acme/middle",
+            "1.0.0",
+            'import package "acme/leaf" as leaf\nfn read() { return leaf.VALUE }',
+            exports=["read"],
+        )
+        root, root_compilation = make_package(
+            "acme/root",
+            "1.0.0",
+            "fn run() { return 1 }",
+            exports=["run"],
+            dependencies={"acme/leaf": "1.0.0", "acme/middle": "1.0.0"},
+        )
+
+        with self.assertRaises(PackageExecutionError) as caught:
+            execute_package_plan(
+                runtime_plan([leaf, middle, root]),
+                {
+                    "acme/leaf": leaf_compilation,
+                    "acme/middle": middle_compilation,
+                    "acme/root": root_compilation,
+                },
+            )
+        self.assertEqual(caught.exception.code, "E0632")
+
+    def test_rejects_filesystem_standard_module_in_package_source(self):
+        record, compilation = make_package(
+            "acme/unsafe",
+            "1.0.0",
+            "import file\nfn run() { return 1 }",
+            exports=["run"],
+        )
+
+        with self.assertRaises(PackageExecutionError) as caught:
+            execute_package_plan(runtime_plan([record]), {"acme/unsafe": compilation})
+        self.assertEqual(caught.exception.code, "E0630")
+
+    def test_rejects_missing_compilation_for_runtime_package(self):
+        record, _ = make_package(
+            "acme/app", "1.0.0", "fn run() { return 1 }", exports=["run"]
+        )
+
+        with self.assertRaises(PackageExecutionError) as caught:
+            execute_package_plan(runtime_plan([record]), {})
+        self.assertEqual(caught.exception.code, "E0632")
+
+    def test_rejects_compilation_that_does_not_match_runtime_payload(self):
+        record, compilation = make_package(
+            "acme/app", "1.0.0", "fn run() { return 1 }", exports=["run"]
+        )
+        record["files"]["src/main.thx"] = b"fn run() { return 2 }"
+
+        with self.assertRaises(PackageExecutionError) as caught:
+            execute_package_plan(runtime_plan([record]), {"acme/app": compilation})
+        self.assertEqual(caught.exception.code, "E0633")
+
+    def test_enforces_per_package_execution_step_budget(self):
+        record, compilation = make_package(
+            "acme/loop",
+            "1.0.0",
+            "while true { let value = 1 }\nfn run() { return 1 }",
+            exports=["run"],
+        )
+
+        with self.assertRaises(PackageExecutionError) as caught:
+            execute_package_plan(
+                runtime_plan([record]),
+                {"acme/loop": compilation},
+                max_steps_per_package=8,
+            )
+        self.assertEqual(caught.exception.code, "E0631")
+
+    def test_rejects_invalid_execution_budget(self):
+        record, compilation = make_package(
+            "acme/app", "1.0.0", "fn run() { return 1 }", exports=["run"]
+        )
+
+        with self.assertRaises(ValueError):
+            execute_package_plan(
+                runtime_plan([record]),
+                {"acme/app": compilation},
+                max_steps_per_package=True,
+            )
+
+    def test_package_exports_are_read_only_and_do_not_leak_private_names(self):
+        record, compilation = make_package(
+            "acme/lib",
+            "1.0.0",
+            "let PRIVATE = 9\nfn public_value() { return PRIVATE }",
+            exports=["public_value"],
+        )
+
+        modules = execute_package_plan(
+            runtime_plan([record]), {"acme/lib": compilation}
+        )
+        module = modules.get("acme/lib")
+        self.assertEqual(module.export_names, ("public_value",))
+        with self.assertRaises(KeyError):
+            module.get("PRIVATE")
+
+
+if __name__ == "__main__":
+    unittest.main()
