@@ -189,6 +189,7 @@ class Tensor:
         other_inner, columns = other._shape
         if inner != other_inner:
             raise TensorError("Matrix multiplication dimensions do not match")
+        _normalize_shape([rows, columns], _DTYPE_FORMATS[self._dtype][1])
         if rows * inner * columns > MAX_COMPUTE_OPERATIONS:
             raise TensorError("Matrix multiplication exceeds the compute budget")
 
