@@ -1,12 +1,12 @@
-"""Validate and parse verified Thangix package source files without executing them."""
+"""Validate and parse verified Thangix package sources and their internal module graph."""
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from types import MappingProxyType
 
 from .lexer import Lexer, LexerError
 from .package_registry import PackageRegistryError, verify_package_files
-from .parser import Function, Import, Let, Located, ParseError, Parser, Struct
+from .parser import Function, Import, Let, Located, ModuleImport, ParseError, Parser, Struct
 
 
 class PackageSourceCompilationError(ValueError):
@@ -18,12 +18,12 @@ class PackageSourceCompilationError(ValueError):
         self.path = path
         self.line = line
         self.column = column
-        self.hint = "Check package source syntax and ensure manifest exports name top-level declarations."
+        self.hint = "Check package source syntax, internal module paths, and manifest exports."
 
 
 @dataclass(frozen=True)
 class PackageSourceCompilation:
-    """Parsed package source and the entry module's validated public declarations."""
+    """Parsed source files, module graph, and validated package exports."""
 
     name: str
     version: str
@@ -32,6 +32,9 @@ class PackageSourceCompilation:
     exports: object
     imports: tuple
     file_digests: object
+    module_imports: object
+    module_declarations: object
+    module_order: tuple
 
 
 def _fail(message, code, *, path=None, line=None, column=None):
@@ -46,12 +49,52 @@ def _declaration(statement):
     return None
 
 
-def compile_package_sources(manifest, file_contents):
-    """Verify package bytes, parse every .thx file, and bind exports to entry declarations.
+def _walk(node):
+    """Yield AST nodes recursively without following runtime objects."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _walk(item)
+    elif is_dataclass(node):
+        yield node
+        for field in fields(node):
+            yield from _walk(getattr(node, field.name))
 
-    The function is a pure in-memory compiler front end. It emits parsed AST
-    objects, not executable bytecode, and never evaluates package statements.
-    """
+
+def _valid_module_path(path):
+    if type(path) is not str or not path.endswith(".thx"):
+        return False
+    if path.startswith("/") or "\\" in path:
+        return False
+    parts = path.split("/")
+    return all(part not in ("", ".", "..") for part in parts)
+
+
+def _module_order(entry_path, graph):
+    state = {}
+    ordered = []
+
+    def visit(path):
+        marker = state.get(path, 0)
+        if marker == 1:
+            _fail("Circular internal module import involving '{}'".format(path), "E0627", path=path)
+        if marker == 2:
+            return
+        state[path] = 1
+        for dependency in sorted(graph[path]):
+            visit(dependency)
+        state[path] = 2
+        ordered.append(path)
+
+    for path in sorted(graph):
+        visit(path)
+    if entry_path in ordered:
+        ordered.remove(entry_path)
+    ordered.append(entry_path)
+    return tuple(ordered)
+
+
+def compile_package_sources(manifest, file_contents):
+    """Verify package bytes, parse all .thx files, and validate internal imports."""
     try:
         verified = verify_package_files(manifest, file_contents)
     except PackageRegistryError as error:
@@ -74,11 +117,8 @@ def compile_package_sources(manifest, file_contents):
             parsed_sources[path] = Parser(Lexer(source).tokenize()).parse()
         except (LexerError, ParseError) as error:
             _fail(
-                str(error),
-                "E0623",
-                path=path,
-                line=error.line,
-                column=error.column,
+                str(error), "E0623", path=path,
+                line=error.line, column=error.column,
             )
         except RecursionError:
             _fail("Maximum source compilation nesting depth exceeded", "E0623", path=path)
@@ -86,33 +126,69 @@ def compile_package_sources(manifest, file_contents):
     if entry_path not in parsed_sources:
         _fail("Package entry source is missing from the verified source set", "E0620")
 
-    entry_ast = parsed_sources[entry_path]
-    declarations = {}
-    imports = []
-    for located in entry_ast.statements:
+    declarations_by_path = {}
+    module_imports = {}
+    graph = {}
+    standard_imports = set()
+
+    for path, program in parsed_sources.items():
+        declarations = {}
+        aliases = set()
+        imports = []
+        graph[path] = set()
+
+        for located in program.statements:
+            statement = located.statement if isinstance(located, Located) else located
+            name = _declaration(statement)
+            if name is not None:
+                if name in declarations:
+                    _fail(
+                        "Duplicate top-level declaration '{}' in module".format(name),
+                        "E0625", path=path,
+                        line=located.line if isinstance(located, Located) else None,
+                        column=located.column if isinstance(located, Located) else None,
+                    )
+                declarations[name] = statement
+
+        for node in _walk(program):
+            if isinstance(node, Import):
+                standard_imports.add(node.name)
+            elif isinstance(node, ModuleImport):
+                target = node.path
+                if not _valid_module_path(target) or target not in parsed_sources:
+                    _fail(
+                        "Internal module '{}' is not present in the verified source set".format(target),
+                        "E0626", path=path,
+                    )
+                if target == path:
+                    _fail("A module cannot import itself", "E0627", path=path)
+                if node.alias in aliases or node.alias in declarations:
+                    _fail(
+                        "Duplicate internal module alias or declaration '{}'".format(node.alias),
+                        "E0628", path=path,
+                    )
+                aliases.add(node.alias)
+                imports.append((target, node.alias))
+                graph[path].add(target)
+
+        declarations_by_path[path] = tuple(declarations)
+        module_imports[path] = tuple(imports)
+
+    order = _module_order(entry_path, graph)
+    entry_declarations = {}
+    for located in parsed_sources[entry_path].statements:
         statement = located.statement if isinstance(located, Located) else located
         name = _declaration(statement)
         if name is not None:
-            if name in declarations:
-                _fail(
-                    f"Duplicate top-level declaration '{name}' in package entry",
-                    "E0625",
-                    path=entry_path,
-                    line=located.line if isinstance(located, Located) else None,
-                    column=located.column if isinstance(located, Located) else None,
-                )
-            declarations[name] = statement
-        elif isinstance(statement, Import) and statement.name not in imports:
-            imports.append(statement.name)
+            entry_declarations[name] = statement
 
     exports = {}
     for name in manifest["exports"]:
-        declaration = declarations.get(name)
+        declaration = entry_declarations.get(name)
         if declaration is None:
             _fail(
-                f"Manifest export '{name}' is not declared at the package entry's top level",
-                "E0624",
-                path=entry_path,
+                "Manifest export '{}' is not declared at the package entry's top level".format(name),
+                "E0624", path=entry_path,
             )
         exports[name] = declaration
 
@@ -122,9 +198,12 @@ def compile_package_sources(manifest, file_contents):
         entry_path=entry_path,
         sources=MappingProxyType(dict(parsed_sources)),
         exports=MappingProxyType(exports),
-        imports=tuple(imports),
+        imports=tuple(sorted(standard_imports)),
         file_digests=MappingProxyType({
             path: "sha256:" + hashlib.sha256(data).hexdigest()
             for path, data in verified.items()
         }),
+        module_imports=MappingProxyType(dict(module_imports)),
+        module_declarations=MappingProxyType(dict(declarations_by_path)),
+        module_order=order,
     )
