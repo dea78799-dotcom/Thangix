@@ -5,7 +5,7 @@ from functools import cmp_to_key
 from thangix.package_manifest import ManifestValidationError, validate_manifest
 
 
-MAX_INDEX_PACKAGES = 1024
+MAX_INDEX_PACKAGES = 256
 MAX_CANDIDATES_PER_PACKAGE = 128
 MAX_RESOLVED_PACKAGES = 256
 MAX_SEARCH_STEPS = 4096
@@ -32,7 +32,7 @@ def _fail(message, code):
 
 
 def _parse_version(value):
-    if type(value) is not str:
+    if type(value) is not str or len(value) > 256:
         return None
     match = _VERSION.fullmatch(value)
     if not match:
@@ -263,10 +263,19 @@ def create_lockfile(root_manifest, plan):
             _fail("Resolved dependency plan contains an invalid or duplicate package", "E0543")
         if type(item["dependencies"]) is not dict or type(item["files"]) is not dict:
             _fail("Resolved package dependencies and files must be objects", "E0543")
-        if any(type(key) is not str or type(value) is not str for key, value in item["dependencies"].items()):
-            _fail("Resolved package dependency records must map names to versions", "E0543")
-        if any(type(key) is not str or type(value) is not str for key, value in item["files"].items()):
-            _fail("Resolved package file records must map paths to digests", "E0543")
+        try:
+            _validate_package({
+                "schema_version": 1,
+                "name": name,
+                "version": version,
+                "language": "thangix",
+                "entry": next(iter(item["files"])),
+                "exports": [],
+                "dependencies": item["dependencies"],
+                "files": item["files"],
+            })
+        except (StopIteration, TypeError):
+            _fail("Resolved package files are invalid or empty", "E0543")
         seen.add(name)
         packages.append({
             "name": name,
@@ -277,10 +286,19 @@ def create_lockfile(root_manifest, plan):
     packages.sort(key=lambda item: item["name"])
     selected_versions = {item["name"]: item["version"] for item in packages}
     direct_dependencies = {}
-    for name in root["dependencies"]:
-        if name not in selected_versions:
-            _fail("Resolved plan is missing a direct root dependency", "E0543")
-        direct_dependencies[name] = selected_versions[name]
+    graph = {root["name"]: set(root["dependencies"])}
+    for item in packages:
+        graph[item["name"]] = set(item["dependencies"])
+        for dependency, version in item["dependencies"].items():
+            if selected_versions.get(dependency) != version:
+                _fail("Resolved package dependency does not match the selected version", "E0543")
+    for name, constraint in root["dependencies"].items():
+        version = selected_versions.get(name)
+        if version is None or not _satisfies(version, constraint):
+            _fail("Resolved plan is missing a compatible direct root dependency", "E0543")
+        direct_dependencies[name] = version
+    if _has_cycle(graph):
+        _fail("Resolved dependency plan contains a cycle", "E0543")
     lockfile = {
         "schema_version": 1,
         "root": {
