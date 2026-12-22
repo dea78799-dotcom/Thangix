@@ -1,5 +1,6 @@
 """Validate and parse verified Thangix package source files without executing them."""
 
+import hashlib
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -30,6 +31,7 @@ class PackageSourceCompilation:
     sources: object
     exports: object
     imports: tuple
+    file_digests: object
 
 
 def _fail(message, code, *, path=None, line=None, column=None):
@@ -121,4 +123,8 @@ def compile_package_sources(manifest, file_contents):
         sources=MappingProxyType(dict(parsed_sources)),
         exports=MappingProxyType(exports),
         imports=tuple(imports),
+        file_digests=MappingProxyType({
+            path: "sha256:" + hashlib.sha256(data).hexdigest()
+            for path, data in verified.items()
+        }),
     )
