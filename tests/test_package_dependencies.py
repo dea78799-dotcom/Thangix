@@ -123,9 +123,9 @@ class PackageDependencyPlannerTests(unittest.TestCase):
         }
         plan = resolve_dependencies(root, index)
         expected = (
-            '{"packages":[{"dependencies":{},"name":"acme/a","version":"1.1.0"},'
-            '{"dependencies":{},"name":"acme/z","version":"1.2.0"}],'
-            '"root":{"name":"root/app","version":"1.0.0"},"schema_version":1}\n'
+            '{"packages":[{"dependencies":{},"files":{"src/main.thx":"sha256:' + "a" * 64 + '"},"name":"acme/a","version":"1.1.0"},'
+            '{"dependencies":{},"files":{"src/main.thx":"sha256:' + "a" * 64 + '"},"name":"acme/z","version":"1.2.0"}],'
+            '"root":{"dependencies":{"acme/a":"1.1.0","acme/z":"1.2.0"},"name":"root/app","version":"1.0.0"},"schema_version":1}\n'
         )
         self.assertEqual(create_lockfile(root, plan), expected)
 
@@ -135,6 +135,13 @@ class PackageDependencyPlannerTests(unittest.TestCase):
         with self.assertRaises(DependencyResolutionError) as caught:
             resolve_dependencies(root, index)
         self.assertEqual(caught.exception.code, "E0543")
+
+    def test_reports_root_self_dependency_as_cycle(self):
+        root = package("root/app", "1.0.0", {"root/app": "^1.0.0"})
+        index = {"root/app": [package("root/app", "1.0.0")]}
+        with self.assertRaises(DependencyResolutionError) as caught:
+            resolve_dependencies(root, index)
+        self.assertEqual(caught.exception.code, "E0542")
 
     def test_does_not_mutate_inputs(self):
         root = package("root/app", "1.0.0", {"acme/lib": "^1.0.0"})
