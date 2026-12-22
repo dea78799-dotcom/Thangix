@@ -1,6 +1,7 @@
 """Validate and parse verified Thangix package sources and their internal module graph."""
 
 import hashlib
+import heapq
 from dataclasses import dataclass, fields, is_dataclass
 from types import MappingProxyType
 
@@ -70,24 +71,40 @@ def _valid_module_path(path):
 
 
 def _module_order(entry_path, graph):
-    state = {}
+    reachable = set()
+    pending = [entry_path]
+    while pending:
+        path = pending.pop()
+        if path in reachable:
+            continue
+        reachable.add(path)
+        pending.extend(graph[path] - reachable)
+
+    remaining = {path: set(graph[path]) & reachable for path in reachable}
+    dependents = {path: set() for path in reachable}
+    for path, dependencies in remaining.items():
+        for dependency in dependencies:
+            dependents[dependency].add(path)
+
+    ready = [path for path, dependencies in remaining.items() if not dependencies]
+    heapq.heapify(ready)
     ordered = []
-
-    def visit(path):
-        marker = state.get(path, 0)
-        if marker == 1:
-            _fail("Circular internal module import involving '{}'".format(path), "E0627", path=path)
-        if marker == 2:
-            return
-        state[path] = 1
-        for dependency in sorted(graph[path]):
-            visit(dependency)
-        state[path] = 2
+    while ready:
+        path = heapq.heappop(ready)
         ordered.append(path)
+        for dependent in sorted(dependents[path]):
+            remaining[dependent].remove(path)
+            if not remaining[dependent]:
+                heapq.heappush(ready, dependent)
 
-    visit(entry_path)
+    if len(ordered) != len(reachable):
+        cyclic = sorted(path for path, dependencies in remaining.items() if dependencies)
+        _fail(
+            "Circular internal module dependency involving '{}'".format(cyclic[0]),
+            "E0627",
+            path=cyclic[0],
+        )
     return tuple(ordered)
-
 
 def compile_package_sources(manifest, file_contents):
     """Verify package bytes, parse all .thx files, and validate internal imports."""
