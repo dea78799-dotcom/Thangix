@@ -135,7 +135,7 @@ class Parser:
                 return PackageImport(name, alias)
             return Import(self.consume(
                 "IDENT",
-                "Expected a trusted standard module name; file paths and external modules are not allowed. Use 'import package "name" as alias' for packages",
+                "Expected a trusted standard module name; file paths and external modules are not allowed. Use the explicit package-import form for packages",
                 code="E0101"
             ).value)
         if self.match("struct"):
