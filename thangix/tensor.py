@@ -7,6 +7,7 @@ from operator import add, mul, sub, truediv
 
 MAX_TENSOR_RANK = 8
 MAX_TENSOR_BYTES = 64 * 1024 * 1024
+MAX_COMPUTE_OPERATIONS = 16_000_000
 MAX_COLLECTION_ITEMS = 100_000
 
 _DTYPE_FORMATS = {
@@ -87,6 +88,20 @@ class Tensor:
         self._dtype = dtype
 
     @classmethod
+    def _from_packed(cls, packed, shape, dtype):
+        _, itemsize = _dtype_info(dtype)
+        normalized_shape, expected_count = _normalize_shape(shape, itemsize)
+        if len(packed) != expected_count:
+            raise TensorError(
+                f"Tensor shape requires {expected_count} values, got {len(packed)}"
+            )
+        instance = object.__new__(cls)
+        instance._data = packed
+        instance._shape = normalized_shape
+        instance._dtype = dtype
+        return instance
+
+    @classmethod
     def from_flat(cls, values, shape, dtype):
         if type(values) not in (list, tuple, array):
             raise TensorError("Tensor values must be a flat list, tuple, or array")
@@ -96,13 +111,13 @@ class Tensor:
     def zeros(cls, shape, dtype):
         typecode, itemsize = _dtype_info(dtype)
         normalized_shape, count = _normalize_shape(shape, itemsize)
-        return cls(array(typecode, [0.0]) * count, normalized_shape, dtype)
+        return cls._from_packed(array(typecode, [0.0]) * count, normalized_shape, dtype)
 
     @classmethod
     def ones(cls, shape, dtype):
         typecode, itemsize = _dtype_info(dtype)
         normalized_shape, count = _normalize_shape(shape, itemsize)
-        return cls(array(typecode, [1.0]) * count, normalized_shape, dtype)
+        return cls._from_packed(array(typecode, [1.0]) * count, normalized_shape, dtype)
 
     @property
     def shape(self):
@@ -133,6 +148,8 @@ class Tensor:
 
     def _elementwise(self, other, operation, name):
         self._require_compatible(other)
+        if self.numel > MAX_COMPUTE_OPERATIONS:
+            raise TensorError("Tensor operation exceeds the compute budget")
         values = []
         for left, right in zip(self._data, other._data):
             if name == "div" and right == 0:
@@ -170,6 +187,8 @@ class Tensor:
         other_inner, columns = other._shape
         if inner != other_inner:
             raise TensorError("Matrix multiplication dimensions do not match")
+        if rows * inner * columns > MAX_COMPUTE_OPERATIONS:
+            raise TensorError("Matrix multiplication exceeds the compute budget")
 
         output = []
         for row in range(rows):
@@ -188,6 +207,8 @@ class Tensor:
         return Tensor.from_flat(output, [rows, columns], self._dtype)
 
     def sum(self):
+        if self.numel > MAX_COMPUTE_OPERATIONS:
+            raise TensorError("Tensor sum exceeds the compute budget")
         total = 0.0
         for value in self._data:
             total += value
