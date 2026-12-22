@@ -13,6 +13,8 @@ class Import: name: str
 @dataclass
 class PackageImport: name: str; alias: str
 @dataclass
+class ModuleImport: path: str; alias: str
+@dataclass
 class Literal: value: object
 @dataclass
 class Variable: name: str
@@ -133,6 +135,11 @@ class Parser:
                 self.consume("as", "Expected 'as' after package name", code="E0101")
                 alias = self.consume("IDENT", "Expected package alias after 'as'", code="E0101").value
                 return PackageImport(name, alias)
+            if self.match("module"):
+                path = self.consume("STRING", "Expected a quoted source path after 'import module'", code="E0101").value
+                self.consume("as", "Expected 'as' after module path", code="E0101")
+                alias = self.consume("IDENT", "Expected module alias after 'as'", code="E0101").value
+                return ModuleImport(path, alias)
             return Import(self.consume(
                 "IDENT",
                 "Expected a trusted standard module name; file paths and external modules are not allowed. Use the explicit package-import form for packages",
