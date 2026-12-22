@@ -85,11 +85,7 @@ def _module_order(entry_path, graph):
         state[path] = 2
         ordered.append(path)
 
-    for path in sorted(graph):
-        visit(path)
-    if entry_path in ordered:
-        ordered.remove(entry_path)
-    ordered.append(entry_path)
+    visit(entry_path)
     return tuple(ordered)
 
 
