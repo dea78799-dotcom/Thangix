@@ -127,7 +127,8 @@ API.
 - Supported dtypes: `"f32"` and `"f64"`.
 - Values use contiguous row-major storage.
 - Shapes are lists of non-negative integer dimensions. Rank is limited to 8.
-- A tensor allocation is limited to 64 MiB.
+- A single tensor allocation is limited to 64 MiB.
+- Live tensor storage owned by one interpreter is limited to 128 MiB by default. The host can set a different non-negative integer with `Interpreter(max_tensor_bytes=...)`. Storage is released from this budget when the corresponding Tensor objects become unreachable and are garbage-collected.
 - Elementwise operations, matrix multiplication, and sum are each limited to 16,000,000 compute operations.
 - `tensor.to_list()` is limited to 100,000 elements.
 
