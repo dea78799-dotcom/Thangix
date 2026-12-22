@@ -49,6 +49,11 @@ class BytecodeBenchmarkTests(unittest.TestCase):
         ):
             self.assertEqual(len(report["results"][name]["samples_ns"]), 2)
 
+    def test_source_builder_emits_real_line_breaks(self):
+        source = build_source(2)
+        self.assertIn("\n", source)
+        self.assertNotIn("\\n", source)
+
     def test_source_builder_rejects_invalid_iteration_counts(self):
         for value in (-1, True, 1.5, "10"):
             with self.subTest(value=value):
