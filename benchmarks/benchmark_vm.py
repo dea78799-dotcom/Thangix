@@ -99,6 +99,51 @@ def measure(callable_, expected, warmups, repeats):
         "stdev_ns": statistics.pstdev(samples),
     }
 
+def collect_execution_evidence(
+    program,
+    bytecode,
+    expected,
+    tree_max_steps,
+    vm_max_steps,
+):
+    """Collect untimed execution counters and verify equivalent results."""
+    interpreter = Interpreter(
+        output=lambda *args, **kwargs: None,
+        max_steps=tree_max_steps,
+    )
+    interpreter.run(program)
+    treewalk_result = interpreter.env.get("total")
+
+    vm = BytecodeVM(
+        output=lambda *args, **kwargs: None,
+        max_steps=vm_max_steps,
+    )
+    vm.run(bytecode)
+    vm_result = vm.env.get("total")
+
+    result_equivalent = (
+        treewalk_result == vm_result == expected
+    )
+    if not result_equivalent:
+        raise RuntimeError(
+            "execution evidence mismatch: "
+            f"expected {expected}, Tree-walk got {treewalk_result}, "
+            f"Bytecode VM got {vm_result}"
+        )
+
+    return {
+        "treewalk_steps": interpreter.steps,
+        "vm_instructions": vm.steps,
+        "treewalk_budget": tree_max_steps,
+        "vm_budget": vm_max_steps,
+        "result_equivalent": result_equivalent,
+        "budget_exhausted": {
+            "treewalk": interpreter.steps > tree_max_steps,
+            "vm": vm.steps > vm_max_steps,
+        },
+    }
+
+
 def run_benchmark(
     iterations=1000,
     warmups=2,
@@ -116,16 +161,19 @@ def run_benchmark(
     program = parse_program(source)
     bytecode = compile_program(program)
 
-    # Validate semantic equivalence before collecting any timing samples.
-    for name, actual in (
-        ("Tree-walk", run_interpreter(program, tree_max_steps)),
-        ("Bytecode VM", run_vm(bytecode, vm_max_steps)),
-        ("Python", run_python(iterations)),
-    ):
-        if actual != expected:
-            raise RuntimeError(
-                f"{name} result mismatch: expected {expected}, got {actual}"
-            )
+    # Collect untimed execution evidence and validate Python independently.
+    execution_evidence = collect_execution_evidence(
+        program,
+        bytecode,
+        expected,
+        tree_max_steps,
+        vm_max_steps,
+    )
+    python_result = run_python(iterations)
+    if python_result != expected:
+        raise RuntimeError(
+            f"Python result mismatch: expected {expected}, got {python_result}"
+        )
 
     results = {
         "parse": measure(lambda: parse_program(source), None, warmups, repeats),
@@ -150,7 +198,7 @@ def run_benchmark(
     }
 
     return {
-        "benchmark": "bytecode-vs-treewalk-v1",
+        "benchmark": "bytecode-vs-treewalk-v2",
         "environment": {
             "python": sys.version,
             "implementation": platform.python_implementation(),
@@ -178,6 +226,7 @@ def run_benchmark(
             "native_compilation": "not measured",
             "budgets": "Tree-walk and VM use separately reported instruction budgets",
         },
+        "execution_evidence": execution_evidence,
         "results": results,
     }
 
