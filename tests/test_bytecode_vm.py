@@ -250,5 +250,34 @@ class BytecodeVMContractTests(unittest.TestCase):
                     BytecodeVM._verify(program)
 
 
+    def test_vm_rejects_negative_and_out_of_range_constant_indexes(self):
+        for index in (-1, 1):
+            with self.subTest(index=index):
+                program = BytecodeProgram((Instruction("CONST", index),), (123,))
+                with self.assertRaisesRegex(BytecodeCompileError, "constant index"):
+                    BytecodeVM._verify(program)
+
+    def test_vm_rejects_negative_and_out_of_range_jump_targets(self):
+        for opcode in ("JUMP", "JUMP_IF_FALSE"):
+            for target in (-1, 2):
+                with self.subTest(opcode=opcode, target=target):
+                    program = BytecodeProgram((Instruction(opcode, target),), ())
+                    with self.assertRaisesRegex(BytecodeCompileError, "jump target"):
+                        BytecodeVM._verify(program)
+
+    def test_vm_accepts_jump_targets_at_exact_program_end(self):
+        unconditional = BytecodeProgram((Instruction("JUMP", 1),), ())
+        conditional = BytecodeProgram(
+            (
+                Instruction("CONST", 0),
+                Instruction("JUMP_IF_FALSE", 2),
+            ),
+            (False,),
+        )
+
+        BytecodeVM().run(unconditional)
+        BytecodeVM().run(conditional)
+
+
 if __name__ == "__main__":
     unittest.main()
