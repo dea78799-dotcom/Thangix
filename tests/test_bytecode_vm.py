@@ -4,6 +4,7 @@ from thangix.lexer import Lexer
 from thangix.parser import Parser
 from thangix.compiler import BytecodeCompiler, BytecodeCompileError
 from thangix.vm import BytecodeVM
+from thangix.bytecode import BytecodeProgram, Instruction
 from thangix.runtime import Interpreter, RuntimeErrorThangix, ExecutionLimitError
 
 
@@ -137,6 +138,40 @@ class BytecodeVMContractTests(unittest.TestCase):
         malformed = BytecodeProgram((Instruction("JUMP", 999),), ())
         with self.assertRaisesRegex(BytecodeCompileError, "jump target"):
             BytecodeVM().run(malformed)
+
+
+    def test_vm_rejects_non_instruction_entries(self):
+        malformed_values = [None, "CONST", 123, {}]
+        for value in malformed_values:
+            with self.subTest(value=value):
+                program = BytecodeProgram((value,), ())
+                with self.assertRaisesRegex(BytecodeCompileError, "Invalid opcode"):
+                    BytecodeVM().run(program)
+
+    def test_vm_rejects_invalid_constant_types(self):
+        for value in ([], {}, object()):
+            with self.subTest(value=type(value).__name__):
+                program = BytecodeProgram((Instruction("CONST", 0),), (value,))
+                with self.assertRaisesRegex(BytecodeCompileError, "Invalid constant type"):
+                    BytecodeVM().run(program)
+
+    def test_vm_rejects_invalid_source_locations(self):
+        invalid_locations = ((0, 1), (1, 0), (-1, 1), (1.5, 1), (True, 1), (1, False))
+        for line, column in invalid_locations:
+            with self.subTest(line=line, column=column):
+                program = BytecodeProgram((Instruction("POP", None, line, column),), ())
+                with self.assertRaises(BytecodeCompileError):
+                    BytecodeVM().run(program)
+
+    def test_vm_rejects_boolean_jump_target(self):
+        program = BytecodeProgram((Instruction("JUMP", True),), ())
+        with self.assertRaisesRegex(BytecodeCompileError, "jump target"):
+            BytecodeVM().run(program)
+
+    def test_vm_rejects_boolean_constant_index(self):
+        program = BytecodeProgram((Instruction("CONST", True),), (123,))
+        with self.assertRaisesRegex(BytecodeCompileError, "constant index"):
+            BytecodeVM().run(program)
 
 
 if __name__ == "__main__":
