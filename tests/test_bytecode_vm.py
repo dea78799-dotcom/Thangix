@@ -185,17 +185,17 @@ class BytecodeVMContractTests(unittest.TestCase):
             (False, 123),
         )
         with self.assertRaisesRegex(BytecodeCompileError, "stack"):
-            BytecodeVM().run(program)
+            BytecodeVM._verify(program)
 
     def test_vm_rejects_scope_exit_at_root(self):
         program = BytecodeProgram((Instruction("EXIT_SCOPE"),), ())
         with self.assertRaisesRegex(BytecodeCompileError, "scope"):
-            BytecodeVM().run(program)
+            BytecodeVM._verify(program)
 
     def test_vm_rejects_scope_unwind_beyond_active_depth(self):
         program = BytecodeProgram((Instruction("UNWIND_SCOPES", 1),), ())
         with self.assertRaisesRegex(BytecodeCompileError, "scope"):
-            BytecodeVM().run(program)
+            BytecodeVM._verify(program)
 
     def test_vm_rejects_inconsistent_scope_depth_at_control_flow_join(self):
         program = BytecodeProgram(
@@ -209,7 +209,7 @@ class BytecodeVMContractTests(unittest.TestCase):
             (False,),
         )
         with self.assertRaisesRegex(BytecodeCompileError, "scope"):
-            BytecodeVM().run(program)
+            BytecodeVM._verify(program)
 
 
 if __name__ == "__main__":
