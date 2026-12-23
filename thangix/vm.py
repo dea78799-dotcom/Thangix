@@ -127,6 +127,78 @@ class BytecodeVM:
             if instruction.column is not None and (type(instruction.column) is not int or instruction.column < 1):
                 raise BytecodeCompileError(f"Invalid source column at instruction {index}")
 
+        # Verify stack and scope state across every reachable control-flow path.
+        states = {0: (0, 0)}
+        pending = [0]
+        cursor = 0
+        while cursor < len(pending):
+            index = pending[cursor]
+            cursor += 1
+            stack_depth, scope_depth = states[index]
+
+            if index == size:
+                if scope_depth != 0:
+                    raise BytecodeCompileError("Unbalanced scope depth at program exit")
+                continue
+
+            instruction = program.instructions[index]
+            op, arg = instruction.opcode, instruction.operand
+
+            if op in ("CONST", "LOAD"):
+                stack_depth += 1
+            elif op in ("POP", "DEFINE", "STORE"):
+                if stack_depth < 1:
+                    raise BytecodeCompileError(f"Bytecode stack underflow at instruction {index}")
+                stack_depth -= 1
+            elif op in ("NEGATE", "NOT", "TO_BOOL"):
+                if stack_depth < 1:
+                    raise BytecodeCompileError(f"Bytecode stack underflow at instruction {index}")
+            elif op == "BINARY":
+                if stack_depth < 2:
+                    raise BytecodeCompileError(f"Bytecode stack underflow at instruction {index}")
+                stack_depth -= 1
+            elif op == "JUMP_IF_FALSE":
+                if stack_depth < 1:
+                    raise BytecodeCompileError(f"Bytecode stack underflow at instruction {index}")
+                stack_depth -= 1
+            elif op == "PRINT":
+                if stack_depth < arg:
+                    raise BytecodeCompileError(f"Bytecode stack underflow at instruction {index}")
+                stack_depth = stack_depth - arg + 1
+
+            if op == "ENTER_SCOPE":
+                scope_depth += 1
+            elif op == "EXIT_SCOPE":
+                if scope_depth < 1:
+                    raise BytecodeCompileError(f"Invalid scope exit at instruction {index}")
+                scope_depth -= 1
+            elif op == "UNWIND_SCOPES":
+                if arg > scope_depth:
+                    raise BytecodeCompileError(f"Invalid scope unwind at instruction {index}")
+                scope_depth -= arg
+
+            if op == "JUMP":
+                successors = (arg,)
+            elif op == "JUMP_IF_FALSE":
+                successors = (arg, index + 1)
+            else:
+                successors = (index + 1,)
+
+            for successor in successors:
+                next_state = (stack_depth, scope_depth)
+                previous = states.get(successor)
+                if previous is None:
+                    states[successor] = next_state
+                    pending.append(successor)
+                elif previous != next_state:
+                    if previous[0] != stack_depth:
+                        raise BytecodeCompileError(
+                            f"Inconsistent stack depth at control-flow join {successor}"
+                        )
+                    raise BytecodeCompileError(
+                        f"Inconsistent scope depth at control-flow join {successor}"
+                    )
+
     def run(self, program):
         self._verify(program)
         self.steps = 0
