@@ -212,5 +212,43 @@ class BytecodeVMContractTests(unittest.TestCase):
             BytecodeVM._verify(program)
 
 
+    def test_vm_rejects_invalid_operands_for_each_operand_opcode(self):
+        malformed = (
+            (Instruction("JUMP_IF_FALSE", True), "jump target"),
+            (Instruction("DEFINE", None), "variable name"),
+            (Instruction("LOAD", 1), "variable name"),
+            (Instruction("STORE", ""), "variable name"),
+            (Instruction("BINARY", "and"), "binary operator"),
+            (Instruction("PRINT", True), "print argument count"),
+            (Instruction("UNWIND_SCOPES", False), "scope unwind depth"),
+        )
+        for instruction, message in malformed:
+            with self.subTest(opcode=instruction.opcode, operand=instruction.operand):
+                program = BytecodeProgram((instruction,), ())
+                with self.assertRaisesRegex(BytecodeCompileError, message):
+                    BytecodeVM._verify(program)
+
+    def test_vm_rejects_unexpected_operands_for_every_no_operand_opcode(self):
+        no_operand_opcodes = (
+            "POP", "NEGATE", "NOT", "TO_BOOL", "ENTER_SCOPE", "EXIT_SCOPE",
+        )
+        for opcode in no_operand_opcodes:
+            with self.subTest(opcode=opcode):
+                program = BytecodeProgram((Instruction(opcode, 0),), ())
+                with self.assertRaisesRegex(BytecodeCompileError, "Unexpected operand"):
+                    BytecodeVM._verify(program)
+
+    def test_vm_rejects_non_tuple_program_containers(self):
+        malformed_programs = (
+            BytecodeProgram([], ()),
+            BytecodeProgram((), []),
+        )
+        for program in malformed_programs:
+            with self.subTest(instructions_type=type(program.instructions).__name__,
+                              constants_type=type(program.constants).__name__):
+                with self.assertRaisesRegex(BytecodeCompileError, "Malformed bytecode program"):
+                    BytecodeVM._verify(program)
+
+
 if __name__ == "__main__":
     unittest.main()
