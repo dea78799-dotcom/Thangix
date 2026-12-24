@@ -306,6 +306,9 @@ class BytecodeVMContractTests(unittest.TestCase):
 
     def test_vm_rejects_instruction_tuple_subclasses(self):
         class DynamicInstructions(tuple):
+            def __iter__(self):
+                return iter((Instruction("CONST", 0),))
+
             def __getitem__(self, index):
                 if index == 0:
                     return Instruction("POP")
@@ -318,6 +321,9 @@ class BytecodeVMContractTests(unittest.TestCase):
 
     def test_vm_rejects_constant_tuple_subclasses(self):
         class DynamicConstants(tuple):
+            def __iter__(self):
+                return iter((123,))
+
             def __getitem__(self, index):
                 if index == 0:
                     return object()
