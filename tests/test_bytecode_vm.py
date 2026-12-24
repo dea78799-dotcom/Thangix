@@ -279,5 +279,30 @@ class BytecodeVMContractTests(unittest.TestCase):
         BytecodeVM().run(conditional)
 
 
+    def test_vm_rejects_instruction_subclasses_with_dynamic_opcode(self):
+        class DynamicOpcodeInstruction(Instruction):
+            opcode_reads = 0
+
+            def __getattribute__(self, name):
+                if name == "opcode":
+                    type(self).opcode_reads += 1
+                    return "CONST" if type(self).opcode_reads <= 3 else "UNKNOWN"
+                return super().__getattribute__(name)
+
+        instruction = DynamicOpcodeInstruction("CONST", 0)
+        program = BytecodeProgram((instruction,), (123,))
+
+        with self.assertRaisesRegex(BytecodeCompileError, "Invalid instruction type"):
+            BytecodeVM._verify(program)
+
+    def test_vm_rejects_bytecode_program_subclasses(self):
+        class ExtendedBytecodeProgram(BytecodeProgram):
+            pass
+
+        program = ExtendedBytecodeProgram((Instruction("CONST", 0),), (123,))
+        with self.assertRaisesRegex(BytecodeCompileError, "Expected an exact BytecodeProgram"):
+            BytecodeVM._verify(program)
+
+
 if __name__ == "__main__":
     unittest.main()
