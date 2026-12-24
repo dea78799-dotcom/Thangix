@@ -304,5 +304,30 @@ class BytecodeVMContractTests(unittest.TestCase):
             BytecodeVM._verify(program)
 
 
+    def test_vm_rejects_instruction_tuple_subclasses(self):
+        class DynamicInstructions(tuple):
+            def __getitem__(self, index):
+                if index == 0:
+                    return Instruction("POP")
+                return super().__getitem__(index)
+
+        instructions = DynamicInstructions((Instruction("CONST", 0),))
+        program = BytecodeProgram(instructions, (123,))
+        with self.assertRaisesRegex(BytecodeCompileError, "Malformed bytecode program"):
+            BytecodeVM._verify(program)
+
+    def test_vm_rejects_constant_tuple_subclasses(self):
+        class DynamicConstants(tuple):
+            def __getitem__(self, index):
+                if index == 0:
+                    return object()
+                return super().__getitem__(index)
+
+        constants = DynamicConstants((123,))
+        program = BytecodeProgram((Instruction("CONST", 0),), constants)
+        with self.assertRaisesRegex(BytecodeCompileError, "Malformed bytecode program"):
+            BytecodeVM._verify(program)
+
+
 if __name__ == "__main__":
     unittest.main()
