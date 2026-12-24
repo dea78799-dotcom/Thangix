@@ -80,7 +80,7 @@ class BytecodeVM:
     def _verify(program):
         if type(program) is not BytecodeProgram:
             raise BytecodeCompileError("Expected an exact BytecodeProgram instance")
-        if not isinstance(program.instructions, tuple) or not isinstance(program.constants, tuple):
+        if type(program.instructions) is not tuple or type(program.constants) is not tuple:
             raise BytecodeCompileError("Malformed bytecode program")
         valid = {
             "CONST", "POP", "DEFINE", "LOAD", "STORE", "NEGATE", "NOT",
