@@ -295,6 +295,14 @@ class BytecodeVMContractTests(unittest.TestCase):
         with self.assertRaisesRegex(BytecodeCompileError, "Invalid instruction type"):
             BytecodeVM._verify(program)
 
+    def test_vm_rejects_bytecode_program_subclasses(self):
+        class ExtendedBytecodeProgram(BytecodeProgram):
+            pass
+
+        program = ExtendedBytecodeProgram((Instruction("CONST", 0),), (123,))
+        with self.assertRaisesRegex(BytecodeCompileError, "Expected an exact BytecodeProgram"):
+            BytecodeVM._verify(program)
+
 
 if __name__ == "__main__":
     unittest.main()
