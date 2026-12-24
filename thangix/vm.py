@@ -78,8 +78,8 @@ class BytecodeVM:
 
     @staticmethod
     def _verify(program):
-        if not isinstance(program, BytecodeProgram):
-            raise BytecodeCompileError("Expected a BytecodeProgram")
+        if type(program) is not BytecodeProgram:
+            raise BytecodeCompileError("Expected an exact BytecodeProgram instance")
         if not isinstance(program.instructions, tuple) or not isinstance(program.constants, tuple):
             raise BytecodeCompileError("Malformed bytecode program")
         valid = {
@@ -99,7 +99,11 @@ class BytecodeVM:
                 raise BytecodeCompileError(f"String constant exceeds limit at index {index}")
         size = len(program.instructions)
         for index, instruction in enumerate(program.instructions):
-            if not isinstance(instruction, Instruction) or type(instruction.opcode) is not str or instruction.opcode not in valid:
+            if not isinstance(instruction, Instruction):
+                raise BytecodeCompileError(f"Invalid opcode at instruction {index}")
+            if type(instruction) is not Instruction:
+                raise BytecodeCompileError(f"Invalid instruction type at instruction {index}")
+            if type(instruction.opcode) is not str or instruction.opcode not in valid:
                 raise BytecodeCompileError(f"Invalid opcode at instruction {index}")
             op, arg = instruction.opcode, instruction.operand
             if op in ("JUMP", "JUMP_IF_FALSE"):
