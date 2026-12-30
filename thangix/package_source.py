@@ -149,7 +149,14 @@ def compile_package_sources(manifest, file_contents):
         aliases = set()
         imports = []
         standard_names = {node.name for node in _walk(program) if isinstance(node, Import)}
-        standard_imports_by_path[path] = standard_names
+        standard_imports_by_path[path] = {
+            statement.name
+            for located in program.statements
+            if isinstance(
+                statement := located.statement if isinstance(located, Located) else located,
+                Import,
+            )
+        }
         graph[path] = set()
 
         for located in program.statements:
