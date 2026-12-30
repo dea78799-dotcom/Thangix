@@ -112,6 +112,11 @@ Only built-in standard modules are importable. Import targets must be bare modul
 | E4004 | Source file is not valid UTF-8 |
 | E4005 | Invalid source file extension |
 | E4006 | Source file exceeds the input-size limit |
+| E5001–E5003 | Semantic Core errors: undefined names, invalid control-flow context, unknown modules |
+| E5099 | Unsupported Semantic Core node |
+| E5101–E5105 | Type analysis errors: incompatible operations, invalid indexes, call contracts, and members |
+| E5198 | Type analysis recursion limit exceeded |
+| E5199 | Unsupported TypeChecker node |
 
 ## Example
 
@@ -145,13 +150,13 @@ Use `python -m thangix path/to/program.thx` to execute a source file. Run `pytho
 python -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the unit tests and example programs on pushes to `main` and pull requests.
+GitHub Actions runs the unit tests and example programs on pushes to `main` and `feature/**` branches when source, test, example, or workflow files change, and on pull requests targeting `main`.
 
 See [docs/ENGINEERING_WORKFLOW.md](docs/ENGINEERING_WORKFLOW.md) for the default change-review, verification, performance-testing, and pull-request process. It minimizes repeated device-side testing while preserving CI and security checks.
 
 ## Runtime model and limitations
 
-Thangix currently uses a tree-walk interpreter implemented in Python. It is not a native compiler. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, static type checking, a debugger, and a package manager are not implemented yet.
+Thangix currently uses a tree-walk interpreter implemented in Python; it is not a native compiler. The `thangix check program.thx` command runs Semantic Core and the conservative Type System v1 without executing the program. Static analysis does not prove runtime correctness, and dynamic or uncertain values remain permissive. Imports are restricted to built-in standard modules documented in [docs/STANDARD_LIBRARY.md](docs/STANDARD_LIBRARY.md). User-defined modules, unrestricted file-system access, inheritance, a debugger, and a package manager are not implemented yet.
 
 ## Diagnostics
 

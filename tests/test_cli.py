@@ -50,7 +50,7 @@ class CLIDiagnosticsTests(unittest.TestCase):
             path = Path(directory) / "large.thx"
             path.write_bytes(b"12345")
             with patch("thangix.cli.MAX_SOURCE_SIZE", 4):
-                result, _, stderr = self.invoke([str(path)])
+                result, _, stderr = self.invoke(["check", str(path)])
         self.assertEqual(result, 1)
         self.assertIn("error[E4006]", stderr)
         self.assertIn("byte limit", stderr)
@@ -81,6 +81,45 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertIn("print(missing)", stderr)
         self.assertIn("hint:", stderr)
 
+    def test_check_command_validates_without_executing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "valid.thx"
+            path.write_text('import file\nfile.write_text("marker", "not executed")', encoding="utf-8")
+            result, stdout, stderr = self.invoke(["check", str(path)])
+            self.assertEqual(result, 0)
+            self.assertIn("OK:", stdout)
+            self.assertEqual(stderr, "")
+            self.assertFalse((Path(directory) / ".thangix_data" / "marker").exists())
+
+    def test_check_command_reports_semantic_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "broken.thx"
+            path.write_text("print(missing)", encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5001]", stderr)
+        self.assertIn("Undefined name 'missing'", stderr)
+
+    def test_check_command_reports_expression_type_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "type_error.thx"
+            path.write_text('let value = 1 + "text"\n', encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5101]", stderr)
+        self.assertIn("type_error.thx:1:1", stderr)
+        self.assertIn("Operator '+'", stderr)
+
+    def test_check_command_reports_invalid_index_types(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "index_error.thx"
+            path.write_text('let values = [1]\nlet item = values["zero"]\n', encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5102]", stderr)
+        self.assertIn("index_error.thx:2:1", stderr)
+        self.assertIn("Index must be Int", stderr)
+
     def test_valid_source_file_runs_successfully(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hello.thx"
@@ -90,6 +129,41 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertEqual(stdout, "hello\n")
         self.assertEqual(stderr, "")
 
+
+    def test_check_command_runs_semantic_analysis_before_type_analysis(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ordering.thx"
+            path.write_text('let value = missing + "text"\n', encoding="utf-8")
+            result, _, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 1)
+        self.assertIn("error[E5001]", stderr)
+        self.assertNotIn("error[E5101]", stderr)
+
+    def test_check_command_never_enters_runtime_execution_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "static_only.thx"
+            path.write_text(
+                'print("must not execute")\n'
+                'import io\nio.print("must not execute")\n'
+                'import file\nfile.write_text("marker", "not executed")\n'
+                'import language\nlanguage.translate("hello", "vi")',
+                encoding="utf-8",
+            )
+            with patch("thangix.cli.run_source", side_effect=AssertionError("runtime path invoked")):
+                with patch("thangix.cli.Interpreter.run", side_effect=AssertionError("interpreter invoked")):
+                    with patch(
+                        "thangix.runtime.Interpreter.evaluate",
+                        side_effect=AssertionError("runtime expression evaluation invoked"),
+                    ):
+                        with patch(
+                            "thangix.stdlib.StandardModule.call",
+                            side_effect=AssertionError("standard-library operation invoked"),
+                        ):
+                            result, stdout, stderr = self.invoke(["check", str(path)])
+        self.assertEqual(result, 0)
+        self.assertIn("OK:", stdout)
+        self.assertEqual(stderr, "")
+        self.assertFalse((Path(directory) / ".thangix_data" / "marker").exists())
 
 if __name__ == "__main__":
     unittest.main()
