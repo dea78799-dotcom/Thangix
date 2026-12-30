@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Semantic Core v1
+
+- Add a non-executing semantic analysis pass for lexical name resolution and function/loop control-flow context.
+- Add `thangix check program.thx` to validate source without running it.
+- Preserve runtime execution behavior and keep dynamic value/type checks in the interpreter.
+- Add regression coverage for scopes, functions, structs, imports, control flow, and check-mode side effects.
+
+
 ## 1.4.0 — Smart diagnostic suggestions
 
 - Suggest a likely visible identifier for misspelled variables and assignments.

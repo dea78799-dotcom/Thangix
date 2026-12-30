@@ -13,7 +13,7 @@ try {
 }
 
 try {
-    print(missing_variable)
+    print([1][5])
 } catch (error) {
     print("Runtime error: " + error)
 }
