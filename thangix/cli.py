@@ -7,16 +7,17 @@ from .diagnostics import DiagnosticError, format_diagnostic
 from .lexer import Lexer, MAX_SOURCE_SIZE
 from .parser import Parser
 from .runtime import Interpreter
+from .gui_tk import TkinterGUIProvider
 
 
 class CLIDiagnosticError(DiagnosticError):
     default_category = "cli"
 
 
-def run_source(source, output=print, input_fn=input, file_root=None, language_provider=None):
+def run_source(source, output=print, input_fn=input, file_root=None, language_provider=None, gui_provider=None):
     tokens = Lexer(source).tokenize()
     program = Parser(tokens).parse()
-    Interpreter(output=output, input_fn=input_fn, file_root=file_root, language_provider=language_provider).run(program)
+    Interpreter(output=output, input_fn=input_fn, file_root=file_root, language_provider=language_provider, gui_provider=gui_provider).run(program)
 
 
 def _report_error(error, source, source_name):
@@ -70,6 +71,7 @@ def main(argv=None):
         action="version",
         version=f"%(prog)s {__version__}",
     )
+    cli.add_argument("--gui", action="store_true", help="Enable the optional Tk desktop GUI provider")
     cli.add_argument("file", help="Path to a .thx source file")
     args = cli.parse_args(argv)
     path = Path(args.file)
@@ -99,7 +101,8 @@ def main(argv=None):
         return _report_error(error, "", str(path))
 
     try:
-        run_source(source, file_root=resolved_path.parent)
+        gui_provider = TkinterGUIProvider() if args.gui else None
+        run_source(source, file_root=resolved_path.parent, gui_provider=gui_provider)
         return 0
     except DiagnosticError as error:
         return _report_error(error, source, str(path))

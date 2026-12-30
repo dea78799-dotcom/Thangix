@@ -90,6 +90,19 @@ class CLIDiagnosticsTests(unittest.TestCase):
         self.assertEqual(stdout, "hello\n")
         self.assertEqual(stderr, "")
 
+    def test_gui_option_injects_desktop_provider(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "window.thx"
+            path.write_text('import gui\n', encoding="utf-8")
+            provider = object()
+            with patch("thangix.cli.TkinterGUIProvider", return_value=provider, create=True):
+                with patch("thangix.cli.run_source") as run_source:
+                    result, _, stderr = self.invoke(["--gui", str(path)])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(stderr, "")
+        self.assertIs(run_source.call_args.kwargs["gui_provider"], provider)
+
 
 if __name__ == "__main__":
     unittest.main()

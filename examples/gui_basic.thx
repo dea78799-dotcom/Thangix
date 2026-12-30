@@ -1,0 +1,13 @@
+import gui
+
+let window = gui.window("Thangix desktop GUI", 480, 320)
+
+fn close_window() {
+    gui.close(window)
+}
+
+gui.label(window, "Thangix desktop GUI is running.")
+gui.label(window, "This example uses the optional Tkinter host provider.")
+gui.button(window, "Close", close_window)
+gui.show(window)
+gui.run(window)

@@ -22,6 +22,7 @@ From the repository root:
 ```bash
 python -m thangix examples/hello.thx
 python -m thangix examples/functions.thx
+python -m thangix --gui examples/gui_basic.thx
 python -m thangix --version
 ```
 
@@ -137,7 +138,7 @@ tests/         Automated unit tests
 
 ## Command-line interface
 
-Use `python -m thangix path/to/program.thx` to execute a source file. Run `python -m thangix --version` to print the installed version. CLI source-loading failures use the same diagnostic formatter as lexer, parser, runtime, and standard-library failures.
+Use `python -m thangix path/to/program.thx` to execute a source file. Add `--gui` to enable the optional Tkinter desktop provider: `python -m thangix --gui path/to/program.thx`. GUI mode requires a Python distribution with Tk support and a graphical desktop session. Non-GUI programs do not import or initialize Tkinter. Android and Termux GUI adapters are not available yet. Run `python -m thangix --version` to print the installed version. CLI source-loading failures use the same diagnostic formatter as lexer, parser, runtime, and standard-library failures.
 
 ## Tests
 
