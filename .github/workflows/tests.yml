@@ -10,7 +10,7 @@ on:
       - "examples/**"
       - ".github/workflows/tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feat/benchmark-baseline-main-20261221]
     paths:
       - "thangix/**"
       - "tests/**"
@@ -48,6 +48,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Collect benchmark baseline
+        run: python -m benchmarks --warmup 3 --repeats 15 --scale 3 --profile --json --output benchmark-results.json
+      - name: Upload benchmark baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: benchmark-results.json
+          retention-days: 14
       - name: Run hello example
         run: python -m thangix examples/hello.thx
       - name: Run functions example
