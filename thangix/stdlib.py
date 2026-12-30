@@ -548,6 +548,72 @@ def _language(name, args, provider=None):
     raise StandardLibraryError(f"Unknown language function '{name}'", code="E3001", hint="Use detect, translate, country, locale, timezone, normalize, or languages.")
 
 
+def _tensor_error(message):
+    raise StandardLibraryError(
+        str(message),
+        code="E3015",
+        hint="Check tensor shapes, dtypes, numeric values, and operation limits.",
+    )
+
+
+def _tensor_value(name, value):
+    from .tensor import Tensor
+    if not isinstance(value, Tensor):
+        raise StandardLibraryError(
+            f"tensor.{name}() requires a tensor argument",
+            code="E3003",
+            hint="Pass a value created by tensor.zeros(), tensor.ones(), or tensor.from_flat().",
+        )
+    return value
+
+
+def _tensor(name, args):
+    from .tensor import Tensor, TensorError
+
+    arities = {
+        "zeros": 2, "ones": 2, "from_flat": 3,
+        "add": 2, "sub": 2, "mul": 2, "div": 2, "matmul": 2,
+        "sum": 1, "reshape": 2, "transpose": 1,
+        "shape": 1, "dtype": 1, "to_list": 1,
+    }
+    if name not in arities:
+        raise StandardLibraryError(
+            f"Unknown tensor function '{name}'",
+            code="E3001",
+            hint="Use the documented tensor constructors, operations, or metadata functions.",
+        )
+    _arity(f"tensor.{name}", args, arities[name])
+    try:
+        if name in ("zeros", "ones"):
+            _array(f"tensor.{name}", args[0])
+            _string(f"tensor.{name}", args[1])
+            return Tensor.zeros(args[0], args[1]) if name == "zeros" else Tensor.ones(args[0], args[1])
+        if name == "from_flat":
+            _array("tensor.from_flat", args[0])
+            _array("tensor.from_flat", args[1])
+            _string("tensor.from_flat", args[2])
+            return Tensor.from_flat(args[0], args[1], args[2])
+        if name in ("add", "sub", "mul", "div", "matmul"):
+            left = _tensor_value(name, args[0])
+            right = _tensor_value(name, args[1])
+            return getattr(left, name)(right)
+        value = _tensor_value(name, args[0])
+        if name == "sum":
+            return value.sum()
+        if name == "reshape":
+            _array("tensor.reshape", args[1])
+            return value.reshape(args[1])
+        if name == "transpose":
+            return value.transpose()
+        if name == "shape":
+            return list(value.shape)
+        if name == "dtype":
+            return value.dtype
+        return value.to_list()
+    except TensorError as error:
+        _tensor_error(error)
+
+
 MODULES = {
     "math": (_math, {"pi": math.pi, "e": math.e}),
     "string": (_string_module, {}),
@@ -564,6 +630,7 @@ MODULES = {
     }),
     "io": (None, {}),
     "file": (None, {}),
+    "tensor": (_tensor, {}),
 }
 
 

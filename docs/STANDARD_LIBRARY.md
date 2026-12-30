@@ -117,6 +117,63 @@ rejected. The API does not expose file deletion or unrestricted system access.
 Read and write operations have a 1 MB limit per file. The file module does not create
 nested directories; use file names directly inside `.thangix_data`.
 
+### tensor
+
+The `tensor` module provides bounded, contiguous CPU tensors. It has no third-party
+dependencies and is intended as a numerical foundation; it is not an AI or neural-network
+API.
+
+**Dtypes and layout**
+- Supported dtypes: `"f32"` and `"f64"`.
+- Values use contiguous row-major storage.
+- Shapes are lists of non-negative integer dimensions. Rank is limited to 8.
+- A single tensor allocation is limited to 64 MiB.
+- Live tensor storage owned by one interpreter is limited to 128 MiB by default. The host can set a different non-negative integer with `Interpreter(max_tensor_bytes=...)`. Output storage is reserved before managed Tensor buffers are allocated; failed operations release their reservation. Storage is released from this budget when the corresponding Tensor objects become unreachable and are garbage-collected. The budget covers Tensor payload bytes, not all Python process memory.
+- Elementwise operations, matrix multiplication, and sum are each limited to 16,000,000 compute operations.
+- `tensor.to_list()` is limited to 100,000 elements.
+
+**Constructors**
+- `tensor.zeros(shape, dtype)`: creates a tensor filled with zero.
+- `tensor.ones(shape, dtype)`: creates a tensor filled with one.
+- `tensor.from_flat(values, shape, dtype)`: creates a tensor from a flat array of numeric values. The number of values must equal the product of the dimensions. Nested arrays and booleans are rejected.
+
+**Operations**
+- `tensor.add(left, right)`, `tensor.sub(left, right)`
+- `tensor.mul(left, right)`, `tensor.div(left, right)`
+- `tensor.matmul(left, right)`: rank-2 matrix multiplication.
+- `tensor.sum(value)`: returns a scalar tensor.
+- `tensor.reshape(value, shape)`: returns a tensor with the same number of elements and a new shape.
+- `tensor.transpose(value)`: transposes a rank-2 tensor.
+
+Elementwise operations require matching shapes and dtypes. Matrix multiplication requires
+rank-2 inputs with matching inner dimensions and dtypes. Division by zero and non-finite
+results are rejected. Operations return new tensors; they do not mutate their inputs.
+
+**Metadata and conversion**
+- `tensor.shape(value)`: returns the shape as a Thangix array.
+- `tensor.dtype(value)`: returns `"f32"` or `"f64"`.
+- `tensor.to_list(value)`: explicitly copies values into a Thangix array, subject to the 100,000-item limit.
+
+Example:
+
+```thangix
+import tensor
+
+let left = tensor.from_flat([1, 2, 3, 4, 5, 6], [2, 3], "f32")
+let right = tensor.from_flat([7, 8, 9, 10, 11, 12], [3, 2], "f32")
+let product = tensor.matmul(left, right)
+
+print(tensor.shape(product))
+print(tensor.dtype(product))
+print(tensor.to_list(product))
+```
+
+Tensor values can be printed directly as bounded metadata, for example
+`<Tensor shape=(2, 2) dtype=f32>`; printing a tensor does not expand its storage.
+Tensor validation and operation failures use diagnostic `E3015`. Invalid argument
+types use `E3003`, unknown functions use `E3001`, and argument-count mismatches use
+`E3002`.
+
 ## Errors and behavior
 
 ## Standard-library diagnostics
@@ -135,6 +192,7 @@ nested directories; use file names directly inside `.thangix_data`.
 - `E3012`: translation provider returned an invalid or oversized response.
 - `E3013`: requested translation language is unsupported.
 - `E3014`: invalid language tag or Unicode normalization option.
+- `E3015`: invalid tensor value, shape, dtype, or operation.
 
 Each error includes an actionable hint and the source location of the calling Thangix statement.
 
