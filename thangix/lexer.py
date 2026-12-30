@@ -6,7 +6,7 @@ MAX_STRING_LENGTH = 1_000_000
 MAX_SOURCE_SIZE = 5_000_000
 MAX_TOKENS = 500_000
 
-KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "true", "false", "null"}
+KEYWORDS = {"let", "print", "if", "else", "while", "for", "in", "break", "continue", "and", "or", "fn", "struct", "return", "import", "try", "catch", "throw", "package", "as", "true", "false", "null"}
 
 from .diagnostics import DiagnosticError
 
