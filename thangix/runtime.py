@@ -11,6 +11,74 @@ MAX_TOTAL_VALUE_ITEMS = 100_000
 MAX_TOTAL_VALUE_STRING_LENGTH = 1_000_000
 MAX_VALUE_NESTING_DEPTH = 100
 MAX_INTEGER_BITS = 4096
+
+
+def _queue_comparisons(pending, comparisons):
+    for comparison in comparisons:
+        if len(pending) >= MAX_TOTAL_VALUE_ITEMS:
+            raise RuntimeErrorThangix(
+                "Collection equality exceeds 100000 pending comparison limit",
+                code="E2007",
+            )
+        pending.append(comparison)
+
+
+def _values_equal(left, right):
+    if type(left) is not type(right):
+        return False
+
+    if type(left) not in (list, dict):
+        return left == right
+
+    pending = [(left, right)]
+    seen_pairs = set()
+
+    while pending:
+        current_left, current_right = pending.pop()
+
+        if current_left is current_right:
+            continue
+
+        left_is_collection = isinstance(current_left, (list, dict))
+        right_is_collection = isinstance(current_right, (list, dict))
+
+        if not left_is_collection and not right_is_collection:
+            if current_left != current_right:
+                return False
+            continue
+
+        if type(current_left) is not type(current_right):
+            return False
+
+        pair = (id(current_left), id(current_right))
+        if pair in seen_pairs:
+            continue
+        if len(seen_pairs) >= MAX_TOTAL_VALUE_ITEMS:
+            raise RuntimeErrorThangix(
+                "Collection equality exceeds 100000 comparison pair limit",
+                code="E2007",
+            )
+        seen_pairs.add(pair)
+
+        if len(current_left) != len(current_right):
+            return False
+
+        if isinstance(current_left, list):
+            _queue_comparisons(pending, zip(current_left, current_right))
+        else:
+            if current_left.keys() != current_right.keys():
+                return False
+            _queue_comparisons(
+                pending,
+                (
+                    (current_left[key], current_right[key])
+                    for key in current_left
+                ),
+            )
+
+    return True
+
+
 BUILTIN_FUNCTION_NAMES = (
     "print", "len", "push", "pop", "upper", "lower", "trim",
     "to_string", "to_number", "contains", "starts_with", "ends_with",
@@ -529,9 +597,9 @@ class Interpreter:
                     )
                 return {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}[op]
             if op == "==":
-                return type(left) is type(right) and left == right
+                return _values_equal(left, right)
             if op == "!=":
-                return not (type(left) is type(right) and left == right)
+                return not _values_equal(left, right)
         if isinstance(node, ast.Call):
             arguments = [self.evaluate(arg) for arg in node.arguments]
             if node.name == "print":
