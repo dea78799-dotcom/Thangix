@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .diagnostics import DiagnosticError
 
@@ -12,6 +12,8 @@ class Located: statement: object; line: int; column: int
 class Import: name: str
 @dataclass
 class PackageImport: name: str; alias: str
+@dataclass
+class ModuleImport: path: str; alias: str
 @dataclass
 class Literal: value: object
 @dataclass
@@ -39,7 +41,15 @@ class Index: collection: object; index: object
 @dataclass
 class IndexAssign: collection: object; index: object; value: object
 @dataclass
-class Let: name: str; initializer: object
+class TypeAnnotation:
+    name: str
+    arguments: tuple = ()
+
+@dataclass
+class Let:
+    name: str
+    initializer: object
+    type_annotation: object = None
 @dataclass
 class Assign: name: str; value: object
 @dataclass
@@ -57,7 +67,12 @@ class Break: pass
 @dataclass
 class Continue: pass
 @dataclass
-class Function: name: str; parameters: list; body: Block
+class Function:
+    name: str
+    parameters: list
+    body: Block
+    parameter_types: dict = field(default_factory=dict)
+    return_type: object = None
 @dataclass
 class Return: value: object
 @dataclass
@@ -92,6 +107,31 @@ class Parser:
         raise ParseError(f"{message} at {t.line}:{t.column}", t.line, t.column, code=code)
     def skip_newlines(self):
         while self.match("NEWLINE"): pass
+
+    def type_annotation(self):
+        name = self.consume("IDENT", "Expected a type name", code="E0115").value
+        arguments = []
+        if self.match("["):
+            arguments.append(self.type_annotation())
+            while self.match(","):
+                arguments.append(self.type_annotation())
+            self.consume("]", "Expected ']' after generic type arguments", code="E0115")
+        return TypeAnnotation(name, tuple(arguments))
+
+    def parameter_list(self):
+        parameters = []
+        parameter_types = {}
+        if not self.check(")"):
+            while True:
+                name = self.consume("IDENT", "Expected parameter name").value
+                parameters.append(name)
+                if self.match(":"):
+                    parameter_types[name] = self.type_annotation()
+                if not self.match(","):
+                    break
+        if len(parameters) != len(set(parameters)):
+            raise ParseError("Duplicate function parameter", code="E0110")
+        return parameters, parameter_types
 
     def parse(self):
         statements = []
@@ -133,6 +173,11 @@ class Parser:
                 self.consume("as", "Expected 'as' after package name", code="E0101")
                 alias = self.consume("IDENT", "Expected package alias after 'as'", code="E0101").value
                 return PackageImport(name, alias)
+            if self.match("module"):
+                path = self.consume("STRING", "Expected a quoted source path after 'import module'", code="E0101").value
+                self.consume("as", "Expected 'as' after module path", code="E0101")
+                alias = self.consume("IDENT", "Expected module alias after 'as'", code="E0101").value
+                return ModuleImport(path, alias)
             return Import(self.consume(
                 "IDENT",
                 "Expected a trusted standard module name; file paths and external modules are not allowed. Use the explicit package-import form for packages",
@@ -148,16 +193,11 @@ class Parser:
                 if self.match("fn"):
                     method_name = self.consume("IDENT", "Expected method name").value
                     self.consume("(", "Expected '(' after method name")
-                    parameters = []
-                    if not self.check(")"):
-                        parameters.append(self.consume("IDENT", "Expected parameter name").value)
-                        while self.match(","):
-                            parameters.append(self.consume("IDENT", "Expected parameter name").value)
-                    if len(parameters) != len(set(parameters)):
-                        raise ParseError("Duplicate method parameter", code="E0110")
+                    parameters, parameter_types = self.parameter_list()
                     self.consume(")", "Expected ')' after method parameters")
+                    return_type = self.type_annotation() if self.match(":") else None
                     self.skip_newlines()
-                    methods.append(Function(method_name, parameters, self.block()))
+                    methods.append(Function(method_name, parameters, self.block(), parameter_types, return_type))
                 else:
                     self.match("let")
                     fields.append(self.consume("IDENT", "Expected field name").value)
@@ -174,16 +214,11 @@ class Parser:
         if self.match("fn"):
             name = self.consume("IDENT", "Expected function name").value
             self.consume("(", "Expected '(' after function name")
-            parameters = []
-            if not self.check(")"):
-                parameters.append(self.consume("IDENT", "Expected parameter name").value)
-                while self.match(","):
-                    parameters.append(self.consume("IDENT", "Expected parameter name").value)
-            if len(parameters) != len(set(parameters)):
-                raise ParseError("Duplicate function parameter", code="E0110")
+            parameters, parameter_types = self.parameter_list()
             self.consume(")", "Expected ')' after parameters")
+            return_type = self.type_annotation() if self.match(":") else None
             self.skip_newlines()
-            return Function(name, parameters, self.block())
+            return Function(name, parameters, self.block(), parameter_types, return_type)
         if self.match("return"):
             value = None
             if not self.check("NEWLINE") and not self.check("}") and not self.check("EOF"):
